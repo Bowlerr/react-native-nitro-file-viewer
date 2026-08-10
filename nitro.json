@@ -1,0 +1,23 @@
+{
+  "cxxNamespace": ["nitrofileviewer"],
+  "ios": {
+    "iosModuleName": "NitroFileViewer"
+  },
+  "android": {
+    "androidNamespace": ["nitrofileviewer"],
+    "androidCxxLibName": "nitrofileviewer"
+  },
+  "autolinking": {
+    "NitroFileViewer": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridNitroFileViewer"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridNitroFileViewer"
+      }
+    }
+  },
+  "ignorePaths": ["node_modules"]
+}
