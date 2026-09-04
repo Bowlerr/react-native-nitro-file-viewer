@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const projectRoot = path.resolve(path.dirname(process.argv[1]), '..');
+const testsDirectory = path.join(projectRoot, 'tests');
+const testFiles = readdirSync(testsDirectory)
+  .filter((name) => name.endsWith('.test.mjs'))
+  .sort((left, right) => left.localeCompare(right));
+
+if (testFiles.length === 0) {
+  throw new Error('No unit test files were found.');
+}
+
+for (const testFile of testFiles) {
+  const result = spawnSync(
+    process.execPath,
+    ['--test', path.join(testsDirectory, testFile)],
+    {
+      cwd: projectRoot,
+      env: process.env,
+      stdio: 'inherit',
+    }
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const exitStatus = typeof result.status === 'number' ? result.status : 1;
+    process.exit(exitStatus);
+  }
+}
+
+console.log(`Unit test runner passed ${testFiles.length} isolated test files.`);

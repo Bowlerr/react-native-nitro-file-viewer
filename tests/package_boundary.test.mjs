@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import {
+  parseNpmPackReport,
+  REQUIRED_FILES,
+  SUPPORTED_REACT_NATIVE_PEER_RANGE,
+  validatePackageContents,
+  validatePackageManifest,
+  validatePackageReport,
+} from '../scripts/verify-package-boundary.mjs';
+
+function report(extraFiles = []) {
+  const files = [...REQUIRED_FILES, ...extraFiles].map((path) => ({
+    path,
+    size: 100,
+  }));
+  return {
+    bundled: [],
+    entryCount: files.length,
+    files,
+    name: 'react-native-nitro-file-viewer',
+    size: 10_000,
+    unpackedSize: 50_000,
+  };
+}
+
+test('package boundary accepts the intended source package', () => {
+  assert.deepEqual(validatePackageReport(report()), []);
+});
+
+test('package boundary requires the Android packaging manifest and patch', () => {
+  for (const requiredPath of [
+    'third_party/libreoffice/android-packaging-patches.sha256',
+    'third_party/libreoffice/patches/0014-collabora-android-pin-ndk-r27b.patch',
+  ]) {
+    const packageReport = report();
+    packageReport.files = packageReport.files.filter(
+      ({ path }) => path !== requiredPath
+    );
+    packageReport.entryCount = packageReport.files.length;
+
+    assert.ok(
+      validatePackageReport(packageReport).includes(
+        `required package file is missing: ${requiredPath}`
+      )
+    );
+  }
+});
+
+test('source package metadata freezes the supported React Native range', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  assert.equal(SUPPORTED_REACT_NATIVE_PEER_RANGE, '>=0.82.1 <0.88.0');
+  assert.deepEqual(validatePackageManifest(manifest, '1.0.0-rc.1'), []);
+});
+
+test('consumer package excludes the closed native producer toolchain', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  const maintainerOnlyFiles = [
+    'scripts/libreoffice/apply-android-packaging-patches.sh',
+    'scripts/libreoffice/package-android-runtime-aar.sh',
+    'scripts/libreoffice/package-ios-runtime-xcframework.sh',
+    'scripts/libreoffice/verify-android-maven-attestation.mjs',
+    'scripts/libreoffice/verify-runtime-sbom.mjs',
+    'scripts/libreoffice/write-security-build-metadata.sh',
+  ];
+
+  for (const path of maintainerOnlyFiles) {
+    assert.ok(manifest.files.includes(`!${path}`));
+    assert.ok(!REQUIRED_FILES.includes(path));
+  }
+});
+
+test('package content scan rejects widened or omitted React Native peers', () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'nfv-package-manifest-'));
+  try {
+    for (const peerDependencies of [
+      { 'react': '*', 'react-native': '>=0.82.1' },
+      { react: '*' },
+      undefined,
+    ]) {
+      const content = `${JSON.stringify({
+        name: 'react-native-nitro-file-viewer',
+        peerDependencies,
+        version: '1.0.0-rc.1',
+      })}\n`;
+      writeFileSync(join(projectRoot, 'package.json'), content);
+      const errors = validatePackageContents(
+        {
+          files: [{ path: 'package.json', size: Buffer.byteLength(content) }],
+        },
+        projectRoot
+      ).join('\n');
+      assert.match(errors, /peerDependencies/u);
+    }
+  } finally {
+    rmSync(projectRoot, { force: true, recursive: true });
+  }
+});
+
+test('package boundary rejects private assets and native engine binaries', () => {
+  const errors = validatePackageReport(
+    report([
+      'example/android/app/debug.keystore',
+      'fixtures/office/document.docx',
+      'ios/build/libLibreOfficeKit.a',
+      'scripts/libreoffice/cve-bin-tool/Dockerfile',
+      'docs/LEGAL_REVIEW.md',
+      'docs/RELEASE_READINESS.md',
+      'scripts/android/build-detector-fuzz-corpus.mjs',
+      'scripts/android/detector-fuzz-build.gradle',
+      'scripts/android/detector-fuzz-settings.gradle',
+      'scripts/android/run-detector-fuzz.sh',
+      'scripts/android/verify-final-cxx-runtime-compatibility.mjs',
+    ])
+  );
+
+  assert.ok(errors.some((error) => error.includes('example/android')));
+  assert.ok(errors.some((error) => error.includes('fixtures/office')));
+  assert.ok(errors.some((error) => error.includes('libLibreOfficeKit.a')));
+  assert.ok(errors.some((error) => error.includes('cve-bin-tool')));
+  assert.ok(errors.some((error) => error.includes('LEGAL_REVIEW')));
+  assert.ok(errors.some((error) => error.includes('RELEASE_READINESS')));
+  assert.ok(
+    errors.some((error) => error.includes('build-detector-fuzz-corpus.mjs'))
+  );
+  assert.ok(
+    errors.some((error) => error.includes('detector-fuzz-build.gradle'))
+  );
+  assert.ok(
+    errors.some((error) => error.includes('detector-fuzz-settings.gradle'))
+  );
+  assert.ok(errors.some((error) => error.includes('run-detector-fuzz.sh')));
+  assert.ok(
+    errors.some((error) =>
+      error.includes('verify-final-cxx-runtime-compatibility.mjs')
+    )
+  );
+});
+
+test('package boundary rejects traversal and an unexpected top-level path', () => {
+  const errors = validatePackageReport(
+    report(['src/../private.txt', 'secrets/token.txt'])
+  );
+
+  assert.ok(errors.some((error) => error.includes('unsafe package path')));
+  assert.ok(errors.some((error) => error.includes('unexpected top-level')));
+});
+
+test('npm JSON parser tolerates build lifecycle output', () => {
+  const expected = report();
+  const stdout = `builder [custom] output\n${JSON.stringify([expected])}\n`;
+  assert.deepEqual(parseNpmPackReport(stdout), expected);
+});
+
+test('package content scan accepts documented placeholder machine paths', () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'nfv-package-content-safe-'));
+  try {
+    mkdirSync(join(projectRoot, 'docs'));
+    const content = [
+      '/Users/example/project',
+      '/home/username/project',
+      String.raw`C:\Users\user\project`,
+      '/Volumes/External/source',
+    ].join('\n');
+    writeFileSync(join(projectRoot, 'docs', 'paths.txt'), content);
+    const packageReport = {
+      files: [{ path: 'docs/paths.txt', size: Buffer.byteLength(content) }],
+    };
+
+    assert.deepEqual(validatePackageContents(packageReport, projectRoot), []);
+  } finally {
+    rmSync(projectRoot, { force: true, recursive: true });
+  }
+});
+
+test('package content scan rejects secrets without reproducing their values', () => {
+  const projectRoot = mkdtempSync(
+    join(tmpdir(), 'nfv-package-content-secret-')
+  );
+  try {
+    mkdirSync(join(projectRoot, 'src'));
+    const syntheticGithubToken = `ghp_${'a'.repeat(36)}`;
+    const syntheticAwsKey = `AKIA${'B'.repeat(16)}`;
+    const syntheticNpmToken = `npm_${'c'.repeat(36)}`;
+    const syntheticPrivateKeyHeader = `${'-'.repeat(5)}BEGIN PRIVATE KEY${'-'.repeat(5)}`;
+    const syntheticCredentialUrl =
+      'https://release-user:release-password@example.invalid/file';
+    const content = [
+      syntheticGithubToken,
+      syntheticAwsKey,
+      syntheticNpmToken,
+      syntheticPrivateKeyHeader,
+      syntheticCredentialUrl,
+      '/Users/release-builder/project/output',
+      '/home/ci-builder/project/output',
+      String.raw`C:\Users\release-builder\project\output`,
+      '/Volumes/Build_Disk/project/output',
+    ].join('\n');
+    writeFileSync(join(projectRoot, 'src', 'leak.txt'), content);
+    const packageReport = {
+      files: [{ path: 'src/leak.txt', size: Buffer.byteLength(content) }],
+    };
+
+    const errors = validatePackageContents(packageReport, projectRoot).join(
+      '\n'
+    );
+    assert.match(errors, /private-key material/u);
+    assert.match(errors, /AWS access-key identifier/u);
+    assert.match(errors, /GitHub access token/u);
+    assert.match(errors, /npm access token/u);
+    assert.match(errors, /credential-bearing URL/u);
+    assert.match(errors, /macOS user-home path/u);
+    assert.match(errors, /Linux user-home path/u);
+    assert.match(errors, /Windows user-home path/u);
+    assert.match(errors, /machine-specific macOS volume path/u);
+    for (const secret of [
+      syntheticGithubToken,
+      syntheticAwsKey,
+      syntheticNpmToken,
+      syntheticCredentialUrl,
+    ]) {
+      assert.doesNotMatch(errors, new RegExp(secret, 'u'));
+    }
+  } finally {
+    rmSync(projectRoot, { force: true, recursive: true });
+  }
+});
+
+test(
+  'package content scan rejects symlinks, size drift, and missing files',
+  { skip: process.platform === 'win32' },
+  () => {
+    const projectRoot = mkdtempSync(
+      join(tmpdir(), 'nfv-package-content-shape-')
+    );
+    try {
+      mkdirSync(join(projectRoot, 'src'));
+      writeFileSync(join(projectRoot, 'src', 'real.txt'), 'safe');
+      symlinkSync('real.txt', join(projectRoot, 'src', 'link.txt'));
+      const packageReport = {
+        files: [
+          { path: 'src/real.txt', size: 1 },
+          { path: 'src/link.txt', size: 4 },
+          { path: 'src/missing.txt', size: 4 },
+        ],
+      };
+
+      const errors = validatePackageContents(packageReport, projectRoot).join(
+        '\n'
+      );
+      assert.match(errors, /size changed after npm inventory: src\/real\.txt/u);
+      assert.match(errors, /not a regular non-symlink file: src\/link\.txt/u);
+      assert.match(errors, /missing or unreadable: src\/missing\.txt/u);
+    } finally {
+      rmSync(projectRoot, { force: true, recursive: true });
+    }
+  }
+);
