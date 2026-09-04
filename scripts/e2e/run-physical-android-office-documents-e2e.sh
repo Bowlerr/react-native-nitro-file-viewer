@@ -1035,11 +1035,21 @@ source_app_apk=$app_apk
 source_unicode_helper_apk=$unicode_helper_apk
 source_candidate_tarball=$candidate_tarball
 mkdir "$outer_evidence_root/inputs"
-/bin/cp -c "$source_app_apk" "$outer_evidence_root/inputs/app-release.apk"
-/bin/cp -c "$source_unicode_helper_apk" \
-  "$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
-/bin/cp -c "$source_candidate_tarball" \
-  "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+if [[ "$test_mode" == 1 ]]; then
+  run_inputs_policy=PRIVATE_TEST_FILE_COPIES
+  /bin/cp "$source_app_apk" "$outer_evidence_root/inputs/app-release.apk"
+  /bin/cp "$source_unicode_helper_apk" \
+    "$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
+  /bin/cp "$source_candidate_tarball" \
+    "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+else
+  run_inputs_policy=PRIVATE_APFS_COW_SNAPSHOTS
+  /bin/cp -c "$source_app_apk" "$outer_evidence_root/inputs/app-release.apk"
+  /bin/cp -c "$source_unicode_helper_apk" \
+    "$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
+  /bin/cp -c "$source_candidate_tarball" \
+    "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+fi
 chmod 0444 "$outer_evidence_root/inputs/app-release.apk" \
   "$outer_evidence_root/inputs/unicode-password-e2e-release.apk" \
   "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
@@ -1068,7 +1078,7 @@ printf '%s\n' \
   "SOURCE_APP_APK=$source_app_apk" \
   "SOURCE_UNICODE_HELPER_APK=$source_unicode_helper_apk" \
   "SOURCE_CANDIDATE_TARBALL=$source_candidate_tarball" \
-  'RUN_INPUTS=PRIVATE_APFS_COW_SNAPSHOTS' \
+  "RUN_INPUTS=$run_inputs_policy" \
   "ADB_BIN_SHA256=$(sha256_file "$adb_bin")" \
   "MAESTRO_BIN_SHA256=$(sha256_file "$maestro_bin")" \
   "INNER_RUNNER_SHA256=$(sha256_file "$inner_runner")" \

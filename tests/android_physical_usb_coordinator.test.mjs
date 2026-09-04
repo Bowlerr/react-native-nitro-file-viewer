@@ -56,6 +56,11 @@ test('supports a fail-closed full release scope without changing the focused def
     /<<</u,
     'the coordinator must not spill read-only checks into the host temp volume'
   );
+  assert.match(
+    source,
+    /if \[\[ "\$test_mode" == 1 \]\]; then[\s\S]*?run_inputs_policy=PRIVATE_TEST_FILE_COPIES[\s\S]*?\/bin\/cp "\$source_app_apk"[\s\S]*?else[\s\S]*?run_inputs_policy=PRIVATE_APFS_COW_SNAPSHOTS[\s\S]*?\/bin\/cp -c "\$source_app_apk"/u
+  );
+  assert.match(source, /"RUN_INPUTS=\$run_inputs_policy"/u);
 
   const rejected = spawnSync(
     '/bin/bash',

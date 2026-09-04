@@ -135,8 +135,39 @@ test('core hosted builds reconstruct exact Pdfium while holding unpublished Libr
     source,
     /NFV_FUZZ_GRADLE_HOME: \$\{\{ github\.workspace \}\}\/\.artifacts\/android-gradle-home[\s\S]*?GRADLE_USER_HOME="\$NFV_FUZZ_GRADLE_HOME"[\s\S]*?assembleFuzzClasspath[\s\S]*?run: yarn test:android-detector-fuzz/u
   );
+  const fuzzPrimeBlock = source.slice(fuzzPrimeIndex, fuzzRunIndex);
+  for (const [category, path] of [
+    [
+      'production',
+      'android/src/main/java/com/margelo/nitro/nitrofileviewer/FileFormatDetector.kt',
+    ],
+    [
+      'harness',
+      'android/src/test/java/com/margelo/nitro/nitrofileviewer/FileFormatDetectorFuzzer.kt',
+    ],
+    [
+      'generated',
+      'nitrogen/generated/android/kotlin/com/margelo/nitro/nitrofileviewer/ResolvedFormat.kt',
+    ],
+    [
+      'generated',
+      'nitrogen/generated/android/kotlin/com/margelo/nitro/nitrofileviewer/SupportedFormat.kt',
+    ],
+  ]) {
+    assert.ok(
+      fuzzPrimeBlock.includes(
+        `prime_fuzz_input ${category} \\` + `\n            ${path}\n`
+      ),
+      `Android fuzz dependency hydration must compile the ${category} input ${path}`
+    );
+  }
+  assert.match(
+    fuzzPrimeBlock,
+    /-PfuzzSnapshotRoot="\$NFV_FUZZ_PRIME_ROOT\/inputs"/u,
+    'dependency hydration must compile the same categorized source layout as the offline campaign'
+  );
   assert.doesNotMatch(
-    source.slice(fuzzPrimeIndex, fuzzRunIndex),
+    fuzzPrimeBlock,
     /--offline/u,
     'dependency hydration must be allowed to populate a clean hosted-runner cache'
   );

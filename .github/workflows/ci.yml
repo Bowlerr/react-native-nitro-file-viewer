@@ -128,6 +128,21 @@ jobs:
           NFV_FUZZ_PRIME_ROOT: ${{ runner.temp }}/nitro-file-viewer-detector-fuzz-prime
         run: |
           mkdir -p "$NFV_FUZZ_PRIME_ROOT/project"
+          prime_fuzz_input() {
+            local category="$1"
+            local source="$2"
+            local destination="$NFV_FUZZ_PRIME_ROOT/inputs/$category/$source"
+            mkdir -p "$(dirname "$destination")"
+            cp "$source" "$destination"
+          }
+          prime_fuzz_input production \
+            android/src/main/java/com/margelo/nitro/nitrofileviewer/FileFormatDetector.kt
+          prime_fuzz_input harness \
+            android/src/test/java/com/margelo/nitro/nitrofileviewer/FileFormatDetectorFuzzer.kt
+          prime_fuzz_input generated \
+            nitrogen/generated/android/kotlin/com/margelo/nitro/nitrofileviewer/ResolvedFormat.kt
+          prime_fuzz_input generated \
+            nitrogen/generated/android/kotlin/com/margelo/nitro/nitrofileviewer/SupportedFormat.kt
           cp scripts/android/detector-fuzz-settings.gradle \
             "$NFV_FUZZ_PRIME_ROOT/project/settings.gradle"
           cp scripts/android/detector-fuzz-build.gradle \
@@ -136,7 +151,7 @@ jobs:
             example/android/gradlew \
               --no-daemon \
               --project-dir "$NFV_FUZZ_PRIME_ROOT/project" \
-              -PfuzzSnapshotRoot="$GITHUB_WORKSPACE" \
+              -PfuzzSnapshotRoot="$NFV_FUZZ_PRIME_ROOT/inputs" \
               -PfuzzOutputRoot="$NFV_FUZZ_PRIME_ROOT/classpath" \
               assembleFuzzClasspath
 
