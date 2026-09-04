@@ -14,17 +14,9 @@ android {
         testInstrumentationRunner "nitrofileviewer.unicodeinput.UnicodePasswordInstrumentation"
         testInstrumentationRunnerArguments targetPackage: "nitrofileviewer.example"
     }
-    signingConfigs {
-        e2e {
-            storeFile file("../app/debug.keystore")
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
-        }
-    }
     buildTypes {
         release {
-            signingConfig signingConfigs.e2e
+            signingConfig signingConfigs.debug
             minifyEnabled false
         }
     }

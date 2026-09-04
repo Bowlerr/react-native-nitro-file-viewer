@@ -85,6 +85,28 @@ test('consumer package excludes the closed native producer toolchain', () => {
   }
 });
 
+test('example test signing requires no repository signing material', () => {
+  const app = readFileSync(
+    new URL('../example/android/app/build.gradle', import.meta.url),
+    'utf8'
+  );
+  const helper = readFileSync(
+    new URL(
+      '../example/android/unicode-password-e2e/build.gradle',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  for (const source of [app, helper]) {
+    assert.match(source, /signingConfig signingConfigs\.debug/u);
+    assert.doesNotMatch(
+      source,
+      /(?:storeFile|storePassword|keyPassword|keyAlias|debug\.keystore)/u
+    );
+  }
+});
+
 test('package content scan rejects widened or omitted React Native peers', () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'nfv-package-manifest-'));
   try {
