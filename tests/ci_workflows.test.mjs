@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const repositoryRoot = process.cwd();
+const workflowPaths = [
+  '.github/workflows/ci.yml',
+  '.github/workflows/libreoffice-android-runtime.yml',
+  '.github/workflows/publish-npm.yml',
+  '.github/workflows/stage-npm-release-candidate.yml',
+];
+
+function read(path) {
+  return readFileSync(join(repositoryRoot, path), 'utf8');
+}
+
+function checkoutBlocks(source) {
+  const lines = source.split('\n');
+  const blocks = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (
+      !/^\s+uses: actions\/checkout@[a-f0-9]{40}(?:\s+#.*)?$/u.test(
+        lines[index]
+      )
+    ) {
+      continue;
+    }
+    let start = index;
+    while (start > 0 && !/^\s+- name:/u.test(lines[start])) start -= 1;
+    const boundary = lines[start].match(/^(\s*)-/u);
+    assert.notEqual(
+      boundary,
+      null,
+      'checkout step must have a named step boundary'
+    );
+    const indentation = boundary[1];
+    let end = index + 1;
+    while (
+      end < lines.length &&
+      !new RegExp(`^${indentation}- name:`, 'u').test(lines[end])
+    ) {
+      end += 1;
+    }
+    blocks.push(`${lines.slice(start, end).join('\n')}\n`);
+  }
+  return blocks;
+}
+
+test('GitHub workflows pin every external action to a full commit', () => {
+  for (const path of [...workflowPaths, '.github/actions/setup/action.yml']) {
+    const actionReferences = [
+      ...read(path).matchAll(/^\s*uses:\s+([^\s#]+)/gmu),
+    ].map((match) => match[1]);
+    assert.ok(
+      actionReferences.length > 0,
+      `${path} must reference at least one action`
+    );
+    for (const reference of actionReferences) {
+      if (reference.startsWith('./')) continue;
+      assert.match(
+        reference,
+        /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*@[a-f0-9]{40}$/u,
+        `${path} contains an action that is not commit pinned: ${reference}`
+      );
+    }
+  }
+});
+
+test('CI grants only read access and bounds every job', () => {
+  const source = read('.github/workflows/ci.yml');
+  assert.match(source, /\npermissions:\n {2}contents: read\n/u);
+  assert.doesNotMatch(
+    source,
+    /(?:^|\n)\s+(?:actions|checks|contents|deployments|issues|packages|pull-requests|security-events|statuses): write\s*(?:\n|$)/u
+  );
+
+  for (const job of ['lint', 'verify-package', 'build-android', 'build-ios']) {
+    assert.match(
+      source,
+      new RegExp(
+        `\\n  ${job}:\\n(?: {4}.+\\n)*? {4}timeout-minutes: [1-9][0-9]*\\n`,
+        'u'
+      ),
+      `${job} must have a job-level timeout`
+    );
+  }
+});
+
+test('core hosted builds reconstruct exact Pdfium while holding unpublished LibreOffice', () => {
+  const source = read('.github/workflows/ci.yml');
+  const helperPath = '.github/scripts/stage-ci-pdfium-runtime.sh';
+  const helper = read(helperPath);
+  const attestation = readFileSync(
+    join(repositoryRoot, '.github/ci/pdfium-attestation.json')
+  );
+  assert.match(
+    source,
+    /build-android:[\s\S]*?ORG_GRADLE_PROJECT_nitroFileViewerLite: 'true'[\s\S]*?Build example for Android/u
+  );
+  assert.match(
+    source,
+    /build-ios:[\s\S]*?NITRO_FILE_VIEWER_LITE: '1'[\s\S]*?Install cocoapods/u
+  );
+  const liteIndex = source.indexOf(
+    "ORG_GRADLE_PROJECT_nitroFileViewerLite: 'true'"
+  );
+  const stageIndex = source.indexOf(
+    '- name: Stage exact Pdfium runtime from public upstream inputs'
+  );
+  const repositoryIndex = source.indexOf(
+    'ORG_GRADLE_PROJECT_nitroFileViewerLocalNativeRuntimeRepository'
+  );
+  const buildIndex = source.indexOf('- name: Build example for Android');
+  assert.ok(
+    liteIndex >= 0 &&
+      liteIndex < stageIndex &&
+      stageIndex < repositoryIndex &&
+      repositoryIndex < buildIndex,
+    'Android CI must select lite LibreOffice, stage exact Pdfium, export its isolated Maven repository, then build'
+  );
+  assert.match(source, /sdkmanager" "ndk;27\.1\.12297006"/u);
+  assert.doesNotMatch(
+    source,
+    /nitroFileViewerUseBinaryRuntime|NFV_IOS_STAGED_RUNTIME_POD_PATH/u,
+    'core CI must not pretend to exercise the unpublished LibreOffice runtime'
+  );
+
+  assert.equal(statSync(join(repositoryRoot, helperPath)).mode & 0o111, 0o111);
+  assert.equal(attestation.length, 18168);
+  assert.equal(
+    createHash('sha256').update(attestation).digest('hex'),
+    'b3bdb5747e5f464787a5045a4f6e4e4836037abfed57251dcbfa1143da942620'
+  );
+  assert.match(helper, /--proto '=https' --tlsv1\.2/u);
+  assert.match(helper, /env -u GH_TOKEN -u GITHUB_TOKEN/u);
+  assert.match(helper, /gh attestation verify/u);
+  assert.match(helper, /--bundle "\$attestation_source"/u);
+  assert.match(
+    helper,
+    /--source-digest "\$BINARY_REVISION"[\s\S]*?--deny-self-hosted-runners/u
+  );
+  assert.deepEqual(
+    [
+      ...helper.matchAll(
+        /^ {2}(pdfium-android-(?:arm|arm64|x64|x86)\.tgz)$/gmu
+      ),
+    ].map((match) => match[1]),
+    [
+      'pdfium-android-arm.tgz',
+      'pdfium-android-arm64.tgz',
+      'pdfium-android-x64.tgz',
+      'pdfium-android-x86.tgz',
+    ]
+  );
+  assert.match(helper, /package-pdfium-runtime-aar\.sh/u);
+  assert.match(
+    helper,
+    /NFV_EXPECTED_PDFIUM_AAR_SHA256="\$ARTIFACT_SHA256"[\s\S]*?verify-pdfium-runtime-aar\.sh/u
+  );
+  assert.doesNotMatch(
+    helper,
+    /npm publish|mvn deploy|gpg --|package-android-runtime-aar\.sh|package-maven-central-bundle\.sh/u
+  );
+});
+
+test('all workflow checkouts discard credentials', () => {
+  for (const path of workflowPaths) {
+    const source = read(path);
+    const checkouts = checkoutBlocks(source);
+    assert.ok(
+      checkouts.length > 0,
+      `${path} must contain a recognized checkout step`
+    );
+    for (const block of checkouts) {
+      assert.match(
+        block,
+        /\n\s+persist-credentials: false\n/u,
+        `${path} checkout must not retain the GitHub token`
+      );
+    }
+  }
+});
+
+test('shared setup explicitly activates and installs the pinned package manager', () => {
+  const source = read('.github/actions/setup/action.yml');
+  assert.match(source, /run: corepack enable\n/u);
+  assert.match(
+    source,
+    /- name: Install and validate dependencies\n {6}run: corepack yarn install --immutable\n {6}shell: bash\n/u
+  );
+  assert.doesNotMatch(
+    source,
+    /- name: Install and validate dependencies\n {6}if:/u,
+    'immutable installation must run after both cache hits and misses'
+  );
+  assert.match(read('package.json'), /"packageManager": "yarn@4\.11\.0"/u);
+  assert.match(read('.nvmrc'), /^v24\.13\.0\n?$/u);
+});
+
+test('publication remains manual, reproducible, digest-bound, signed-tag-only, and approval-gated', () => {
+  const source = read('.github/workflows/publish-npm.yml');
+  assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
+  assert.doesNotMatch(
+    source,
+    /^\s{2}(?:push|pull_request|merge_group|release|schedule):/mu
+  );
+  assert.match(source, /environment: npm-release/u);
+  assert.match(source, /id-token: write/u);
+  assert.match(source, /persist-credentials: false/u);
+  assert.match(
+    source,
+    /publish:\$\{NFV_RELEASE_REF\}:\$\{NFV_EXPECTED_SHA256\}/u
+  );
+  assert.match(source, /git describe --tags --exact-match HEAD/u);
+  assert.match(source, /git cat-file -t "\$NFV_RELEASE_REF"/u);
+  assert.match(source, /BEGIN PGP SIGNATURE/u);
+  assert.match(source, /node --version.+\.nvmrc/u);
+  assert.match(source, /npm --version.+11\.6\.2/u);
+  assert.match(source, /corepack --version.+0\.34\.5/u);
+  assert.match(
+    source,
+    /node scripts\/verify-release-readiness\.mjs --file docs\/RELEASE_READINESS\.md/u
+  );
+  assert.match(source, /mktemp -d.+RUNNER_TEMP/u);
+  assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
+  assert.match(source, /npm_config_cache="\$cache_a" npm pack/u);
+  assert.match(source, /npm_config_cache="\$cache_b" npm pack/u);
+  assert.match(source, /sha256_a.+NFV_EXPECTED_SHA256/u);
+  assert.match(source, /sha256_b.+NFV_EXPECTED_SHA256/u);
+  assert.match(source, /cmp -- "\$archive_a" "\$archive_b"/u);
+  assert.match(source, /printf 'archive=%s\\n' "\$archive_a"/u);
+  assert.match(source, /npm publish "\$NFV_ARCHIVE"/u);
+});
+
+test('npm candidate staging is manual, immutable, reproducible, retained, and non-publishing', () => {
+  const source = read('.github/workflows/stage-npm-release-candidate.yml');
+  assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
+  assert.doesNotMatch(
+    source,
+    /^\s{2}(?:push|pull_request|merge_group|release|schedule):/mu
+  );
+  assert.match(source, /permissions:\n {2}contents: read\n/u);
+  assert.doesNotMatch(source, /id-token: write/u);
+  assert.doesNotMatch(source, /npm publish|git tag|git push/u);
+  assert.doesNotMatch(source, /verify-release-readiness\.mjs/u);
+  assert.match(source, /ref: \$\{\{ inputs\.source_sha \}\}/u);
+  assert.match(source, /\^\[a-f0-9\]\{40\}\$/u);
+  assert.match(source, /stage:\$\{NFV_SOURCE_SHA\}:\$\{NFV_EXPECTED_SHA256\}/u);
+  assert.match(source, /git rev-parse HEAD.+NFV_SOURCE_SHA/u);
+  assert.match(source, /node --version.+\.nvmrc/u);
+  assert.match(source, /npm --version.+11\.6\.2/u);
+  assert.match(source, /corepack --version.+0\.34\.5/u);
+  assert.match(source, /corepack yarn install --immutable/u);
+  assert.match(source, /corepack yarn verify/u);
+  assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
+  assert.match(source, /npm_config_cache="\$cache_a" npm pack/u);
+  assert.match(source, /npm_config_cache="\$cache_b" npm pack/u);
+  assert.match(source, /sha256_a.+NFV_EXPECTED_SHA256/u);
+  assert.match(source, /sha256_b.+NFV_EXPECTED_SHA256/u);
+  assert.match(source, /cmp -- "\$archive_a" "\$archive_b"/u);
+  assert.match(source, /SOURCE_DATE_EPOCH="\$source_date_epoch"/u);
+  assert.match(source, /node scripts\/generate-sbom\.mjs/u);
+  assert.match(source, /SBOM does not bind the approved tarball/u);
+  assert.match(source, /publicationApproved: false/u);
+  assert.match(source, /sha256sum --check SHA256SUMS/u);
+  assert.match(source, /node scripts\/verify-npm-staging-evidence\.mjs/u);
+  assert.match(source, /--expected-source-sha "\$NFV_SOURCE_SHA"/u);
+  assert.match(source, /uses: actions\/upload-artifact@[a-f0-9]{40}/u);
+  assert.match(source, /if-no-files-found: error/u);
+  assert.match(source, /retention-days: 30/u);
+});
+
+test('controlled engine builds remain manual and isolated to labeled runners', () => {
+  const source = read('.github/workflows/libreoffice-android-runtime.yml');
+  assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
+  assert.doesNotMatch(
+    source,
+    /^\s{2}(?:push|pull_request|merge_group|release|schedule):/mu
+  );
+  assert.equal(
+    [
+      ...source.matchAll(
+        /runs-on: \[self-hosted, linux, x64, libreoffice-android\]/gu
+      ),
+    ].length,
+    2
+  );
+  assert.match(source, /permissions:\n {2}contents: read/u);
+  assert.match(source, /abi: \[arm64-v8a, armeabi-v7a, x86_64, x86\]/u);
+  assert.match(source, /test "\$ndk_revision" = "\$ANDROID_NDK_REVISION"/u);
+  assert.doesNotMatch(source, /test "\$ndk_revision" = 29\.0\.14206865/u);
+});

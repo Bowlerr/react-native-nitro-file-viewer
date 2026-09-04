@@ -1,0 +1,125 @@
+name: Publish npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_ref:
+        description: Exact signed tag to publish, for example v1.0.0-rc.1
+        required: true
+        type: string
+      expected_sha256:
+        description: Approved SHA-256 of the npm tarball
+        required: true
+        type: string
+      dist_tag:
+        description: npm distribution tag
+        required: true
+        default: next
+        type: choice
+        options:
+          - next
+          - latest
+      confirmation:
+        description: Type publish:<release_ref>:<expected_sha256>
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm-${{ inputs.release_ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish exact npm artifact
+    runs-on: ubuntu-latest
+    environment: npm-release
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout exact release ref
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ inputs.release_ref }}
+          persist-credentials: false
+
+      - name: Set up release Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+
+      - name: Validate explicit publication request
+        env:
+          NFV_CONFIRMATION: ${{ inputs.confirmation }}
+          NFV_DIST_TAG: ${{ inputs.dist_tag }}
+          NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          NFV_RELEASE_REF: ${{ inputs.release_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$NFV_RELEASE_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          [[ "$NFV_EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$NFV_DIST_TAG" == next || "$NFV_DIST_TAG" == latest ]]
+          [[ "$NFV_CONFIRMATION" == "publish:${NFV_RELEASE_REF}:${NFV_EXPECTED_SHA256}" ]]
+          [[ "$(git describe --tags --exact-match HEAD)" == "$NFV_RELEASE_REF" ]]
+          [[ "$(git cat-file -t "$NFV_RELEASE_REF")" == tag ]]
+          git cat-file -p "$NFV_RELEASE_REF" | grep -q '^-----BEGIN PGP SIGNATURE-----$'
+          package_version=$(node -p "require('./package.json').version")
+          [[ "v${package_version}" == "$NFV_RELEASE_REF" ]]
+          [[ "$(node --version)" == "$(tr -d '\r\n' < .nvmrc)" ]]
+          [[ "$(npm --version)" == "11.6.2" ]]
+          [[ "$(corepack --version)" == "0.34.5" ]]
+
+      - name: Install exact locked dependencies
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack yarn install --immutable
+
+      - name: Run release verification
+        run: corepack yarn verify
+
+      - name: Require every 1.0 release gate to pass
+        run: node scripts/verify-release-readiness.mjs --file docs/RELEASE_READINESS.md
+
+      - name: Reproduce and verify approved tarball
+        id: package
+        env:
+          NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          NFV_RELEASE_REF: ${{ inputs.release_ref }}
+        run: |
+          set -euo pipefail
+          release_root=$(mktemp -d "$RUNNER_TEMP/nitro-file-viewer-npm-release.XXXXXX")
+          run_a="$release_root/run-a"
+          run_b="$release_root/run-b"
+          cache_a="$release_root/cache-a"
+          cache_b="$release_root/cache-b"
+          mkdir -p "$run_a" "$run_b" "$cache_a" "$cache_b"
+          npm_config_cache="$cache_a" npm pack --json --silent \
+            --pack-destination "$run_a"
+          npm_config_cache="$cache_b" npm pack --json --silent \
+            --pack-destination "$run_b"
+          version=${NFV_RELEASE_REF#v}
+          archive_a="$run_a/react-native-nitro-file-viewer-${version}.tgz"
+          archive_b="$run_b/react-native-nitro-file-viewer-${version}.tgz"
+          [[ -f "$archive_a" && -f "$archive_b" ]]
+          sha256_a=$(sha256sum "$archive_a" | awk '{print $1}')
+          sha256_b=$(sha256sum "$archive_b" | awk '{print $1}')
+          [[ "$sha256_a" == "$NFV_EXPECTED_SHA256" ]]
+          [[ "$sha256_b" == "$NFV_EXPECTED_SHA256" ]]
+          cmp -- "$archive_a" "$archive_b"
+          printf 'archive=%s\n' "$archive_a" >> "$GITHUB_OUTPUT"
+
+      - name: Publish with npm provenance
+        env:
+          NFV_ARCHIVE: ${{ steps.package.outputs.archive }}
+          NFV_DIST_TAG: ${{ inputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          npm publish "$NFV_ARCHIVE" \
+            --access public \
+            --tag "$NFV_DIST_TAG" \
+            --provenance

@@ -1,0 +1,189 @@
+name: Stage npm release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact 40-character commit SHA to stage
+        required: true
+        type: string
+      expected_sha256:
+        description: Expected SHA-256 of the npm tarball
+        required: true
+        type: string
+      confirmation:
+        description: Type stage:<source_sha>:<expected_sha256>
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-npm-${{ inputs.source_sha }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Verify and retain exact npm candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Set up candidate Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Validate explicit staging request
+        env:
+          NFV_CONFIRMATION: ${{ inputs.confirmation }}
+          NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          NFV_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$NFV_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$NFV_EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$NFV_CONFIRMATION" == "stage:${NFV_SOURCE_SHA}:${NFV_EXPECTED_SHA256}" ]]
+          [[ "$(git rev-parse HEAD)" == "$NFV_SOURCE_SHA" ]]
+          [[ "$(node --version)" == "$(tr -d '\r\n' < .nvmrc)" ]]
+          [[ "$(npm --version)" == "11.6.2" ]]
+          [[ "$(corepack --version)" == "0.34.5" ]]
+
+      - name: Install exact locked dependencies
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack yarn install --immutable
+
+      - name: Run release verification
+        run: corepack yarn verify
+
+      - name: Reproduce and inventory candidate
+        id: candidate
+        env:
+          NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          NFV_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          work_root=$(mktemp -d "$RUNNER_TEMP/nitro-file-viewer-npm-stage.XXXXXX")
+          evidence_root="$work_root/evidence"
+          run_a="$evidence_root/run-a"
+          run_b="$evidence_root/run-b"
+          cache_a="$work_root/cache-a"
+          cache_b="$work_root/cache-b"
+          mkdir -p "$run_a" "$run_b" "$cache_a" "$cache_b"
+
+          npm_config_cache="$cache_a" npm pack --json --silent \
+            --pack-destination "$run_a"
+          npm_config_cache="$cache_b" npm pack --json --silent \
+            --pack-destination "$run_b"
+
+          version=$(node -p "require('./package.json').version")
+          archive_name="react-native-nitro-file-viewer-${version}.tgz"
+          archive_a="$run_a/$archive_name"
+          archive_b="$run_b/$archive_name"
+          [[ -f "$archive_a" && -f "$archive_b" ]]
+          sha256_a=$(sha256sum "$archive_a" | awk '{print $1}')
+          sha256_b=$(sha256sum "$archive_b" | awk '{print $1}')
+          printf 'run-a sha256=%s\nrun-b sha256=%s\n' "$sha256_a" "$sha256_b"
+          [[ "$sha256_a" == "$NFV_EXPECTED_SHA256" ]]
+          [[ "$sha256_b" == "$NFV_EXPECTED_SHA256" ]]
+          cmp -- "$archive_a" "$archive_b"
+
+          source_date_epoch=$(git show -s --format=%ct HEAD)
+          sbom="$evidence_root/$archive_name.cdx.json"
+          SOURCE_DATE_EPOCH="$source_date_epoch" \
+            node scripts/generate-sbom.mjs --output "$sbom"
+
+          NFV_ARCHIVE="$archive_a" \
+          NFV_ARCHIVE_NAME="$archive_name" \
+          NFV_EXPECTED_SHA256="$NFV_EXPECTED_SHA256" \
+          NFV_SBOM="$sbom" \
+          NFV_SOURCE_DATE_EPOCH="$source_date_epoch" \
+          NFV_SOURCE_SHA="$NFV_SOURCE_SHA" \
+          NFV_VERSION="$version" \
+          NFV_EVIDENCE_ROOT="$evidence_root" \
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const cp = require("node:child_process");
+            const hash = (path) => crypto.createHash("sha256").update(fs.readFileSync(path)).digest("hex");
+            const sbom = JSON.parse(fs.readFileSync(process.env.NFV_SBOM, "utf8"));
+            const bound = sbom.metadata.component.hashes.find((entry) => entry.alg === "SHA-256").content;
+            if (bound !== process.env.NFV_EXPECTED_SHA256) throw new Error("SBOM does not bind the approved tarball");
+            const manifest = {
+              schemaVersion: 1,
+              release: process.env.NFV_VERSION,
+              status: "staged, unpublished",
+              publicationApproved: false,
+              source: {
+                commitSha: process.env.NFV_SOURCE_SHA,
+                sourceDateEpoch: Number(process.env.NFV_SOURCE_DATE_EPOCH),
+              },
+              runner: {
+                os: process.platform,
+                architecture: process.arch,
+                imageOS: process.env.ImageOS,
+                imageVersion: process.env.ImageVersion,
+              },
+              toolchain: {
+                node: process.version,
+                npm: cp.execFileSync("npm", ["--version"], { encoding: "utf8" }).trim(),
+                corepack: cp.execFileSync("corepack", ["--version"], { encoding: "utf8" }).trim(),
+              },
+              tarball: {
+                name: process.env.NFV_ARCHIVE_NAME,
+                bytes: fs.statSync(process.env.NFV_ARCHIVE).size,
+                sha256: process.env.NFV_EXPECTED_SHA256,
+                independentRuns: 2,
+                byteIdentical: true,
+              },
+              sbom: {
+                name: process.env.NFV_ARCHIVE_NAME + ".cdx.json",
+                bytes: fs.statSync(process.env.NFV_SBOM).size,
+                sha256: hash(process.env.NFV_SBOM),
+                boundTarballSha256: bound,
+              },
+              github: {
+                repository: process.env.GITHUB_REPOSITORY,
+                runId: process.env.GITHUB_RUN_ID,
+                runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+                workflowRef: process.env.GITHUB_WORKFLOW_REF,
+              },
+            };
+            fs.writeFileSync(
+              process.env.NFV_EVIDENCE_ROOT + "/provenance.json",
+              JSON.stringify(manifest, null, 2) + "\n",
+              { flag: "wx" }
+            );
+          '
+
+          pushd "$evidence_root" >/dev/null
+          sha256sum \
+            "run-a/$archive_name" \
+            "run-b/$archive_name" \
+            "$archive_name.cdx.json" \
+            provenance.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          popd >/dev/null
+          node scripts/verify-npm-staging-evidence.mjs \
+            --root "$evidence_root" \
+            --expected-sha256 "$NFV_EXPECTED_SHA256" \
+            --expected-source-sha "$NFV_SOURCE_SHA"
+          printf 'evidence_root=%s\n' "$evidence_root" >> "$GITHUB_OUTPUT"
+
+      - name: Retain unpublished candidate evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: npm-candidate-${{ inputs.source_sha }}
+          path: ${{ steps.candidate.outputs.evidence_root }}
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
