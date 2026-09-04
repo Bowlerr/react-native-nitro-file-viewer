@@ -55,9 +55,11 @@ signing, upload, device, or publication authority.
   two unsigned Central preparations per coordinate, and two iOS release roots
   reopen independently. LibreOffice/Pdfium Central bundle hashes are
   `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
-- The prior post-hygiene `corepack yarn verify` and private GitHub Actions run
-  `33894267938` remain valid predecessor evidence. A single full local verify
-  and a new private CI run are still required for the namespace-refrozen batch.
+- The single full local `corepack yarn verify` batch passes, including all 57
+  isolated unit-test files and the exact 354-file package boundary. Private
+  GitHub Actions run `33906891265` also passes Android, iOS, package/fixture,
+  and lint/typecheck jobs at exact namespace-refrozen commit
+  `e5d88796e07578941e1155e06eaa92429d336641`.
 
 ## Immutable historical boundary
 
