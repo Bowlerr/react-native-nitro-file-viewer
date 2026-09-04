@@ -20,7 +20,7 @@ const EXACT_MANIFEST_PATH = fileURLToPath(
   new URL('./ios-runtime-1.0.0-rc.1-exact-current.json', import.meta.url)
 );
 const EXACT_MANIFEST_SHA256 =
-  '0a85952d67d0867c2d39b4a8aa2d2e4f4fe0c2f80b4057788bf65d28b9e44446';
+  '39ab23a7d4fb566fcd2929413104e9ccee1bf595c33939846c0b15e909df1f61';
 const ARCHIVE_VERIFIER = join(
   REPOSITORY_ROOT,
   'scripts/libreoffice/verify-ios-runtime-xcframework.sh'
@@ -195,7 +195,7 @@ function validateManifest(manifest, manifestSha256, allowFixtureManifest) {
   );
   invariant(
     manifest.pod?.sourceUrl ===
-      `https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v${manifest.pod.version}/${manifest.pod.archiveName}`,
+      `https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v${manifest.pod.version}/${manifest.pod.archiveName}`,
     'manifest source URL is not the exact HTTPS GitHub Release asset'
   );
 }

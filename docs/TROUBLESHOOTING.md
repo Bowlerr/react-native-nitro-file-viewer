@@ -22,7 +22,7 @@ additional algorithm is required.
 ## Android API 24 reports a PDF native-loader failure
 
 Version 1.0 pins
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`. Its
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`. Its
 PDFium 154 binaries are built for API 23 and verified to import no API 26+
 `LIBC_O` symbols. Do not substitute `io.legere:pdfiumandroid-core:2.0.3` or
 3.0.4-alpha01: the reviewed binaries import `strtof_l@LIBC_O` and

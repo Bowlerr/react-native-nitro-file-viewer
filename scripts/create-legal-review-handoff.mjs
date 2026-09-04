@@ -38,7 +38,7 @@ const REVIEW_QUESTIONS = [
   'Pdfium binary provenance, third-party notices, source availability, and redistribution obligations',
 ];
 const PDFIUM_COORDINATE =
-  'io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1';
+  'io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1';
 const ANDROID_ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'];
 
 function isPlainObject(value) {

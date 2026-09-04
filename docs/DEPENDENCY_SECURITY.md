@@ -18,7 +18,7 @@ and documentation; it does not contain the LibreOffice build tree or prebuilt
 engine artifacts.
 
 Android also pins the free
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR. It is
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR. It is
 deterministically assembled from the four attested Android archives for
 PDFium 154.0.8021.0 published by `bblanchon/pdfium-binaries`. The AAR contains
 only native binaries plus immutable build arguments, source/build provenance,

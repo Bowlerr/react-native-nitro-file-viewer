@@ -34,7 +34,7 @@ function environment(path) {
 test('Android pins the API-24-compatible attested PDFium runtime', () => {
   const pin = environment('third_party/pdfium-android/revision.env');
 
-  assert.equal(pin.ARTIFACT_GROUP, 'io.github.chrisbowler');
+  assert.equal(pin.ARTIFACT_GROUP, 'io.github.bowlerr');
   assert.equal(pin.ARTIFACT_NAME, 'nitro-file-viewer-pdfium-runtime');
   assert.equal(pin.ARTIFACT_VERSION, '1.0.0-rc.1');
   assert.match(pin.ARTIFACT_SHA256, /^[a-f0-9]{64}$/u);

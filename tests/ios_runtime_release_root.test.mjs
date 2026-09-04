@@ -47,7 +47,7 @@ function createFixture() {
   const archiveSha256 = sha256(archive);
   const runtimeTreeSha256 = sha256(Buffer.from('fixture runtime tree'));
   const sourceUrl =
-    `https://github.com/chrisbowler/react-native-nitro-file-viewer/` +
+    `https://github.com/Bowlerr/react-native-nitro-file-viewer/` +
     `releases/download/v${version}/${archiveName}`;
   const podspec = Buffer.from(
     [

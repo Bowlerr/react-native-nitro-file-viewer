@@ -38,7 +38,7 @@ allprojects {
         if (localNativeRuntimeRepository != null) {
             maven {
                 url = uri(localNativeRuntimeRepository)
-                content { includeGroup("io.github.chrisbowler") }
+                content { includeGroup("io.github.bowlerr") }
             }
         }
     }

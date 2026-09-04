@@ -138,14 +138,14 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chrisbowler/react-native-nitro-file-viewer.git"
+    "url": "git+https://github.com/Bowlerr/react-native-nitro-file-viewer.git"
   },
-  "author": "Chris Bowler (https://github.com/chrisbowler)",
+  "author": "Chris Bowler (https://github.com/Bowlerr)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/chrisbowler/react-native-nitro-file-viewer/issues"
+    "url": "https://github.com/Bowlerr/react-native-nitro-file-viewer/issues"
   },
-  "homepage": "https://github.com/chrisbowler/react-native-nitro-file-viewer#readme",
+  "homepage": "https://github.com/Bowlerr/react-native-nitro-file-viewer#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },

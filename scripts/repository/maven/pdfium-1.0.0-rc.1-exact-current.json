@@ -4,11 +4,11 @@
   "fixtureOnly": false,
   "sourceDateEpoch": 1577836800,
   "coordinate": {
-    "group": "io.github.chrisbowler",
+    "group": "io.github.bowlerr",
     "artifact": "nitro-file-viewer-pdfium-runtime",
     "version": "1.0.0-rc.1",
-    "gav": "io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1",
-    "path": "io/github/chrisbowler/nitro-file-viewer-pdfium-runtime/1.0.0-rc.1",
+    "gav": "io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1",
+    "path": "io/github/bowlerr/nitro-file-viewer-pdfium-runtime/1.0.0-rc.1",
     "stem": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1"
   },
   "frozenState": {
@@ -23,23 +23,23 @@
   },
   "maven": {
     "auditedRootNames": [
-      "maven-current-identity-combined-a-20260901",
-      "maven-current-identity-combined-b-20260901"
+      "maven-bowlerr-identity-combined-a-20260904",
+      "maven-bowlerr-identity-combined-b-20260904"
     ],
     "fileCount": 23,
     "ledgerEntries": 22,
-    "bytes": 459090579,
-    "treeSha256": "22411d3874cef535080436f5759388a736c29b03e77cb56b63cfdb7004b0d9a2",
+    "bytes": 459090428,
+    "treeSha256": "e9d0f5ff0bceb48fc7898c96591b080cc2e992888a1f10d05d2c7e6edeb4f6d9",
     "ledger": {
       "path": "SHA256SUMS",
-      "bytes": 4173,
-      "sha256": "3845a3ce1f865b79bf427dfede95bcead19782cedd800b28af0532a3885672f5"
+      "bytes": 4085,
+      "sha256": "e9d0f5ff0bceb48fc7898c96591b080cc2e992888a1f10d05d2c7e6edeb4f6d9"
     },
     "coordinateFileCount": 11,
     "coordinateLedger": {
       "path": "checksums.sha256",
       "bytes": 595,
-      "sha256": "dbc91ff489f23d52e5249fc244a28216b42052f65bb531c7056e8d3be3a01c75"
+      "sha256": "8a47839a85a68c8311268c564713a72dc7f8fa31b961c3473df52175d05abb98"
     },
     "primaryArtifacts": [
       {
@@ -49,23 +49,23 @@
       },
       {
         "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.pom",
-        "bytes": 1172,
-        "sha256": "73e2df2c17588c9847386268c8ee202cdae1d2e904d84698b96c4a551157d008"
+        "bytes": 1152,
+        "sha256": "0f84fd6937d6427b8d0bb892a747be5533e62966c2be7cf0ec950e32997a4abe"
       },
       {
         "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.module",
-        "bytes": 850,
-        "sha256": "34843e7e03eff60149ede5c05d90a2f758dde8a8be35c0834ff07fbf3a016e20"
+        "bytes": 846,
+        "sha256": "d394a3f7ae1f10b7b2fefac1fafe047c86e9fdfc98aef72d54044a25a6393a41"
       },
       {
         "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-sbom.cdx.json",
-        "bytes": 1302,
-        "sha256": "a65ef79607d0994f3ddfe212899f76823ec4690d2f645e72a9883bd4f1099f63"
+        "bytes": 1298,
+        "sha256": "87f5efa5e5bddf9918a1836984017949e1b4a59d1abcf0b164e19e52bd84e456"
       },
       {
         "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-provenance.json",
-        "bytes": 1363,
-        "sha256": "470af3a9d8639f60c2844567fa0326e75e7fecf160cafc896efb111d398f120c"
+        "bytes": 1359,
+        "sha256": "0f5cf701ab547e7a2e2edabfd249c73bb81114f974809b73c08d9fdee370c5b8"
       }
     ],
     "aarModuleDigests": {
@@ -134,17 +134,17 @@
     ]
   },
   "releaseEvidence": {
-    "manifestH": {
+    "manifestI": {
       "name": "manifest.json",
-      "bytes": 17666,
-      "sha256": "897446744a104064edfc3212cb9b6736d1793ee6749f123f4d53a006002b445c"
+      "bytes": 15042,
+      "sha256": "2f1755ba6eed5d3f3e5ad677c0ac51069b96110f2c75a05c0ebaade92959b863"
     }
   },
   "legalReview": {
     "handoff": {
       "name": "legal-review-handoff.json",
-      "bytes": 110810,
-      "sha256": "4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c"
+      "bytes": 110789,
+      "sha256": "db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe"
     }
   },
   "output": {

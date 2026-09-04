@@ -1,7 +1,7 @@
 # PDFium Android runtime pin
 
 Android PDF rendering uses the version-locked
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR. It is
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR. It is
 assembled without modification from the four attested Android archives in
 [`bblanchon/pdfium-binaries`](https://github.com/bblanchon/pdfium-binaries),
 release `chromium/8021`, whose PDFium source is revision
@@ -39,7 +39,7 @@ symbols, disables V8 and XFA, and is integrated at Nitro File Viewer's Android
 
    ```sh
    scripts/android/verify-pdfium-runtime-aar.sh \
-     /absolute/local-maven-repository/io/github/chrisbowler/\
+     /absolute/local-maven-repository/io/github/bowlerr/\
    ```
 
 nitro-file-viewer-pdfium-runtime/1.0.0-rc.1/\

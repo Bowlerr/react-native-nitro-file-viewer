@@ -138,7 +138,7 @@ printf '%s\n' \
   '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
   '<plist version="1.0"><dict>' \
   '  <key>CFBundleDevelopmentRegion</key><string>en</string>' \
-  '  <key>CFBundleIdentifier</key><string>io.github.chrisbowler.NitroFileViewerLibreOfficeResources</string>' \
+  '  <key>CFBundleIdentifier</key><string>io.github.bowlerr.NitroFileViewerLibreOfficeResources</string>' \
   '  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>' \
   '  <key>CFBundleName</key><string>NitroFileViewerLibreOfficeResources</string>' \
   '  <key>CFBundlePackageType</key><string>BNDL</string>' \
@@ -178,13 +178,13 @@ archive_path="$temporary_root/$archive_name"
 archive_sha256=$(shasum -a 256 "$archive_path" | sed 's/[[:space:]].*$//')
 archive_size=$(wc -c < "$archive_path" | tr -d '[:space:]')
 podspec_name="$IOS_RUNTIME_POD.podspec"
-archive_url="https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v$runtime_version/$archive_name"
+archive_url="https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v$runtime_version/$archive_name"
 printf '%s\n' \
   'Pod::Spec.new do |s|' \
   "  s.name = '$IOS_RUNTIME_POD'" \
   "  s.version = '$runtime_version'" \
   "  s.summary = 'Pinned offline LibreOffice runtime for Nitro File Viewer'" \
-  "  s.homepage = 'https://github.com/chrisbowler/react-native-nitro-file-viewer'" \
+  "  s.homepage = 'https://github.com/Bowlerr/react-native-nitro-file-viewer'" \
   "  s.license = { :type => 'MPL-2.0', :file => 'NitroFileViewerLibreOfficeResources.bundle/notices/LibreOffice-LICENSE.txt' }" \
   "  s.author = 'Chris Bowler'" \
   "  s.source = { :http => '$archive_url', :sha256 => '$archive_sha256' }" \

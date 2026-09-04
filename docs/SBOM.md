@@ -45,14 +45,14 @@ still reconcile the final packaged/split native files to this component.
 
 The default Android 1.x LibreOffice runtime is likewise external to the npm
 tarball. Its current local `1.0.0-rc.1` API-24 AAR contains all four supported
-ABIs, is 444,325,056 bytes, and has SHA-256
-`5f1b5e4c23473ec691b25475e772f70bb3b18f10d0fad63cefaefa76d5c68694`.
+ABIs, is 444,325,053 bytes, and has SHA-256
+`ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c`.
 The exact-file runtime SBOM has SHA-256
 `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c`
 and binds the 2,008-file merged tree at
 `954128e6c1d8c381a334285ddeeeed8697f9079085c282209a1876d3098e6c57`;
 the Maven provenance has SHA-256
-`97f7961f9719646210addc8b551b03aaf16e19abfd64cb054f6f85716a78ff0f`.
+`9a4ce667c58ccdf9f4b0a00ece4588f0641fc02e3bd62895e86585b3628ed37d`.
 Both local Maven stagings are byte-identical and bind NDK r27b, compatibility
 identity `2dfb255c…`, and packaging identity `5b7d223a…`. They are unsigned and
 unpublished and do not establish public dependency resolution.

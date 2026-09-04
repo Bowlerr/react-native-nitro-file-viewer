@@ -20,7 +20,7 @@ colour-filter, and physical-device screenshot verification remain release gates.
 ## Automated release evidence
 
 The fail-closed
-[accessibility evidence contract](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/ACCESSIBILITY_EVIDENCE.md)
+[accessibility evidence contract](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/ACCESSIBILITY_EVIDENCE.md)
 requires two independent passes across eleven viewer surfaces with VoiceOver and
 Switch Control on physical iOS plus TalkBack and Switch Access on physical
 Android. It binds exact release-candidate app and engine hashes, device identity

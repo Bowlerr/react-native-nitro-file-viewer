@@ -117,12 +117,12 @@ test('GitHub draft command includes the complete exact iOS review set', () => {
 test('repository-only RC notes remain package-excluded and fail closed', () => {
   for (const text of [
     'Draft — do not publish.',
-    '7 PASS / 30 PARTIAL / 5 OPEN (35 blockers)',
-    'd028d1216794ac8b99716a9acb7f85698059a2e989a0d17fa6164982faa0b22e',
-    'ef54b7cf11b4c9a0a8db7033be75127958ddb26b6e166373f0b08a2f1abc8bb0',
-    '5f1b5e4c23473ec691b25475e772f70bb3b18f10d0fad63cefaefa76d5c68694',
+    '8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)',
+    'a3c1dfb4ecc285977c7e1886903891ab09ae24d3c4ddf940bb932af9c10e9ddb',
+    'fbf60c8d55a39ab6c512d7361fce4ed952b163fb3f85b6974c31f39f91fc5cb1',
+    'ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c',
     '24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625',
-    '7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3',
+    '32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c',
     'zero signatures',
     'Exact-current device security, accessibility, performance, lifecycle',
     'Refresh this repository-only note from the final exact evidence',

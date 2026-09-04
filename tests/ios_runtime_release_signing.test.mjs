@@ -347,7 +347,7 @@ test('authorization digest, identity, and authority mismatches fail closed', asy
   await t.test('frozen non-approving legal handoff', (subtest) => {
     const fixture = createFixture(subtest);
     fixture.authorization.legalReview.evidenceSha256 =
-      '4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c';
+      'db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe';
     fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
     assert.throws(
       () =>

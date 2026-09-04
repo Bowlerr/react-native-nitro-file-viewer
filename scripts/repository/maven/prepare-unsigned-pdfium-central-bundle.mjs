@@ -28,7 +28,7 @@ const EXACT_MANIFEST_PATH = fileURLToPath(
 // Updated together with the exact-current manifest. The CLI will not trust an
 // edited manifest merely because the edited JSON is internally consistent.
 const EXACT_MANIFEST_SHA256 =
-  'f1934908520cf9cb4af8b4ea4fb6f0cd75691513172de7497f51d39f3d766c2c';
+  '2c004855e749f0f1c7885ea38831a18adda162f2a18a6cc63f482fa13dbbfcc5';
 const OUTPUT_LEDGER_NAME = 'SHA256SUMS';
 const ENTRY_LEDGER_NAME = 'bundle-entries.sha256';
 const RECEIPT_NAME = 'preparation-receipt.json';
@@ -865,50 +865,60 @@ function verifyUpstream(manifest, upstreamRoot) {
 }
 
 function verifyReleaseEvidence(manifest, manifestHPath, legalHandoffPath) {
-  assertAbsolute(manifestHPath, 'Manifest H path');
+  const releaseEvidenceBinding =
+    manifest.releaseEvidence.manifestI ?? manifest.releaseEvidence.manifestH;
+  const releaseEvidenceLabel = manifest.releaseEvidence.manifestI
+    ? 'Manifest I'
+    : 'Manifest H';
+  assertAbsolute(manifestHPath, `${releaseEvidenceLabel} path`);
   assertAbsolute(legalHandoffPath, 'legal handoff path');
-  const manifestHBuffer = readPinnedFile(
+  const releaseEvidenceBuffer = readPinnedFile(
     manifestHPath,
-    manifest.releaseEvidence.manifestH,
-    'Manifest H'
+    releaseEvidenceBinding,
+    releaseEvidenceLabel
   );
-  const manifestH = parseJson(manifestHBuffer, 'Manifest H');
+  const releaseEvidence = parseJson(
+    releaseEvidenceBuffer,
+    releaseEvidenceLabel
+  );
   invariant(
-    manifestH.release === manifest.coordinate.version,
-    'Manifest H release mismatch'
+    releaseEvidence.release === manifest.coordinate.version,
+    `${releaseEvidenceLabel} release mismatch`
   );
-  for (const field of [
-    'releaseReady',
-    'publicationApproved',
-    'releaseApproved',
-    'productionSigned',
-  ]) {
-    invariant(manifestH[field] === false, `Manifest H ${field} must be false`);
+  for (const field of ['releaseReady', 'publicationApproved', 'productionSigned']) {
+    invariant(
+      releaseEvidence[field] === false,
+      `${releaseEvidenceLabel} ${field} must be false`
+    );
   }
   invariant(
-    manifestH.maven?.ledgerSha256 === manifest.maven.ledger.sha256,
-    'Manifest H Maven ledger mismatch'
+    releaseEvidence.releaseApproved !== true,
+    `${releaseEvidenceLabel} releaseApproved must not be true`
   );
   invariant(
-    manifestH.maven?.treeSha256 === manifest.maven.treeSha256,
-    'Manifest H Maven tree mismatch'
+    releaseEvidence.maven?.ledgerSha256 === manifest.maven.ledger.sha256,
+    `${releaseEvidenceLabel} Maven ledger mismatch`
   );
-  const pdfium = manifestH.androidNative?.pdfium;
+  invariant(
+    releaseEvidence.maven?.treeSha256 === manifest.maven.treeSha256,
+    `${releaseEvidenceLabel} Maven tree mismatch`
+  );
+  const pdfium = releaseEvidence.androidNative?.pdfium;
   const primary = Object.fromEntries(
     manifest.maven.primaryArtifacts.map((record) => [record.name, record])
   );
   const { stem } = manifest.coordinate;
   invariant(
     pdfium?.aarSha256 === primary[`${stem}.aar`].sha256,
-    'Manifest H Pdfium AAR mismatch'
+    `${releaseEvidenceLabel} Pdfium AAR mismatch`
   );
   invariant(
     pdfium?.sbomSha256 === primary[`${stem}-sbom.cdx.json`].sha256,
-    'Manifest H Pdfium SBOM mismatch'
+    `${releaseEvidenceLabel} Pdfium SBOM mismatch`
   );
   invariant(
     pdfium?.provenanceSha256 === primary[`${stem}-provenance.json`].sha256,
-    'Manifest H Pdfium provenance mismatch'
+    `${releaseEvidenceLabel} Pdfium provenance mismatch`
   );
 
   const legalBuffer = readPinnedFile(
@@ -965,7 +975,7 @@ function verifyReleaseEvidence(manifest, manifestHPath, legalHandoffPath) {
   return {
     legalDecision: legal.signOff.decision,
     legalSha256: manifest.legalReview.handoff.sha256,
-    manifestHSha256: manifest.releaseEvidence.manifestH.sha256,
+    releaseEvidenceManifestSha256: releaseEvidenceBinding.sha256,
   };
 }
 
@@ -1308,7 +1318,7 @@ export function prepareUnsignedPdfiumCentralBundle({
   for (const [path, label] of [
     [mavenRoot, 'Maven root'],
     [upstreamRoot, 'upstream root'],
-    [manifestHPath, 'Manifest H path'],
+    [manifestHPath, 'release evidence manifest path'],
     [legalHandoffPath, 'legal handoff path'],
     [outputDirectory, 'output directory'],
   ]) {
@@ -1352,7 +1362,8 @@ export function prepareUnsignedPdfiumCentralBundle({
         files: manifest.upstream.fileCount,
         canonicalLedgerSha256: upstream.canonicalLedgerSha256,
       },
-      releaseEvidenceManifestSha256: evidence.manifestHSha256,
+      releaseEvidenceManifestSha256:
+        evidence.releaseEvidenceManifestSha256,
       legalReviewHandoffSha256: evidence.legalSha256,
       legalDecision: evidence.legalDecision,
     },
@@ -1433,7 +1444,7 @@ function usage() {
     '  prepare-unsigned-pdfium-central-bundle.mjs \\',
     '    --maven-root /absolute/maven-root \\',
     '    --upstream-root /absolute/retained-upstream-root \\',
-    '    --manifest-h /absolute/manifest.json \\',
+    '    --release-evidence-manifest /absolute/manifest.json \\',
     '    --legal-handoff /absolute/legal-review-handoff.json \\',
     '    --output /absolute/new-evidence-directory',
     '',
@@ -1449,14 +1460,21 @@ function parseArguments(argv) {
   if (argv.length === 2 && argv[0] === '--verify-existing') {
     return { verifyExisting: argv[1] };
   }
-  const allowed = new Set([
+  const required = new Set([
     '--maven-root',
     '--upstream-root',
-    '--manifest-h',
     '--legal-handoff',
     '--output',
   ]);
-  invariant(argv.length === allowed.size * 2, `invalid arguments\n${usage()}`);
+  const evidenceFlags = new Set([
+    '--release-evidence-manifest',
+    '--manifest-h',
+  ]);
+  const allowed = new Set([...required, ...evidenceFlags]);
+  invariant(
+    argv.length === (required.size + 1) * 2,
+    `invalid arguments\n${usage()}`
+  );
   const result = {};
   for (let index = 0; index < argv.length; index += 2) {
     const flag = argv[index];
@@ -1464,15 +1482,21 @@ function parseArguments(argv) {
     invariant(!Object.hasOwn(result, flag), `duplicate argument: ${flag}`);
     result[flag] = argv[index + 1];
   }
-  for (const flag of allowed) {
+  for (const flag of required) {
     invariant(
       Object.hasOwn(result, flag),
       `required argument is missing: ${flag}`
     );
   }
+  invariant(
+    [...evidenceFlags].filter((flag) => Object.hasOwn(result, flag)).length ===
+      1,
+    'exactly one release-evidence manifest argument is required'
+  );
   return {
     legalHandoffPath: result['--legal-handoff'],
-    manifestHPath: result['--manifest-h'],
+    manifestHPath:
+      result['--release-evidence-manifest'] ?? result['--manifest-h'],
     mavenRoot: result['--maven-root'],
     outputDirectory: result['--output'],
     upstreamRoot: result['--upstream-root'],

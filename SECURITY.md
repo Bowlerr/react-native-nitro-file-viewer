@@ -19,7 +19,7 @@ engine builds are not maintained as separate security branches.
 
 Do not open a public issue, discussion, or pull request for a suspected
 vulnerability. Use a
-[private GitHub security advisory](https://github.com/chrisbowler/react-native-nitro-file-viewer/security/advisories/new).
+[private GitHub security advisory](https://github.com/Bowlerr/react-native-nitro-file-viewer/security/advisories/new).
 
 Include, when available:
 

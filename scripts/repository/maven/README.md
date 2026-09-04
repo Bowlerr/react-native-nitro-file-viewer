@@ -11,12 +11,13 @@ signature.
 `prepare-unsigned-libreoffice-central-bundle.mjs` prepares the default engine
 coordinate:
 
-`io.github.chrisbowler:nitro-file-viewer-libreoffice-runtime:1.0.0-rc.1`
+`io.github.bowlerr:nitro-file-viewer-libreoffice-runtime:1.0.0-rc.1`
 
 Its anchored exact-current manifest pins the complete combined Maven root, the
 five LibreOffice primaries, current AAR/SBOM/provenance identities, COKit
 headers, corresponding-source archive/ledger/build-support identities,
-Manifest H, and the non-approving legal handoff. The existing
+additive Manifest I, and the non-approving legal handoff. Manifest H remains
+an immutable predecessor. The existing
 `scripts/libreoffice/package-maven-central-bundle.sh` is hard-retired at entry:
 it exits before input inspection or signing and redirects maintainers to the
 shared exact-packet signer described below. Its former signing implementation
@@ -29,14 +30,14 @@ Run from the repository root using only absolute paths:
 
 ```sh
 node scripts/repository/maven/prepare-unsigned-libreoffice-central-bundle.mjs \
-  --maven-root "$PWD/.artifacts/maven-current-identity-combined-a-20260901" \
-  --manifest-h "$PWD/.artifacts/release-evidence-current-r27b-profile-sec07-direct-20260901-h/manifest.json" \
-  --legal-handoff "$PWD/.artifacts/legal-review-current-r27b-profile-20260901-a/legal-review-handoff.json" \
-  --output "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a"
+  --maven-root "$PWD/.artifacts/maven-bowlerr-identity-combined-a-20260904" \
+  --release-evidence-manifest "$PWD/.artifacts/release-evidence-bowlerr-identity-20260904-i/manifest.json" \
+  --legal-handoff "$PWD/.artifacts/legal-review-bowlerr-identity-20260904-a/legal-review-handoff.json" \
+  --output "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a"
 
 node scripts/repository/maven/prepare-unsigned-libreoffice-central-bundle.mjs \
   --verify-existing \
-  "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a"
+  "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a"
 ```
 
 Exact preparation invokes the existing AAR and Maven-attestation verifiers with
@@ -49,7 +50,7 @@ and records `UNSIGNED_NON_PUBLISHABLE` in its receipt.
 `prepare-unsigned-pdfium-central-bundle.mjs` prepares maintainer evidence for
 exactly one frozen coordinate:
 
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`
 
 It is intentionally not a publishing tool. It has no signing or upload path,
 rejects `NFV_MAVEN_GPG_KEY_ID`, emits no `.asc` entries, and records the legal
@@ -59,8 +60,9 @@ signing authorization.
 
 The checked-in `pdfium-1.0.0-rc.1-exact-current.json` pins the complete Maven
 ledger, the five existing Pdfium Maven primaries, AAR/native structure,
-retained upstream archives and decoded DSSE Android subjects, Manifest H, and
-the legal-review handoff. Its SHA-256 is also anchored in the executable. The
+retained upstream archives and decoded DSSE Android subjects, additive
+Manifest I, and the legal-review handoff. Its SHA-256 is also anchored in the
+executable. The
 Sigstore bundle is replayed only by pinned file hash, decoded subjects, and
 binary revision; this tool does not perform cryptographic Sigstore identity or
 transparency-log verification.
@@ -69,18 +71,18 @@ Run from the repository root, using only absolute paths:
 
 ```sh
 node scripts/repository/maven/prepare-unsigned-pdfium-central-bundle.mjs \
-  --maven-root "$PWD/.artifacts/maven-current-identity-combined-a-20260901" \
+  --maven-root "$PWD/.artifacts/maven-bowlerr-identity-combined-a-20260904" \
   --upstream-root "$PWD/.artifacts/pdfium-android-154.0.8021.0-upstream-20260826" \
-  --manifest-h "$PWD/.artifacts/release-evidence-current-r27b-profile-sec07-direct-20260901-h/manifest.json" \
-  --legal-handoff "$PWD/.artifacts/legal-review-current-r27b-profile-20260901-a/legal-review-handoff.json" \
-  --output "$PWD/.artifacts/pdfium-central-unsigned-a"
+  --release-evidence-manifest "$PWD/.artifacts/release-evidence-bowlerr-identity-20260904-i/manifest.json" \
+  --legal-handoff "$PWD/.artifacts/legal-review-bowlerr-identity-20260904-a/legal-review-handoff.json" \
+  --output "$PWD/.artifacts/maven-central-pdfium-bowlerr-identity-unsigned-20260904-a"
 ```
 
 Use the independent reopen path after moving or sealing an output:
 
 ```sh
 node scripts/repository/maven/prepare-unsigned-pdfium-central-bundle.mjs \
-  --verify-existing "$PWD/.artifacts/pdfium-central-unsigned-a"
+  --verify-existing "$PWD/.artifacts/maven-central-pdfium-bowlerr-identity-unsigned-20260904-a"
 ```
 
 The output directory is created by atomic rename and contains:
@@ -135,7 +137,7 @@ export NFV_MAVEN_SIGNING_AUTHORIZATION_SHA256='<SHA256_OF_APPROVED_AUTHORIZATION
 
 node scripts/repository/maven/sign-prepared-central-bundle.mjs \
   --coordinate libreoffice \
-  --prepared "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a" \
+  --prepared "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a" \
   --authorization '/absolute/path/to/approved-authorization.json' \
   --legal-approval '/absolute/path/to/legal-approval-evidence' \
   --release-approval '/absolute/path/to/release-approval-evidence' \
@@ -150,7 +152,7 @@ evidence files:
 ```sh
 node scripts/repository/maven/sign-prepared-central-bundle.mjs \
   --coordinate libreoffice \
-  --prepared "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a" \
+  --prepared "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a" \
   --authorization '/absolute/path/to/approved-authorization.json' \
   --legal-approval '/absolute/path/to/legal-approval-evidence' \
   --release-approval '/absolute/path/to/release-approval-evidence' \

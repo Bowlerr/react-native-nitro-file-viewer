@@ -4,11 +4,11 @@
   "fixtureOnly": false,
   "sourceDateEpoch": 1577836800,
   "coordinate": {
-    "group": "io.github.chrisbowler",
+    "group": "io.github.bowlerr",
     "artifact": "nitro-file-viewer-libreoffice-runtime",
     "version": "1.0.0-rc.1",
-    "gav": "io.github.chrisbowler:nitro-file-viewer-libreoffice-runtime:1.0.0-rc.1",
-    "path": "io/github/chrisbowler/nitro-file-viewer-libreoffice-runtime/1.0.0-rc.1",
+    "gav": "io.github.bowlerr:nitro-file-viewer-libreoffice-runtime:1.0.0-rc.1",
+    "path": "io/github/bowlerr/nitro-file-viewer-libreoffice-runtime/1.0.0-rc.1",
     "stem": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1"
   },
   "frozenState": {
@@ -23,39 +23,39 @@
   },
   "maven": {
     "auditedRootNames": [
-      "maven-current-identity-combined-a-20260901",
-      "maven-current-identity-combined-b-20260901"
+      "maven-bowlerr-identity-combined-a-20260904",
+      "maven-bowlerr-identity-combined-b-20260904"
     ],
     "fileCount": 23,
     "ledgerEntries": 22,
-    "bytes": 459090579,
-    "treeSha256": "22411d3874cef535080436f5759388a736c29b03e77cb56b63cfdb7004b0d9a2",
+    "bytes": 459090428,
+    "treeSha256": "e9d0f5ff0bceb48fc7898c96591b080cc2e992888a1f10d05d2c7e6edeb4f6d9",
     "ledger": {
       "path": "SHA256SUMS",
-      "bytes": 4173,
-      "sha256": "3845a3ce1f865b79bf427dfede95bcead19782cedd800b28af0532a3885672f5"
+      "bytes": 4085,
+      "sha256": "e9d0f5ff0bceb48fc7898c96591b080cc2e992888a1f10d05d2c7e6edeb4f6d9"
     },
     "coordinateFileCount": 11,
     "coordinateLedger": {
       "path": "checksums.sha256",
       "bytes": 620,
-      "sha256": "2f094d6bf99de35c27bdcc96623809d8afa5c8b47976d283ea619d5ae13d55a6"
+      "sha256": "9ff06e81d54c832d5ddd88e45a13833034aebda4bd1a8d5805f8758dd97a7579"
     },
     "primaryArtifacts": [
       {
         "name": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1.aar",
-        "bytes": 444325056,
-        "sha256": "5f1b5e4c23473ec691b25475e772f70bb3b18f10d0fad63cefaefa76d5c68694"
+        "bytes": 444325053,
+        "sha256": "ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c"
       },
       {
         "name": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1.pom",
-        "bytes": 1161,
-        "sha256": "2f5a57740c3ebdc8da823601a111c461d8226f4a6f305cef8ec25392ca2c6979"
+        "bytes": 1141,
+        "sha256": "a6a486b4e963e162e447b15c4e99a94277be06103136c6b627354ae398556661"
       },
       {
         "name": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1.module",
-        "bytes": 866,
-        "sha256": "2193fed80a3b396c9668db4e8da3d52df52b3108af31827d76b98bc62d8cc3d9"
+        "bytes": 862,
+        "sha256": "97e45e129613f1639db76fb4985ad161864e297e127c74d1d357c39da72425c2"
       },
       {
         "name": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1-sbom.cdx.json",
@@ -64,8 +64,8 @@
       },
       {
         "name": "nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1-provenance.json",
-        "bytes": 1278,
-        "sha256": "97f7961f9719646210addc8b551b03aaf16e19abfd64cb054f6f85716a78ff0f"
+        "bytes": 1274,
+        "sha256": "9a4ce667c58ccdf9f4b0a00ece4588f0641fc02e3bd62895e86585b3628ed37d"
       }
     ]
   },
@@ -84,7 +84,7 @@
     ]
   },
   "correspondingSource": {
-    "url": "https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz",
+    "url": "https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz",
     "archive": {
       "name": "CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz",
       "bytes": 499816167,
@@ -93,27 +93,27 @@
     "ledger": {
       "name": "checksums.sha256",
       "bytes": 2338,
-      "sha256": "488b2fff784a2278810dc49488fa3d163577218a9653fcb168b56a64b9818722"
+      "sha256": "1398bea2771a77044aa17ac39f55d1966b9e03c7d6623e7aa58b026f383adf9f"
     },
     "buildSupport": {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-build-support.zip",
-      "bytes": 178589,
-      "sha256": "a4f74d532756af857d3119f2f11500141df93c3b0b71ef613fe27ae84cf47df2"
+      "bytes": 176404,
+      "sha256": "7bf8a5cc7940c0108b2009082562481ec605ad5eb1ecf570ea3523b6913d1395"
     },
-    "projectSourceUrl": "https://github.com/chrisbowler/react-native-nitro-file-viewer"
+    "projectSourceUrl": "https://github.com/Bowlerr/react-native-nitro-file-viewer"
   },
   "releaseEvidence": {
-    "manifestH": {
+    "manifestI": {
       "name": "manifest.json",
-      "bytes": 17666,
-      "sha256": "897446744a104064edfc3212cb9b6736d1793ee6749f123f4d53a006002b445c"
+      "bytes": 15042,
+      "sha256": "2f1755ba6eed5d3f3e5ad677c0ac51069b96110f2c75a05c0ebaade92959b863"
     }
   },
   "legalReview": {
     "handoff": {
       "name": "legal-review-handoff.json",
-      "bytes": 110810,
-      "sha256": "4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c"
+      "bytes": 110789,
+      "sha256": "db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe"
     }
   },
   "output": {

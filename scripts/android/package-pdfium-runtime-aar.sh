@@ -196,10 +196,10 @@ printf '%s\n' \
   '  <packaging>aar</packaging>' \
   '  <name>Nitro File Viewer PDFium Runtime</name>' \
   '  <description>Pinned, API-24-compatible PDFium runtime for react-native-nitro-file-viewer.</description>' \
-  '  <url>https://github.com/chrisbowler/react-native-nitro-file-viewer</url>' \
+  '  <url>https://github.com/Bowlerr/react-native-nitro-file-viewer</url>' \
   '  <licenses><license><name>MIT, BSD-3-Clause, Apache-2.0 and bundled third-party licences</name><url>https://github.com/bblanchon/pdfium-binaries</url><distribution>repo</distribution></license></licenses>' \
-  '  <scm><url>https://github.com/chrisbowler/react-native-nitro-file-viewer</url><connection>scm:git:https://github.com/chrisbowler/react-native-nitro-file-viewer.git</connection></scm>' \
-  '  <developers><developer><id>chrisbowler</id><name>Chris Bowler</name></developer></developers>' \
+  '  <scm><url>https://github.com/Bowlerr/react-native-nitro-file-viewer</url><connection>scm:git:https://github.com/Bowlerr/react-native-nitro-file-viewer.git</connection></scm>' \
+  '  <developers><developer><id>Bowlerr</id><name>Chris Bowler</name></developer></developers>' \
   '</project>' > "$temporary_root/$pom_name"
 
 aar_sha512=$(shasum -a 512 "$aar_path" | sed 's/[[:space:]].*$//')

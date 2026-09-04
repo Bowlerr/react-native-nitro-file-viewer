@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-[the repository's private maintainer contact](https://github.com/chrisbowler/react-native-nitro-file-viewer/security/advisories/new).
+[the repository's private maintainer contact](https://github.com/Bowlerr/react-native-nitro-file-viewer/security/advisories/new).
 Use the title `Code of Conduct report` and do not include unrelated vulnerability
 details. If that private channel is unavailable, contact the repository owner
 through their GitHub profile without publishing the report in an issue.

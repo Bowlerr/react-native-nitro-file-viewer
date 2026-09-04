@@ -11,7 +11,7 @@ read-only `SharedMemory` on API 27 and newer, with a pipe fallback on API 24-26.
 No source bytes or page models cross JavaScript.
 
 The worker loads the exact free `libpdfium.so` runtime pinned as
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`, with its
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`, with its
 source/build revisions and AAR SHA-256 in
 `third_party/pdfium-android/revision.env`. The AAR is assembled from attested
 PDFium 154.0.8021.0 binaries built for API 23 with V8/XFA disabled and no API

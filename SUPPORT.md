@@ -5,7 +5,7 @@ Use the channel below that best matches your request.
 
 ## Usage questions and ideas
 
-Use [GitHub Discussions](https://github.com/chrisbowler/react-native-nitro-file-viewer/discussions)
+Use [GitHub Discussions](https://github.com/Bowlerr/react-native-nitro-file-viewer/discussions)
 for integration questions, design proposals, format requests, and help
 interpreting capabilities or renderer requirements.
 
@@ -20,7 +20,7 @@ Before posting, read:
 
 ## Reproducible bugs
 
-Use the [bug-report template](https://github.com/chrisbowler/react-native-nitro-file-viewer/issues/new?template=bug_report.yml)
+Use the [bug-report template](https://github.com/Bowlerr/react-native-nitro-file-viewer/issues/new?template=bug_report.yml)
 for a defect or regression. Include a minimal repository or synthetic fixture,
 exact versions, build configuration, platform/device details, renderer family,
 and the smallest repeatable sequence.

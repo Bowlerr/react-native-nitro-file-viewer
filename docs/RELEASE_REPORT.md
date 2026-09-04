@@ -12,60 +12,52 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 
 ## Frozen current candidate
 
-| Artifact | Bytes | SHA-256 | State |
-| --- | ---: | --- | --- |
-| npm package, 354 files | 522,312 | `d028d1216794ac8b99716a9acb7f85698059a2e989a0d17fa6164982faa0b22e` | Frozen; two byte-identical packs |
-| Core CycloneDX SBOM | 10,892 | `ef54b7cf11b4c9a0a8db7033be75127958ddb26b6e166373f0b08a2f1abc8bb0` | Frozen and package-bound |
-| Android LibreOffice AAR | 444,325,056 | `5f1b5e4c23473ec691b25475e772f70bb3b18f10d0fad63cefaefa76d5c68694` | Four ABIs; API 24; NDK 27.1.12297006 |
-| Android Pdfium AAR | 12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only |
-| Android exact-file runtime SBOM | 2,303,474 | `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c` | Four-ABI runtime-bound |
-| iOS LibreOffice runtime archive | 244,179,247 | `7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3` | arm64 engine; Simulator unavailable-engine stubs |
-| Corresponding-source archive | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input |
+| Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
+| ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| npm package, 354 files          |     521,535 | `a3c1dfb4ecc285977c7e1886903891ab09ae24d3c4ddf940bb932af9c10e9ddb` | Frozen `Bowlerr` identity; two byte-identical packs                         |
+| Core CycloneDX SBOM             |      10,844 | `fbf60c8d55a39ab6c512d7361fce4ed952b163fb3f85b6974c31f39f91fc5cb1` | Frozen and package-bound                                                    |
+| Android LibreOffice AAR         | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` | `io.github.bowlerr`; four ABIs; API 24; NDK 27.1.12297006                   |
+| Android Pdfium AAR              |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only                                                         |
+| Android exact-file runtime SBOM |   2,303,474 | `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c` | Four-ABI runtime-bound                                                      |
+| iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
+| Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest H is retained at
-`.artifacts/release-evidence-current-r27b-profile-sec07-direct-20260901-h`.
-Its manifest is `897446744a104064edfc3212cb9b6736d1793ee6749f123f4d53a006002b445c`;
-its 16-row ledger is
-`a4695b35e6a28c24539d7a0b97527f40ab6e2824e67e48e63ead4422e07a3869`.
-It replays integrity only and grants no release or publication authority.
+The current additive HOLD Manifest J is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260904-j`. Its 6,683-byte
+manifest is `b353abf96d90f26ec75b54fab9e49a782ca507eaaa5be9e1d157d10841c7dccf`;
+it binds and replays immutable Manifest I plus the fresh exact-current iOS
+build-only evidence. Manifest I remains unchanged at `2f1755ba…`, with
+Manifest H as its immutable predecessor. Manifest J grants no release,
+signing, upload, device, or publication authority.
 
 ## Completed current-candidate evidence
 
-- RN 0.87 Android build-only consumer: all 354 package files match; Release
-  AAB `77463fdc…` and APK `c2079b5c…` pass manifest, R8/JNI, fixture exclusion,
-  16 KiB, and strict r27b composite checks.
-- RN 0.82.1 Android support-floor consumer: all 354 files match; AAB
-  `5b68a71f…` and test-signed APK `9b5813b4…` pass the same static gates. Packet
-  `f77a90be…` contains two byte-identical four-ABI strict-C++ reports and 12/12
-  focused tests.
-- RN 0.87 and RN 0.82.1 iOS build-only consumers pass offline generic arm64
-  device plus arm64/x86_64 Simulator Debug/Release builds. No device was used.
-- The exact-current RN 0.87 Android installable-static packet binds application
-  `c4740898…`, password helper `ae662535…`, all 40 fixtures, and the frozen npm
-  archive. It is test-signed and not production-signed.
+- Fresh RN 0.87 Android build-only consumer: all 354 `Bowlerr` package files
+  match before build; unsigned Release AAB `caa2759f…` and APK `fe29e42e…`
+  pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
+  composite checks. No device or signing identity was used.
+- Fresh exact-current RN 0.87 iOS build-only consumer: all 354 `Bowlerr`
+  package files match before and after installation/build; offline CocoaPods
+  resolves 89 pods with prebuilt React Native Core, dependencies, and Hermes,
+  and generic Release/Debug builds pass for `iphoneos` and
+  `iphonesimulator`. No physical device or booted Simulator was used.
+- RN 0.82.1 Android/iOS evidence belongs to the immutable pre-namespace
+  candidate. The support-floor and Yarn rebinding lanes remain pending.
+- Historical installable-static and physical-device packets remain retained
+  without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
   campaigns replay with zero findings or current reproducers.
 - Exact-current vulnerability evidence replays five byte-identical
   online/offline report pairs. Seven unique CVEs are dispositioned with zero
   unresolved high/critical findings, but SEC-07 stays PARTIAL because the scan
   containers lack independent image-ID/HostConfig evidence and owner promotion.
-- Two local Maven stagings, two corresponding-source packets, two unsigned
-  Central preparations per coordinate, and two iOS release roots reopen
-  independently. All publication roots contain zero production signatures.
-- The post-hygiene `corepack yarn verify` passed once for the complete logical
-  batch, including 57 isolated test files, four README examples, all 40
-  fixtures, 55 Android dry-run flows, package-boundary checks, and disposable
-  test-key signing checks. A detached clean checkout then passed 29 focused
-  repository/package/readiness tests and independently verified all 40
-  fixtures; generated `node_modules`, `lib`, and `nitrogen` output remained
-  ignored.
-- Private GitHub Actions run `33894267938` passes at implementation commit
-  `5168e687b34904230dc3da5a903467db6b6f3531`: Android in 17m20s, iOS in
-  6m39s, package verification in 4m11s, and lint/typecheck in 50s. The Android
-  lane includes native tests, isolated offline detector fuzzing, permission and
-  private-fixture exclusion checks, and Release lint. This proves the core
-  hosted workflow, not controlled-runner reproduction of the frozen
-  LibreOffice binaries or exact-current physical-device behavior.
+- Two `io.github.bowlerr` Maven stagings, two corresponding-source packets,
+  two unsigned Central preparations per coordinate, and two iOS release roots
+  reopen independently. LibreOffice/Pdfium Central bundle hashes are
+  `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
+- The prior post-hygiene `corepack yarn verify` and private GitHub Actions run
+  `33894267938` remain valid predecessor evidence. A single full local verify
+  and a new private CI run are still required for the namespace-refrozen batch.
 
 ## Immutable historical boundary
 
@@ -77,13 +69,15 @@ It replays integrity only and grants no release or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–H and every sealed failure remain immutable historical evidence.
-  New proof, if justified, is additive only.
+- Manifests A–I and every sealed failure remain immutable historical evidence.
+  Manifest J is the additive current namespace-refrozen HOLD record; later
+  proof, if justified, is additive only.
 
 ## Remaining release blockers
 
 - exact-current physical-device correctness, security, accessibility,
   performance, lifecycle, and compatibility matrices;
+- remaining support-floor and Yarn compatibility bindings;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
@@ -111,7 +105,7 @@ overlay against one of the two byte-identical exact roots:
 ```sh
 unset GH_TOKEN GITHUB_TOKEN COCOAPODS_TRUNK_TOKEN
 
-export NFV_IOS_RELEASE_SOURCE_ROOT="$PWD/.artifacts/ios-runtime-zxing-current-1.0.0-rc.1-20260825-a"
+export NFV_IOS_RELEASE_SOURCE_ROOT="$PWD/.artifacts/ios-runtime-bowlerr-identity-1.0.0-rc.1-20260904-a"
 export NFV_IOS_SIGNATURE_OVERLAY='/absolute/path/to/new-reviewed-ios-signature-overlay'
 export NFV_IOS_SIGNING_AUTHORIZATION='/absolute/path/to/approved-ios-signing-authorization.json'
 export NFV_IOS_LEGAL_APPROVAL='/absolute/path/to/legal-approval-evidence'
@@ -196,7 +190,7 @@ metadata. The Portal Publisher API accepts a multipart bundle and defaults to
 [Central requirements](https://central.sonatype.org/publish/requirements/) and
 [Portal Publisher API](https://central.sonatype.org/publish/publish-portal-api/).
 
-The retained LibreOffice/Pdfium ZIPs `9748d133…`/`514f40be…` are intentionally
+The retained LibreOffice/Pdfium ZIPs `d0b1c579…`/`0d219e74…` are intentionally
 below this threshold: each contains seven exact-current primaries and all
 required checksum sidecars, but zero PGP signatures. Both receipts are
 `UNSIGNED_NON_PUBLISHABLE`. An audited local signing implementation now exists
@@ -229,7 +223,7 @@ export NFV_MAVEN_SIGNING_AUTHORIZATION_SHA256='<SHA256_OF_APPROVED_AUTHORIZATION
 
 node scripts/repository/maven/sign-prepared-central-bundle.mjs \
   --coordinate libreoffice \
-  --prepared "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a" \
+  --prepared "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a" \
   --authorization '/absolute/path/to/approved-libreoffice-signing-authorization.json' \
   --legal-approval '/absolute/path/to/legal-approval-evidence' \
   --release-approval '/absolute/path/to/release-approval-evidence' \
@@ -237,7 +231,7 @@ node scripts/repository/maven/sign-prepared-central-bundle.mjs \
 
 node scripts/repository/maven/sign-prepared-central-bundle.mjs \
   --coordinate libreoffice \
-  --prepared "$PWD/.artifacts/libreoffice-central-unsigned-current-r27b-profile-20260902-a" \
+  --prepared "$PWD/.artifacts/maven-central-libreoffice-bowlerr-identity-unsigned-20260904-a" \
   --authorization '/absolute/path/to/approved-libreoffice-signing-authorization.json' \
   --legal-approval '/absolute/path/to/legal-approval-evidence' \
   --release-approval '/absolute/path/to/release-approval-evidence' \
@@ -248,7 +242,7 @@ unset NFV_MAVEN_GPG_KEY_FINGERPRINT NFV_MAVEN_SIGNING_AUTHORIZATION_SHA256
 
 Repeat the same create/reopen sequence for Pdfium only after its separate exact
 authorization is approved, changing `--coordinate` to `pdfium`, `--prepared`
-to `.artifacts/pdfium-central-unsigned-current-r27b-profile-20260901-a`, and
+to `.artifacts/maven-central-pdfium-bowlerr-identity-unsigned-20260904-a`, and
 using its separately reviewed authorization and output paths.
 
 Even the validation-only upload is an external write and requires explicit
@@ -346,11 +340,11 @@ with `bash -n`; it executes none of the commands.
 
 ## Approval record
 
-| Approval | State |
-| --- | --- |
-| Exact `1.0.0-rc.1` manifest accepted | Pending |
-| Security, accessibility, performance, and compatibility gates accepted | Pending |
-| Legal review of exact Android/iOS binaries | Not approved |
-| npm trusted publisher and protected environment | Pending |
-| Permission to upload a validation deployment | Not granted |
-| Permission to publish GitHub, CocoaPods, Maven, npm, or a tag | Not granted |
+| Approval                                                               | State        |
+| ---------------------------------------------------------------------- | ------------ |
+| Exact `1.0.0-rc.1` manifest accepted                                   | Pending      |
+| Security, accessibility, performance, and compatibility gates accepted | Pending      |
+| Legal review of exact Android/iOS binaries                             | Not approved |
+| npm trusted publisher and protected environment                        | Pending      |
+| Permission to upload a validation deployment                           | Not granted  |
+| Permission to publish GitHub, CocoaPods, Maven, npm, or a tag          | Not granted  |

@@ -26,10 +26,10 @@ const EXACT_MANIFEST_PATH = fileURLToPath(
   new URL('./ios-runtime-1.0.0-rc.1-exact-current.json', import.meta.url)
 );
 const EXACT_MANIFEST_SHA256 =
-  '0a85952d67d0867c2d39b4a8aa2d2e4f4fe0c2f80b4057788bf65d28b9e44446';
+  '39ab23a7d4fb566fcd2929413104e9ccee1bf595c33939846c0b15e909df1f61';
 const AUTHORIZATION_SCOPE = 'ios-runtime-release-asset-signing';
 const NON_APPROVING_LEGAL_HANDOFF_SHA256 =
-  '4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c';
+  'db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe';
 const SIGNING_RECEIPT_NAME = 'signing-receipt.json';
 const OUTPUT_LEDGER_NAME = 'SHA256SUMS';
 const ROOT_ROLES = [

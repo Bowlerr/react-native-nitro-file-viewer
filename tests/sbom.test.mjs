@@ -20,7 +20,7 @@ const enginePin = {
     '2b4b1633271f5a1063a222b17f6f03402484d1d5f2636112dbffbf864afd6a8d',
 };
 const pdfiumPin = {
-  ARTIFACT_GROUP: 'io.github.chrisbowler',
+  ARTIFACT_GROUP: 'io.github.bowlerr',
   ARTIFACT_NAME: 'nitro-file-viewer-pdfium-runtime',
   ARTIFACT_VERSION: '1.0.0-rc.1',
   ARTIFACT_SHA256:
@@ -51,7 +51,7 @@ const runtimeArtifactPin = {
   ANDROID_PROVENANCE_SHA256: '2'.repeat(64),
 };
 const runtimeDistribution = {
-  ANDROID_RUNTIME_GROUP: 'io.github.chrisbowler',
+  ANDROID_RUNTIME_GROUP: 'io.github.bowlerr',
   ANDROID_RUNTIME_ARTIFACT: 'nitro-file-viewer-libreoffice-runtime',
   IOS_RUNTIME_POD: 'NitroFileViewerLibreOfficeRuntime',
   ANDROID_MIN_API: '24',
@@ -92,7 +92,7 @@ test('core SBOM binds the npm artifact and every runtime integration', () => {
   );
   assert.equal(
     pdfium.purl,
-    'pkg:maven/io.github.chrisbowler/nitro-file-viewer-pdfium-runtime@1.0.0-rc.1'
+    'pkg:maven/io.github.bowlerr/nitro-file-viewer-pdfium-runtime@1.0.0-rc.1'
   );
   assert.equal(pdfium.hashes[0].content, pdfiumPin.ARTIFACT_SHA256);
   assert.equal(

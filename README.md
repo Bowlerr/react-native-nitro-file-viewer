@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chrisbowler/react-native-nitro-file-viewer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/chrisbowler/react-native-nitro-file-viewer/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/workflows/ci.yml/badge.svg" /></a>
   <img alt="Version 1.0.0 release candidate 1" src="https://img.shields.io/badge/version-1.0.0--rc.1-22d3ee" />
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-34d399" /></a>
   <img alt="iOS 15.1 or newer" src="https://img.shields.io/badge/iOS-15.1%2B-0b1020" />
@@ -428,7 +428,7 @@ fixture rules, and pull-request expectations.
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Migration guide](docs/MIGRATION.md)
 - [Software bill of materials](docs/SBOM.md)
-- [Native runtime legal-review packet](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md)
+- [Native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md)
 
 ## Project status and roadmap
 
@@ -443,9 +443,9 @@ signed artifact. The source of truth is the
 
 - Read [SUPPORT.md](SUPPORT.md) before opening a question or bug.
 - Report reproducible defects through
-  [GitHub Issues](https://github.com/chrisbowler/react-native-nitro-file-viewer/issues).
+  [GitHub Issues](https://github.com/Bowlerr/react-native-nitro-file-viewer/issues).
 - Discuss usage and ideas in
-  [GitHub Discussions](https://github.com/chrisbowler/react-native-nitro-file-viewer/discussions).
+  [GitHub Discussions](https://github.com/Bowlerr/react-native-nitro-file-viewer/discussions).
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - All participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -460,4 +460,4 @@ packages and their dependencies retain separate MPL/LGPL and third-party
 licence, notice, and source-availability obligations. Review the
 [licensing notes](docs/LIBREOFFICE_ENGINE.md) before distributing an engine
 build. The exact candidate evidence and unresolved sign-off fields are tracked
-in the [native runtime legal-review packet](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+in the [native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).

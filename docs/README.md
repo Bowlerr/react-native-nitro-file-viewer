@@ -58,7 +58,7 @@ recommended starting point.
 
 - [Release readiness](RELEASE_READINESS.md) — current gates and production
   claim boundary.
-- [1.0 release report](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/HEAD/docs/RELEASE_REPORT.md) — repository-only artifact inventory, retained
+- [1.0 release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/HEAD/docs/RELEASE_REPORT.md) — repository-only artifact inventory, retained
   evidence, release holds, and approval-gated publication commands.
 - [1.0.0-rc.1 draft release notes](RELEASE_NOTES_1.0.0_RC1.md) — proposed
   candidate announcement with an explicit hold until all gates pass.

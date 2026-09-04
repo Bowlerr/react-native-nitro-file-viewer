@@ -4,19 +4,19 @@
   "scope": "ios-runtime-release-asset-signing",
   "decision": "not-approved",
   "productionSigningAuthorized": false,
-  "exactManifestSha256": "0a85952d67d0867c2d39b4a8aa2d2e4f4fe0c2f80b4057788bf65d28b9e44446",
+  "exactManifestSha256": "39ab23a7d4fb566fcd2929413104e9ccee1bf595c33939846c0b15e909df1f61",
   "releaseRoot": {
     "fileCount": 11,
-    "totalBytes": 247619465,
+    "totalBytes": 247619454,
     "archive": {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
-      "bytes": 244179247,
-      "sha256": "7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3"
+      "bytes": 244179244,
+      "sha256": "32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c"
     },
     "podspec": {
       "name": "NitroFileViewerLibreOfficeRuntime.podspec",
-      "bytes": 935,
-      "sha256": "9507fdeaf35b2853056b9966ddbbcbb5b21d3d9c485c684c5468e19aea0d12c0"
+      "bytes": 927,
+      "sha256": "dc46c2341624f0e0ef646ee2562506bc9860623819cb6cde186e21ad313ca6a2"
     },
     "runtimeSbom": {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json",
@@ -31,7 +31,7 @@
     "provenance": {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json",
       "bytes": 794,
-      "sha256": "17920f99e60ea4f1d4d4029e242cd7b4d60ca4b676b2a85807324ec5223de276"
+      "sha256": "4f7bd79769852bd2a7bc88a307f5048e7fba6e5d2fcfa9504d7b3e9a6bed7cdd"
     }
   },
   "signingKeyFingerprint": null,

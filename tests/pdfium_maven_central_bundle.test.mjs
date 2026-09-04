@@ -452,24 +452,24 @@ test('exact-current manifest freezes the audited Pdfium identity and is package-
   );
   assert.equal(
     manifest.coordinate.gav,
-    'io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1'
+    'io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1'
   );
   assert.equal(manifest.maven.primaryArtifacts.length, 5);
   assert.equal(
     manifest.maven.ledger.sha256,
-    '3845a3ce1f865b79bf427dfede95bcead19782cedd800b28af0532a3885672f5'
+    'e9d0f5ff0bceb48fc7898c96591b080cc2e992888a1f10d05d2c7e6edeb4f6d9'
   );
   assert.equal(
     manifest.upstream.canonicalLedgerSha256,
     '4d05695e5727599a1722ea48f98939e2484d1da3da9aa779ae711f4966e8cb5f'
   );
   assert.equal(
-    manifest.releaseEvidence.manifestH.sha256,
-    '897446744a104064edfc3212cb9b6736d1793ee6749f123f4d53a006002b445c'
+    manifest.releaseEvidence.manifestI.sha256,
+    '2f1755ba6eed5d3f3e5ad677c0ac51069b96110f2c75a05c0ebaade92959b863'
   );
   assert.equal(
     manifest.legalReview.handoff.sha256,
-    '4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c'
+    'db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe'
   );
   assert.match(tool, new RegExp(sha(manifestBytes), 'u'));
   assert.equal(packageManifest.files.includes('scripts'), false);

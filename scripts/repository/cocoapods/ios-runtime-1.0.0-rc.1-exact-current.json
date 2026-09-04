@@ -7,7 +7,7 @@
     "version": "1.0.0-rc.1",
     "platform": "ios",
     "minimumVersion": "15.1",
-    "sourceUrl": "https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+    "sourceUrl": "https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
     "archiveName": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
     "podspecName": "NitroFileViewerLibreOfficeRuntime.podspec"
   },
@@ -31,13 +31,13 @@
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json",
       "role": "provenance",
       "bytes": 794,
-      "sha256": "17920f99e60ea4f1d4d4029e242cd7b4d60ca4b676b2a85807324ec5223de276"
+      "sha256": "4f7bd79769852bd2a7bc88a307f5048e7fba6e5d2fcfa9504d7b3e9a6bed7cdd"
     },
     {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json.sha256",
       "role": "sha256-sidecar",
       "bytes": 65,
-      "sha256": "22e811e640fe40667c530d626815e30a5aa919811a5025c490cb4be10686abf7"
+      "sha256": "5be6a653335a67e23d95c71832b6112cc231b7a66d61389d0203b10271687427"
     },
     {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json",
@@ -66,32 +66,32 @@
     {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
       "role": "runtime-archive",
-      "bytes": 244179247,
-      "sha256": "7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3"
+      "bytes": 244179244,
+      "sha256": "32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c"
     },
     {
       "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip.sha256",
       "role": "sha256-sidecar",
       "bytes": 65,
-      "sha256": "ef6260706fbbb9b3d48f86665321eceae574615d61eb1b6fba8dee3e52e1ddaa"
+      "sha256": "0ba1f4575c8256bcfeb7657210a472a364601c096c827a3b44ab1828f88b178f"
     },
     {
       "name": "NitroFileViewerLibreOfficeRuntime.podspec",
       "role": "podspec",
-      "bytes": 935,
-      "sha256": "9507fdeaf35b2853056b9966ddbbcbb5b21d3d9c485c684c5468e19aea0d12c0"
+      "bytes": 927,
+      "sha256": "dc46c2341624f0e0ef646ee2562506bc9860623819cb6cde186e21ad313ca6a2"
     },
     {
       "name": "NitroFileViewerLibreOfficeRuntime.podspec.sha256",
       "role": "sha256-sidecar",
       "bytes": 65,
-      "sha256": "50126c5629a36a6823688919877f641591ae256c5ffb23897131e73a54959ea9"
+      "sha256": "0d124ff8dbc690415fce37b8dffbf70261292cb085bd84d2e0f4408c27f961b8"
     },
     {
       "name": "checksums.sha256",
       "role": "primary-ledger",
       "bytes": 612,
-      "sha256": "9be304f879e56898adbb6049acec5210e06ff949ccd58e25e96266f3f423f683"
+      "sha256": "23e1a4fddb3fa543645e67f19fbc88bd8b063f7d3182b878cd1d1d340fa0228d"
     }
   ],
   "primaryFiles": [
@@ -116,7 +116,7 @@
   },
   "output": {
     "fileCount": 11,
-    "totalBytes": 247619465,
+    "totalBytes": 247619454,
     "signatureFiles": 0
   },
   "gates": {

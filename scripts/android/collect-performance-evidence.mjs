@@ -18,7 +18,7 @@ try {
   ) {
     process.stderr.write(
       'Android performance collection is repository-only. Clone ' +
-        'https://github.com/chrisbowler/react-native-nitro-file-viewer and run this command from that checkout.\n'
+        'https://github.com/Bowlerr/react-native-nitro-file-viewer and run this command from that checkout.\n'
     );
     process.exitCode = 1;
   } else {

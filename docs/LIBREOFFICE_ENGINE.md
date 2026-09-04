@@ -70,11 +70,11 @@ scripts/libreoffice/package-android-runtime-aar.sh \
 Synthetic four-ABI inputs prove the AAR is byte-reproducible and that the
 verifier rejects missing/unexpected ABIs, permissions, unsafe paths, stale
 pins, bad alignment, and missing or stale source-link evidence. The current
-`1.0.0-rc.1` API-24 four-ABI AAR is staged locally at 444,325,056 bytes with
-SHA-256 `5f1b5e4c23473ec691b25475e772f70bb3b18f10d0fad63cefaefa76d5c68694`.
+`1.0.0-rc.1` API-24 four-ABI AAR is staged locally at 444,325,053 bytes with
+SHA-256 `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c`.
 Its exact-file SBOM and provenance SHA-256 values are respectively
 `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c`
-and `97f7961f9719646210addc8b551b03aaf16e19abfd64cb054f6f85716a78ff0f`.
+and `9a4ce667c58ccdf9f4b0a00ece4588f0641fc02e3bd62895e86585b3628ed37d`.
 Two independent staging directories are byte-identical, and both checksum
 manifests and Maven-attestation replays pass. It uses compatibility identity
 `2dfb255c110f2ed21b40e7c82750555752cc996f39d89154776f7bb700693da1`,
@@ -95,7 +95,7 @@ uploads anything:
 
 ```sh
 NFV_MAVEN_GPG_KEY_ID=APPROVED_KEY_ID \
-NFV_CORRESPONDING_SOURCE_URL=https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz \
+NFV_CORRESPONDING_SOURCE_URL=https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz \
 corepack yarn package:libreoffice-maven-central \
   /absolute/path/staged-maven \
   1.0.0-rc.1 \
@@ -179,7 +179,7 @@ open-source licences. This document is an engineering policy, not legal advice;
 binary distribution needs licence review. The exact candidate inventory,
 corresponding-source archive, linkage facts, unresolved questions, and release
 hold are recorded in
-[the 1.0 legal-review packet](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+[the 1.0 legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
 
 ## Native architecture
 
@@ -647,7 +647,7 @@ revalidates every final ABI and writes a new SBOM over the merged tree. It never
 adds files to an existing publishable runtime.
 
 For a 1.x consumer, `android/build.gradle` resolves the exact public
-`io.github.chrisbowler:nitro-file-viewer-libreoffice-runtime` AAR automatically,
+`io.github.bowlerr:nitro-file-viewer-libreoffice-runtime` AAR automatically,
 consumes its header-only Prefab module, and verifies the resolved AAR SHA-256,
 four ABI set, engine revision, security-patch digest, resources, notices,
 minimum API, and permissionless manifest before `preBuild`. The checked-in

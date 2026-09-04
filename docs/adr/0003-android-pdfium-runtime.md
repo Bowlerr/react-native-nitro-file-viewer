@@ -15,7 +15,7 @@ create an unacceptable security surface.
 ## Decision
 
 Android uses the native `libpdfium.so` runtime from the exact
-`io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR pinned
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR pinned
 in `third_party/pdfium-android/revision.env`. The deterministic AAR is assembled
 from the four attested, unmodified Android archives published by
 `bblanchon/pdfium-binaries` for PDFium 154.0.8021.0 (`chromium/8021`). It

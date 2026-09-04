@@ -45,7 +45,7 @@ Use separately versioned native runtime packages, pinned exactly by the core
 package:
 
 - Android runtime coordinate:
-  `io.github.chrisbowler:nitro-file-viewer-libreoffice-runtime:<version>` from
+  `io.github.bowlerr:nitro-file-viewer-libreoffice-runtime:<version>` from
   Maven Central.
 - iOS runtime pod: `NitroFileViewerLibreOfficeRuntime`, whose immutable podspec
   source archive contains `NitroFileViewerLibreOfficeRuntime.xcframework`, the
@@ -191,4 +191,3 @@ The decision is implemented only when all of the following pass against exact
 5. Real DOCX, XLSX, PPTX, ODT, ODS, and ODP opens from the default install.
 6. All release security, accessibility, performance, lifecycle, compatibility,
    and legal gates in `docs/RELEASE_READINESS.md`.
-

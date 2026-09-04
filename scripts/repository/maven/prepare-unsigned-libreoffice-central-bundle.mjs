@@ -25,7 +25,7 @@ const EXACT_MANIFEST_PATH = fileURLToPath(
   new URL('./libreoffice-1.0.0-rc.1-exact-current.json', import.meta.url)
 );
 const EXACT_MANIFEST_SHA256 =
-  'eac6c87ec3be95cfbb237e02417e9b339323fcfd8142dbc83d75f6a96d9c3f84';
+  'c12f22a6166a22d1042dc47910eb9c8ac9db982dbefdd8a48795ef1af7458452';
 const REPOSITORY_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../..'
@@ -463,49 +463,56 @@ function verifyMaven(manifest, mavenRoot, allowFixtureManifest) {
 }
 
 function verifyReleaseEvidence(manifest, manifestHPath, legalHandoffPath) {
-  assertAbsolute(manifestHPath, 'Manifest H path');
+  const releaseEvidenceBinding =
+    manifest.releaseEvidence.manifestI ?? manifest.releaseEvidence.manifestH;
+  const releaseEvidenceLabel = manifest.releaseEvidence.manifestI
+    ? 'Manifest I'
+    : 'Manifest H';
+  assertAbsolute(manifestHPath, `${releaseEvidenceLabel} path`);
   assertAbsolute(legalHandoffPath, 'legal handoff path');
-  const manifestH = parseJson(
+  const releaseEvidence = parseJson(
     readPinnedFile(
       manifestHPath,
-      manifest.releaseEvidence.manifestH,
-      'Manifest H'
+      releaseEvidenceBinding,
+      releaseEvidenceLabel
     ),
-    'Manifest H'
+    releaseEvidenceLabel
   );
   invariant(
-    manifestH.release === manifest.coordinate.version,
-    'Manifest H release mismatch'
+    releaseEvidence.release === manifest.coordinate.version,
+    `${releaseEvidenceLabel} release mismatch`
   );
-  for (const field of [
-    'releaseReady',
-    'publicationApproved',
-    'releaseApproved',
-    'productionSigned',
-  ]) {
-    invariant(manifestH[field] === false, `Manifest H ${field} must be false`);
+  for (const field of ['releaseReady', 'publicationApproved', 'productionSigned']) {
+    invariant(
+      releaseEvidence[field] === false,
+      `${releaseEvidenceLabel} ${field} must be false`
+    );
   }
   invariant(
-    manifestH.maven?.ledgerSha256 === manifest.maven.ledger.sha256 &&
-      manifestH.maven?.treeSha256 === manifest.maven.treeSha256,
-    'Manifest H Maven identity mismatch'
+    releaseEvidence.releaseApproved !== true,
+    `${releaseEvidenceLabel} releaseApproved must not be true`
   );
-  const runtime = manifestH.androidNative?.libreOffice;
+  invariant(
+    releaseEvidence.maven?.ledgerSha256 === manifest.maven.ledger.sha256 &&
+      releaseEvidence.maven?.treeSha256 === manifest.maven.treeSha256,
+    `${releaseEvidenceLabel} Maven identity mismatch`
+  );
+  const runtime = releaseEvidence.androidNative?.libreOffice;
   const primary = Object.fromEntries(
     manifest.maven.primaryArtifacts.map((record) => [record.name, record])
   );
   const { stem } = manifest.coordinate;
   invariant(
     runtime?.aarSha256 === primary[`${stem}.aar`].sha256,
-    'Manifest H AAR mismatch'
+    `${releaseEvidenceLabel} AAR mismatch`
   );
   invariant(
     runtime?.sbomSha256 === primary[`${stem}-sbom.cdx.json`].sha256,
-    'Manifest H SBOM mismatch'
+    `${releaseEvidenceLabel} SBOM mismatch`
   );
   invariant(
     runtime?.provenanceSha256 === primary[`${stem}-provenance.json`].sha256,
-    'Manifest H provenance mismatch'
+    `${releaseEvidenceLabel} provenance mismatch`
   );
 
   const legal = parseJson(
@@ -559,7 +566,7 @@ function verifyReleaseEvidence(manifest, manifestHPath, legalHandoffPath) {
   return {
     legalDecision: legal.signOff.decision,
     legalSha256: manifest.legalReview.handoff.sha256,
-    manifestHSha256: manifest.releaseEvidence.manifestH.sha256,
+    releaseEvidenceManifestSha256: releaseEvidenceBinding.sha256,
   };
 }
 
@@ -809,7 +816,7 @@ export function prepareUnsignedLibreOfficeCentralBundle({
   );
   for (const [path, label] of [
     [mavenRoot, 'Maven root'],
-    [manifestHPath, 'Manifest H path'],
+    [manifestHPath, 'release evidence manifest path'],
     [legalHandoffPath, 'legal handoff path'],
     [outputDirectory, 'output directory'],
   ]) {
@@ -855,7 +862,7 @@ export function prepareUnsignedLibreOfficeCentralBundle({
     releaseEvidence: {
       legalDecision: evidence.legalDecision,
       legalHandoffSha256: evidence.legalSha256,
-      manifestHSha256: evidence.manifestHSha256,
+      releaseEvidenceManifestSha256: evidence.releaseEvidenceManifestSha256,
     },
     bundle: {
       bytes: bundle.buffer.length,
@@ -925,7 +932,7 @@ function usage() {
     'Prepare exact-current unsigned LibreOffice Maven Central evidence:',
     '  prepare-unsigned-libreoffice-central-bundle.mjs \\',
     '    --maven-root /absolute/maven-root \\',
-    '    --manifest-h /absolute/manifest.json \\',
+    '    --release-evidence-manifest /absolute/manifest.json \\',
     '    --legal-handoff /absolute/legal-review-handoff.json \\',
     '    --output /absolute/new-evidence-directory',
     '',
@@ -939,13 +946,16 @@ function parseArguments(argv) {
   if (argv.length === 2 && argv[0] === '--verify-existing') {
     return { verifyExisting: argv[1] };
   }
-  const allowed = new Set([
-    '--maven-root',
+  const required = new Set(['--maven-root', '--legal-handoff', '--output']);
+  const evidenceFlags = new Set([
+    '--release-evidence-manifest',
     '--manifest-h',
-    '--legal-handoff',
-    '--output',
   ]);
-  invariant(argv.length === allowed.size * 2, `invalid arguments\n${usage()}`);
+  const allowed = new Set([...required, ...evidenceFlags]);
+  invariant(
+    argv.length === (required.size + 1) * 2,
+    `invalid arguments\n${usage()}`
+  );
   const parsed = {};
   for (let index = 0; index < argv.length; index += 2) {
     const flag = argv[index];
@@ -953,15 +963,21 @@ function parseArguments(argv) {
     invariant(!Object.hasOwn(parsed, flag), `duplicate argument: ${flag}`);
     parsed[flag] = argv[index + 1];
   }
-  for (const flag of allowed) {
+  for (const flag of required) {
     invariant(
       Object.hasOwn(parsed, flag),
       `required argument is missing: ${flag}`
     );
   }
+  invariant(
+    [...evidenceFlags].filter((flag) => Object.hasOwn(parsed, flag)).length ===
+      1,
+    'exactly one release-evidence manifest argument is required'
+  );
   return {
     mavenRoot: parsed['--maven-root'],
-    manifestHPath: parsed['--manifest-h'],
+    manifestHPath:
+      parsed['--release-evidence-manifest'] ?? parsed['--manifest-h'],
     legalHandoffPath: parsed['--legal-handoff'],
     outputDirectory: parsed['--output'],
   };

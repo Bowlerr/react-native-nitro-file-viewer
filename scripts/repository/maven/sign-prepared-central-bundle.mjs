@@ -28,14 +28,14 @@ const EXACT_MANIFESTS = {
     path: fileURLToPath(
       new URL('./libreoffice-1.0.0-rc.1-exact-current.json', import.meta.url)
     ),
-    sha256: 'eac6c87ec3be95cfbb237e02417e9b339323fcfd8142dbc83d75f6a96d9c3f84',
+    sha256: 'c12f22a6166a22d1042dc47910eb9c8ac9db982dbefdd8a48795ef1af7458452',
     verifier: verifyPreparedLibreOfficeCentralBundle,
   },
   pdfium: {
     path: fileURLToPath(
       new URL('./pdfium-1.0.0-rc.1-exact-current.json', import.meta.url)
     ),
-    sha256: 'f1934908520cf9cb4af8b4ea4fb6f0cd75691513172de7497f51d39f3d766c2c',
+    sha256: '2c004855e749f0f1c7885ea38831a18adda162f2a18a6cc63f482fa13dbbfcc5',
     verifier: verifyPreparedPdfiumCentralBundle,
   },
 };

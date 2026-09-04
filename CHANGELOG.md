@@ -33,4 +33,4 @@ tagged releases begin.
   but the repository has no recorded RC or stable tag. The open gates are listed in
   [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 
-[Unreleased]: https://github.com/chrisbowler/react-native-nitro-file-viewer/commits/main
+[Unreleased]: https://github.com/Bowlerr/react-native-nitro-file-viewer/commits/main

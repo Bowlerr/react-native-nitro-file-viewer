@@ -93,8 +93,7 @@ function ndkProvenance() {
 function pdfiumProvenance() {
   return {
     schemaVersion: 1,
-    coordinate:
-      'io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1',
+    coordinate: 'io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1',
     aarSha256: 'd'.repeat(64),
     pdfiumVersion: '154.0.8021.0',
     sourceRepository: 'https://pdfium.googlesource.com/pdfium',

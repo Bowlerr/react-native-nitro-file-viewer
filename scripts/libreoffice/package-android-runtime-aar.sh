@@ -164,10 +164,10 @@ printf '%s\n' \
   '  <packaging>aar</packaging>' \
   '  <name>Nitro File Viewer LibreOffice Runtime</name>' \
   '  <description>Pinned offline LibreOffice runtime for react-native-nitro-file-viewer.</description>' \
-  '  <url>https://github.com/chrisbowler/react-native-nitro-file-viewer</url>' \
+  '  <url>https://github.com/Bowlerr/react-native-nitro-file-viewer</url>' \
   '  <licenses><license><name>Mozilla Public License 2.0 and bundled third-party licences</name><url>https://www.mozilla.org/MPL/2.0/</url><distribution>repo</distribution></license></licenses>' \
-  '  <scm><url>https://github.com/chrisbowler/react-native-nitro-file-viewer</url><connection>scm:git:https://github.com/chrisbowler/react-native-nitro-file-viewer.git</connection></scm>' \
-  '  <developers><developer><id>chrisbowler</id><name>Chris Bowler</name></developer></developers>' \
+  '  <scm><url>https://github.com/Bowlerr/react-native-nitro-file-viewer</url><connection>scm:git:https://github.com/Bowlerr/react-native-nitro-file-viewer.git</connection></scm>' \
+  '  <developers><developer><id>Bowlerr</id><name>Chris Bowler</name></developer></developers>' \
   '</project>' > "$temporary_root/$pom_name"
 
 aar_sha256=$(shasum -a 256 "$aar_path" | sed 's/[[:space:]].*$//')
