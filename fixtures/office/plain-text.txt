@@ -1,0 +1,4 @@
+Nitro File Viewer plain-text fixture
+Search marker: NFV-TEXT-PLAIN
+Unicode: café — Ελληνικά — العربية — हिन्दी.
+Opening and closing this local file must not change its bytes.

@@ -1,0 +1,4 @@
+id,label,formula_like,amount
+1,"Alpha, quoted",=1+1,12.50
+2,"Beta ""quoted""",+SUM(A1:A2),8.00
+3,Gamma,@external,51.00

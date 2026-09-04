@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "licence": "CC0-1.0",
+  "sourcePolicy": "project-generated; no third-party images or personal data",
+  "files": [
+    {
+      "file": "delimited.csv",
+      "family": "spreadsheet",
+      "bytes": 119,
+      "sha256": "4bb3fb346dee31623e27b573dc957b6a3c67a7ffe4c06b47351a293762e2a4c0"
+    },
+    {
+      "file": "delimited.tsv",
+      "family": "spreadsheet",
+      "bytes": 96,
+      "sha256": "eb391b14aa9de8375499d7e104f7e0171836cb408bcca3d2eb4071c17e1f0de4"
+    },
+    {
+      "file": "document-capabilities.pdf",
+      "family": "pdf",
+      "bytes": 66433,
+      "sha256": "9434120cd3f65df853399d933142198f7d558ca9c0c87ff84cbbc8bef366aeab",
+      "expectedPages": 2,
+      "expectedTitle": "Nitro File Viewer PDF capability fixture",
+      "expectedAuthor": "Nitro File Viewer contributors",
+      "expectedOutlineItems": 2,
+      "expectedExternalLinks": 1,
+      "expectedInternalLinks": 1
+    },
+    {
+      "file": "document-password-aes256.pdf",
+      "family": "pdf",
+      "bytes": 83186,
+      "sha256": "e047eaeb95f9817ebbba7c7a06513abcc43b346ae5c5e58dd966e9169393ad68",
+      "password": "nitro-viewer",
+      "encryption": "AES-256",
+      "expectedPages": 2
+    },
+    {
+      "file": "document-password-restricted-aes256.pdf",
+      "family": "pdf",
+      "bytes": 68192,
+      "sha256": "e3f3f392e4d4a3ab137c053ffca9d02b1adfdbddf9fef752ec3af1183609c040",
+      "password": "nitro-viewer",
+      "encryption": "AES-256",
+      "expectedPages": 2,
+      "copyingPermitted": false,
+      "expectedTitle": "Nitro File Viewer PDF capability fixture",
+      "expectedAuthor": "Nitro File Viewer contributors",
+      "expectedOutlineItems": 2
+    },
+    {
+      "file": "document-password.doc",
+      "family": "writer",
+      "bytes": 25088,
+      "sha256": "cb59324f344e78d1df8ae81eaa7f55aaecb68c72e057605666cbd999b3f71e62",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document-password.docx",
+      "family": "writer",
+      "bytes": 26112,
+      "sha256": "823e07e13bf528b42495726162dec248fa639e14506e963231d1a2a1a078afe7",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document-password.odt",
+      "family": "writer",
+      "bytes": 13320,
+      "sha256": "2d50049f82df8d1b211f0cd855e15f8690554bc22d6605146b17d58d1138200d",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document-unicode-password.doc",
+      "family": "writer",
+      "bytes": 25088,
+      "sha256": "294c0e79e5653635494d6709b73f2f2bb3a66cdc4181df6b06fa66d0f88496b1",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document-unicode-password.docx",
+      "family": "writer",
+      "bytes": 26112,
+      "sha256": "7097d817a520a960248f9170de5dfb0d9da03f7c42ef72e859eca9a95699199f",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document-unicode-password.odt",
+      "family": "writer",
+      "bytes": 13322,
+      "sha256": "90030a3ff8ecff04a08226e35a9e9ce8a79e9dec0d14c82e7820f6a3fbe53dde",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "document.doc",
+      "family": "writer",
+      "bytes": 24576,
+      "sha256": "54c5dcdb3065e260f0a2ef9069422444770a66eed5efabc6879ab89250fd4404"
+    },
+    {
+      "file": "document.docx",
+      "family": "writer",
+      "bytes": 38501,
+      "sha256": "59ed921b331fd7139a40ca489bd3efc7f0d552fad02471461581a2613ff4ce69"
+    },
+    {
+      "file": "document.odt",
+      "family": "writer",
+      "bytes": 23723,
+      "sha256": "890ffa8946442d4acb3ddfe61d186e65333a57b7b7fa527f24c18190659c8887"
+    },
+    {
+      "file": "document.pdf",
+      "family": "pdf",
+      "bytes": 81193,
+      "sha256": "24a4703c2b8d109164907c5ef9ec4c6d3bb8df123c6912d95003067dc49a1a56"
+    },
+    {
+      "file": "document.rtf",
+      "family": "writer",
+      "bytes": 29454,
+      "sha256": "0fb3a760619be9b364772e825b84b651bd4c4f93796cde8e1d67ec4ec6f97999"
+    },
+    {
+      "file": "markdown.md",
+      "family": "text",
+      "bytes": 465,
+      "sha256": "0a4fafb942430b8cf37384e157fa83c1395667d292f2b95f450ad4c354f1cd69"
+    },
+    {
+      "file": "plain-text.txt",
+      "family": "text",
+      "bytes": 209,
+      "sha256": "852ac005b3bec62a92d1e888b962f2ac635bd674d972b8e3d45ef782b0745f3e"
+    },
+    {
+      "file": "presentation-hidden.pptx",
+      "family": "presentation",
+      "bytes": 14854,
+      "sha256": "9e662c060c0984c9ff8034c4bc85f10e953385ac2d3fb834a5bd2e1150a4ce78"
+    },
+    {
+      "file": "presentation-password.odp",
+      "family": "presentation",
+      "bytes": 13077,
+      "sha256": "3b65b129b15f7ee89be6815c16be5a12945dd84892f93fc420dee847ce9f3fc9",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation-password.ppsx",
+      "family": "presentation",
+      "bytes": 18944,
+      "sha256": "0ddf517c93a71f9cb6683e53646b73eb3af247624faca6c2d6e9adb8b64c391b",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation-password.pptx",
+      "family": "presentation",
+      "bytes": 18944,
+      "sha256": "41de27a97aefff95449cf49515573e2a169b54433e0f2ebc3694688ce7759e18",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation-unicode-password.odp",
+      "family": "presentation",
+      "bytes": 13081,
+      "sha256": "43b11a1b1242b8972f6405dc78f9c4aadafda99222ed362820796f396c1ab973",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation-unicode-password.ppsx",
+      "family": "presentation",
+      "bytes": 18944,
+      "sha256": "4373f3918fdf8e46a03b389ae8704464016e227b060b9c4953eb64c51cf5feeb",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation-unicode-password.pptx",
+      "family": "presentation",
+      "bytes": 18944,
+      "sha256": "119b6fcfb52ef961b8bc72b15f33e95e691b83efd7cc13df2b87a33031d942a2",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "presentation.odp",
+      "family": "presentation",
+      "bytes": 17174,
+      "sha256": "677b1de31c302c7a518154daeee2c864d9c6bbd197d3245c942bdb43faf8ab14"
+    },
+    {
+      "file": "presentation.pps",
+      "family": "presentation",
+      "bytes": 478208,
+      "sha256": "be96ee87f1bb3002ea1622c855af41a988c16f5ff91aed42f8ca3c4891f07957"
+    },
+    {
+      "file": "presentation.ppsx",
+      "family": "presentation",
+      "bytes": 15824,
+      "sha256": "44fe2983b0bfe26d343b5e9987ae452279e3db2aa6912b84ef2298027622fadc"
+    },
+    {
+      "file": "presentation.ppt",
+      "family": "presentation",
+      "bytes": 478208,
+      "sha256": "be96ee87f1bb3002ea1622c855af41a988c16f5ff91aed42f8ca3c4891f07957"
+    },
+    {
+      "file": "presentation.pptx",
+      "family": "presentation",
+      "bytes": 14830,
+      "sha256": "8048da6897e4d3d9c62f0022e659f0a08732a87fb2fc5ffbf4fe11fe000b9dfb"
+    },
+    {
+      "file": "spreadsheet-hidden.xlsx",
+      "family": "spreadsheet",
+      "bytes": 5827,
+      "sha256": "0a3549f482946f46d037b3286b6bf4279ab4c5b03d959bd1fa5ba7530e2d7299"
+    },
+    {
+      "file": "spreadsheet-password.ods",
+      "family": "spreadsheet",
+      "bytes": 9749,
+      "sha256": "592b5c5e16ee816ccd9a3675e301fe6d028949544623b42804b335d4573d7566",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet-password.xls",
+      "family": "spreadsheet",
+      "bytes": 8192,
+      "sha256": "8b2f715ca872f5bfddc938263c39d85f6ce5407a9fe82c4aa4fc71ca89c3da37",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet-password.xlsx",
+      "family": "spreadsheet",
+      "bytes": 12288,
+      "sha256": "a3e1811d700182b57b1becab152905a55dbc4078c13cb398aaf2d8d90c251111",
+      "password": "nitro-viewer",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet-unicode-password.ods",
+      "family": "spreadsheet",
+      "bytes": 9751,
+      "sha256": "3cb0008d0c0563f5237d53f0a9f398faf106c49af2982e9ed3b1d7ee9e3ce84f",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet-unicode-password.xls",
+      "family": "spreadsheet",
+      "bytes": 8192,
+      "sha256": "e58bca08c13e0a7afeca51a837d096cd919aa0238776bc4aba7342b1987abd1a",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet-unicode-password.xlsx",
+      "family": "spreadsheet",
+      "bytes": 12288,
+      "sha256": "cd4fdaff1eeac821657679e13fa517d7d1739fc57d546e02de8e5487cbefd991",
+      "password": "nitro-文書-🔐",
+      "encryption": "intrinsic open-password encryption",
+      "verification": "empty and incorrect passwords rejected; documented password round-trip passed"
+    },
+    {
+      "file": "spreadsheet.ods",
+      "family": "spreadsheet",
+      "bytes": 18893,
+      "sha256": "915c0dabf0380e3e1086612165e7851f47b4196b8b0b6ec975d832740e1f920b"
+    },
+    {
+      "file": "spreadsheet.xls",
+      "family": "spreadsheet",
+      "bytes": 8192,
+      "sha256": "bf9515c110776f8430e20080b274c914a12b7b7ba8406236b49745c69f01c3c5"
+    },
+    {
+      "file": "spreadsheet.xlsx",
+      "family": "spreadsheet",
+      "bytes": 5825,
+      "sha256": "798cc573346c25253643f14bac514a07b6b4424110761d5d895d40685f456a0c"
+    }
+  ]
+}
