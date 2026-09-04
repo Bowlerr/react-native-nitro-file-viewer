@@ -1,11 +1,11 @@
 buildscript {
     ext {
-        buildToolsVersion = "36.0.0"
+        buildToolsVersion = "37.0.0"
         minSdkVersion = 24
-        compileSdkVersion = 36
+        compileSdkVersion = 37
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
-        kotlinVersion = "2.1.20"
+        kotlinVersion = "2.2.0"
     }
     repositories {
         google()
@@ -15,6 +15,32 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+def localNativeRuntimeRepository = providers.gradleProperty(
+    "nitroFileViewerLocalNativeRuntimeRepository"
+).orNull
+if (localNativeRuntimeRepository != null &&
+    !new File(localNativeRuntimeRepository).isAbsolute()) {
+    throw new GradleException(
+        "nitroFileViewerLocalNativeRuntimeRepository must be an absolute path."
+    )
+}
+if (localNativeRuntimeRepository != null &&
+    !new File(localNativeRuntimeRepository).isDirectory()) {
+    throw new GradleException(
+        "nitroFileViewerLocalNativeRuntimeRepository must be an existing Maven repository."
+    )
+}
+allprojects {
+    repositories {
+        if (localNativeRuntimeRepository != null) {
+            maven {
+                url = uri(localNativeRuntimeRepository)
+                content { includeGroup("io.github.chrisbowler") }
+            }
+        }
     }
 }
 

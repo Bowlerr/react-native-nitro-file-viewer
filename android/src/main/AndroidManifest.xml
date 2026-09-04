@@ -1,2 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <service
+      android:name="com.margelo.nitro.nitrofileviewer.IsolatedPdfRenderService"
+      android:enabled="true"
+      android:exported="false"
+      android:isolatedProcess="true"
+      android:process=":nitro_file_viewer_pdf"
+      android:stopWithTask="true" />
+    <service
+      android:name="com.margelo.nitro.nitrofileviewer.LibreOfficeWorkerService"
+      android:enabled="true"
+      android:exported="false"
+      android:process=":nitro_file_viewer_office"
+      android:stopWithTask="true" />
+  </application>
 </manifest>

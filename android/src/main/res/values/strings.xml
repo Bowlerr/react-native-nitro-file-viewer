@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="nitro_file_viewer_loading_text">Loading text…</string>
+  <string name="nitro_file_viewer_notes">Notes</string>
+  <string name="nitro_file_viewer_outline">Outline (%1$d)</string>
+  <string name="nitro_file_viewer_slide">Slide</string>
+</resources>

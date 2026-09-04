@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -71,6 +71,11 @@ def enableProguardInReleaseBuilds = false
  * this variant is about 6MiB larger per architecture than default.
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+def benchmarkFixturesDirectory = providers.gradleProperty("benchmarkFixturesDir").orNull
+def includeRepositoryViewerFixtures =
+    providers.gradleProperty("includeViewerFixtures").orNull == "true"
+def includeViewerFixtures = includeRepositoryViewerFixtures ||
+    benchmarkFixturesDirectory != null
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -84,6 +89,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        buildConfigField "boolean", "INCLUDE_VIEWER_FIXTURES", includeViewerFixtures.toString()
+        buildConfigField "boolean", "INCLUDE_REPOSITORY_VIEWER_FIXTURES", includeRepositoryViewerFixtures.toString()
     }
     signingConfigs {
         debug {
@@ -102,8 +109,16 @@ android {
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
+    }
+
+    if (includeRepositoryViewerFixtures) {
+        sourceSets.main.assets.srcDir file("../../../fixtures/office")
+    }
+    if (benchmarkFixturesDirectory != null) {
+        sourceSets.main.assets.srcDir file(benchmarkFixturesDirectory)
     }
 }
 

@@ -1,8 +1,392 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
+
+import javax.inject.Inject
+
+abstract class VerifyPinnedRuntimeAar extends DefaultTask {
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getRuntimeAar()
+
+  @Input
+  abstract Property<String> getExpectedSha256()
+
+  protected File verifyChecksum(String mismatchMessage) {
+    def artifactFile = getRuntimeAar().get().asFile
+    def digest = java.security.MessageDigest.getInstance("SHA-256")
+    artifactFile.withInputStream { input ->
+      byte[] buffer = new byte[64 * 1024]
+      for (int read = input.read(buffer); read >= 0; read = input.read(buffer)) {
+        if (read > 0) digest.update(buffer, 0, read)
+      }
+    }
+    def actualSha256 = digest.digest().collect {
+      String.format("%02x", it & 0xff)
+    }.join()
+    def expected = getExpectedSha256().get()
+    if (actualSha256 != expected) {
+      throw new GradleException(
+        "${mismatchMessage}. Expected ${expected}, found ${actualSha256}."
+      )
+    }
+    return artifactFile
+  }
+
+  protected static String archiveText(
+    java.util.zip.ZipFile archive,
+    String entryName,
+    String missingMessage
+  ) {
+    def entry = archive.getEntry(entryName)
+    if (entry == null) throw new GradleException(missingMessage)
+    return archive.getInputStream(entry).withCloseable { it.getText("UTF-8") }
+  }
+
+  protected static String textEnvValue(String contents, String key) {
+    def prefix = "${key}="
+    def line = contents.readLines().find { it.startsWith(prefix) }
+    return line == null ? null : line.substring(prefix.length())
+  }
+
+  protected static boolean containsBytes(byte[] input, byte[] needle) {
+    if (needle.length == 0 || needle.length > input.length) return false
+    for (int offset = 0; offset <= input.length - needle.length; offset++) {
+      boolean matches = true
+      for (int index = 0; index < needle.length; index++) {
+        if (input[offset + index] != needle[index]) {
+          matches = false
+          break
+        }
+      }
+      if (matches) return true
+    }
+    return false
+  }
+}
+
+@DisableCachingByDefault(
+  because = "The pinned LibreOffice artifact must be reverified on every relevant build"
+)
+abstract class VerifyLibreOfficeRuntimeAar extends VerifyPinnedRuntimeAar {
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getDistributionPin()
+
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getArtifactPin()
+
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getRevisionPin()
+
+  @Input
+  abstract Property<String> getExpectedRuntimeVersion()
+
+  @Input
+  abstract Property<String> getExpectedRuntimeGroup()
+
+  @Input
+  abstract Property<String> getExpectedRuntimeArtifact()
+
+  @Input
+  abstract Property<String> getExpectedRuntimeMinApi()
+
+  @Input
+  abstract Property<String> getExpectedEngineRevision()
+
+  @Input
+  abstract Property<String> getExpectedSecurityPatch()
+
+  @Input
+  abstract Property<String> getExpectedCompatPatch()
+
+  @Input
+  abstract Property<String> getExpectedPackagingPatchSet()
+
+  @Input
+  abstract Property<String> getExpectedPackagingNdk()
+
+  @Input
+  abstract ListProperty<String> getExpectedAbis()
+
+  @TaskAction
+  void verifyArtifact() {
+    def artifactFile = verifyChecksum("LibreOffice runtime checksum mismatch")
+    def expectedAbis = getExpectedAbis().get().toList()
+    def archive = new java.util.zip.ZipFile(artifactFile)
+    try {
+      def entryNames = archive.entries().collect { it.name }
+      def requiredEntries = [
+        "AndroidManifest.xml",
+        "assets/program/bootstraprc",
+        "assets/program/services.rdb",
+        "assets/share/registry/main.xcd",
+        "assets/nitro-file-viewer/engine-metadata.env",
+        "assets/nitro-file-viewer/distribution.env",
+        "assets/nitro-file-viewer/notices/LibreOffice-COPYING.txt",
+        "assets/nitro-file-viewer/notices/LibreOffice-LICENSE.txt",
+        "assets/nitro-file-viewer/notices/LibreOffice-NOTICE.txt",
+        "assets/nitro-file-viewer/notices/LibreOffice-LICENSE.html",
+        "prefab/prefab.json",
+        "prefab/modules/cokit/module.json",
+        "prefab/modules/cokit/include/COKit/COKit.hxx",
+        "prefab/modules/cokit/include/COKit/COKitInit.h"
+      ]
+      requiredEntries.each { entryName ->
+        if (!entryNames.contains(entryName)) {
+          throw new GradleException("LibreOffice runtime AAR is missing ${entryName}.")
+        }
+      }
+
+      expectedAbis.each { abi ->
+        if (!entryNames.any { it ==~ /jni\/${java.util.regex.Pattern.quote(abi)}\/[^\/]+\.so/ }) {
+          throw new GradleException("LibreOffice runtime AAR has no native libraries for ${abi}.")
+        }
+        def abiMetadataEntry = "assets/nitro-file-viewer/abis/${abi}.env".toString()
+        if (!entryNames.contains(abiMetadataEntry)) {
+          throw new GradleException("LibreOffice runtime AAR has no provenance for ${abi}.")
+        }
+        def abiMetadata = archiveText(
+          archive,
+          abiMetadataEntry,
+          "LibreOffice runtime AAR has no provenance for ${abi}."
+        )
+        if (textEnvValue(abiMetadata, "ANDROID_ABI") != abi ||
+            textEnvValue(abiMetadata, "ANDROID_PACKAGING_PATCH_SET_SHA256") !=
+              getExpectedPackagingPatchSet().get() ||
+            textEnvValue(abiMetadata, "ANDROID_PACKAGING_NDK_REVISION") !=
+              getExpectedPackagingNdk().get() ||
+            textEnvValue(abiMetadata, "ANDROID_NDK_REVISION") !=
+              getExpectedPackagingNdk().get()) {
+          throw new GradleException(
+            "LibreOffice runtime AAR provenance does not match the pinned packaging NDK for ${abi}."
+          )
+        }
+      }
+      def actualAbis = entryNames.findAll { it ==~ /jni\/[^\/]+\/[^\/]+\.so/ }
+        .collect { it.split("/")[1] }
+        .toSet()
+      if (actualAbis != expectedAbis.toSet()) {
+        throw new GradleException(
+          "LibreOffice runtime AAR ABI mismatch. Expected ${expectedAbis}, found ${actualAbis.sort()}."
+        )
+      }
+
+      def metadata = archiveText(
+        archive,
+        "assets/nitro-file-viewer/engine-metadata.env",
+        "LibreOffice runtime AAR is missing assets/nitro-file-viewer/engine-metadata.env."
+      )
+      def distribution = archiveText(
+        archive,
+        "assets/nitro-file-viewer/distribution.env",
+        "LibreOffice runtime AAR is missing assets/nitro-file-viewer/distribution.env."
+      )
+      if (textEnvValue(metadata, "ENGINE_REVISION") != getExpectedEngineRevision().get() ||
+          textEnvValue(metadata, "SECURITY_PATCH_SHA256") != getExpectedSecurityPatch().get() ||
+          textEnvValue(metadata, "ANDROID_COMPAT_PATCH_SHA256") != getExpectedCompatPatch().get() ||
+          textEnvValue(metadata, "ANDROID_PACKAGING_PATCH_SET_SHA256") !=
+            getExpectedPackagingPatchSet().get() ||
+          textEnvValue(metadata, "ANDROID_PACKAGING_NDK_REVISION") !=
+            getExpectedPackagingNdk().get() ||
+          textEnvValue(distribution, "RUNTIME_VERSION") != getExpectedRuntimeVersion().get() ||
+          textEnvValue(distribution, "ANDROID_RUNTIME_GROUP") != getExpectedRuntimeGroup().get() ||
+          textEnvValue(distribution, "ANDROID_RUNTIME_ARTIFACT") != getExpectedRuntimeArtifact().get() ||
+          textEnvValue(distribution, "ANDROID_MIN_API") != getExpectedRuntimeMinApi().get() ||
+          textEnvValue(distribution, "ANDROID_PACKAGING_PATCH_SET_SHA256") !=
+            getExpectedPackagingPatchSet().get() ||
+          textEnvValue(distribution, "ANDROID_PACKAGING_NDK_REVISION") !=
+            getExpectedPackagingNdk().get() ||
+          !(textEnvValue(distribution, "RUNTIME_SBOM_SHA256") ==~ /[0-9a-f]{64}/)) {
+        throw new GradleException(
+          "LibreOffice runtime AAR metadata does not match the pinned core integration."
+        )
+      }
+      def manifest = archiveText(
+        archive,
+        "AndroidManifest.xml",
+        "LibreOffice runtime AAR is missing AndroidManifest.xml."
+      )
+      if (manifest.contains("uses-permission") ||
+          manifest.contains("android.permission.INTERNET") ||
+          manifest.contains("android.permission.ACCESS_NETWORK_STATE")) {
+        throw new GradleException("LibreOffice runtime AAR must not request Android permissions.")
+      }
+    } finally {
+      archive.close()
+    }
+  }
+}
+
+@DisableCachingByDefault(
+  because = "The pinned Pdfium artifact must be reverified on every relevant build"
+)
+abstract class VerifyPdfiumRuntimeAar extends VerifyPinnedRuntimeAar {
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getPinFile()
+
+  @Input
+  abstract Property<String> getExpectedRuntimeVersion()
+
+  @Input
+  abstract Property<String> getExpectedPdfiumVersion()
+
+  @Input
+  abstract Property<String> getExpectedSourceRevision()
+
+  @Input
+  abstract Property<String> getExpectedBinaryRevision()
+
+  @Input
+  abstract Property<String> getExpectedMinAndroidApi()
+
+  @Input
+  abstract ListProperty<String> getExpectedAbis()
+
+  @TaskAction
+  void verifyArtifact() {
+    def artifactFile = verifyChecksum("Pdfium runtime checksum mismatch")
+    def expectedAbis = getExpectedAbis().get().toList()
+    def requiredEntries = expectedAbis.collect { abi -> "jni/${abi}/libpdfium.so" }
+    def archive = new java.util.zip.ZipFile(artifactFile)
+    try {
+      requiredEntries.each { entry ->
+        if (archive.getEntry(entry) == null) {
+          throw new GradleException("Pdfium runtime is missing ${entry}.")
+        }
+      }
+      def metadata = archiveText(
+        archive,
+        "assets/nitro-file-viewer/pdfium/distribution.env",
+        "Pdfium runtime is missing assets/nitro-file-viewer/pdfium/distribution.env."
+      )
+      if (textEnvValue(metadata, "RUNTIME_VERSION") != getExpectedRuntimeVersion().get() ||
+          textEnvValue(metadata, "PDFIUM_VERSION") != getExpectedPdfiumVersion().get() ||
+          textEnvValue(metadata, "SOURCE_REVISION") != getExpectedSourceRevision().get() ||
+          textEnvValue(metadata, "BINARY_REVISION") != getExpectedBinaryRevision().get() ||
+          textEnvValue(metadata, "MIN_ANDROID_API") != getExpectedMinAndroidApi().get()) {
+        throw new GradleException(
+          "Pdfium runtime provenance does not match the pinned integration."
+        )
+      }
+      def manifest = archiveText(
+        archive,
+        "AndroidManifest.xml",
+        "Pdfium runtime is missing AndroidManifest.xml."
+      )
+      if (!manifest.contains('android:minSdkVersion="24"') ||
+          manifest.contains("uses-permission") ||
+          manifest.contains("android.permission.")) {
+        throw new GradleException(
+          "Pdfium runtime must be a permissionless Android API 24 artifact."
+        )
+      }
+      def futureLibcVersions = ("O".."Z").collect {
+        ("LIBC_${it}\u0000").getBytes(java.nio.charset.StandardCharsets.US_ASCII)
+      }
+      expectedAbis.each { abi ->
+        def arguments = archiveText(
+          archive,
+          "assets/nitro-file-viewer/pdfium/abis/${abi}/args.gn",
+          "Pdfium runtime is missing assets/nitro-file-viewer/pdfium/abis/${abi}/args.gn."
+        )
+        if (!arguments.readLines().contains("default_min_sdk_version = 23") ||
+            !arguments.readLines().contains("pdf_enable_v8 = false") ||
+            !arguments.readLines().contains("pdf_enable_xfa = false")) {
+          throw new GradleException(
+            "Pdfium runtime ${abi} build arguments violate the API/security contract."
+          )
+        }
+        def nativeEntry = archive.getEntry("jni/${abi}/libpdfium.so")
+        byte[] nativeBytes = archive.getInputStream(nativeEntry).withCloseable {
+          it.readAllBytes()
+        }
+        if (futureLibcVersions.any { containsBytes(nativeBytes, it) }) {
+          throw new GradleException(
+            "Pdfium runtime ${abi} imports Android API 26-or-newer libc symbols; " +
+              "the package supports Android API 24."
+          )
+        }
+      }
+      def noticeCount = archive.entries().findAll {
+        !it.isDirectory() &&
+          it.name.startsWith("assets/nitro-file-viewer/pdfium/notices/")
+      }.size()
+      if (noticeCount < 18) {
+        throw new GradleException("Pdfium runtime redistribution notices are incomplete.")
+      }
+    } finally {
+      archive.close()
+    }
+  }
+}
+
+@DisableCachingByDefault(
+  because = "Security-sensitive native runtime staging must not trust a shared build cache"
+)
+abstract class StagePdfiumRuntimeAar extends DefaultTask {
+  @InputFile
+  @PathSensitive(PathSensitivity.NONE)
+  abstract RegularFileProperty getRuntimeAar()
+
+  @Input
+  abstract ListProperty<String> getRequestedAbis()
+
+  @OutputDirectory
+  abstract DirectoryProperty getDestinationDirectory()
+
+  @Inject
+  protected abstract ArchiveOperations getArchiveOperations()
+
+  @Inject
+  protected abstract FileSystemOperations getFileSystemOperations()
+
+  @TaskAction
+  void stageArtifact() {
+    def artifactFile = getRuntimeAar().get().asFile
+    def requestedAbis = getRequestedAbis().get().toList()
+    def nativeIncludes = requestedAbis.collect { abi -> "jni/${abi}/libpdfium.so" }
+    def archiveTree = getArchiveOperations().zipTree(artifactFile)
+    def destination = getDestinationDirectory().get().asFile
+    getFileSystemOperations().sync { copy ->
+      copy.from(archiveTree) { contents ->
+        contents.include(nativeIncludes)
+        contents.include("assets/nitro-file-viewer/pdfium/**")
+        contents.eachFile { details ->
+          if (details.path.startsWith("jni/")) {
+            details.path = "jniLibs/${details.path.substring("jni/".length())}"
+          }
+        }
+        contents.includeEmptyDirs = false
+      }
+      copy.into(destination)
+    }
+  }
+}
+
 buildscript {
   ext.NitroFileViewer = [
-    kotlinVersion: "2.0.21",
+    kotlinVersion: "2.2.0",
     minSdkVersion: 24,
-    compileSdkVersion: 36
+    compileSdkVersion: 37,
+    // Keep the package bridge on the consumer's NDK instead of silently
+    // selecting whichever SDK revision happens to be newest on the host.
+    ndkVersion: "27.1.12297006"
   ]
 
   ext.getExtOrDefault = { prop ->
@@ -19,10 +403,31 @@ buildscript {
   }
 
   dependencies {
-    classpath "com.android.tools.build:gradle:8.7.2"
+    classpath "com.android.tools.build:gradle:9.2.1"
     // noinspection DifferentKotlinGradleVersion
     classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:${getExtOrDefault('kotlinVersion')}"
   }
+}
+
+def pdfiumPinFile = new File(projectDir, "../third_party/pdfium-android/revision.env")
+def pdfiumPin = [:]
+if (pdfiumPinFile.isFile()) {
+  pdfiumPinFile.readLines("UTF-8").each { line ->
+    def separator = line.indexOf('=')
+    if (separator > 0) pdfiumPin[line.substring(0, separator)] = line.substring(separator + 1)
+  }
+}
+[
+  "ARTIFACT_GROUP",
+  "ARTIFACT_NAME",
+  "ARTIFACT_VERSION",
+  "ARTIFACT_SHA256",
+  "PDFIUM_VERSION",
+  "SOURCE_REVISION",
+  "BINARY_REVISION",
+  "MIN_ANDROID_API"
+].each { key ->
+  if (!pdfiumPin[key]) throw new GradleException("Pdfium runtime pin is missing ${key}.")
 }
 
 def reactNativeArchitectures() {
@@ -30,24 +435,390 @@ def reactNativeArchitectures() {
   return value ? value.split(",") : ["armeabi-v7a", "x86", "x86_64", "arm64-v8a"]
 }
 
+def isNewArchitectureEnabled() {
+  return rootProject.hasProperty("newArchEnabled") &&
+    rootProject.getProperty("newArchEnabled") == "true"
+}
+
+def libreOfficeRuntimeProperty = providers.gradleProperty("nitroFileViewerLibreOfficeRuntimeDir")
+def libreOfficeRuntimePath = libreOfficeRuntimeProperty.isPresent()
+  ? libreOfficeRuntimeProperty.get()
+  : null
+if (libreOfficeRuntimePath != null && !new File(libreOfficeRuntimePath).isAbsolute()) {
+  throw new GradleException(
+    "nitroFileViewerLibreOfficeRuntimeDir must be an absolute path."
+  )
+}
+def libreOfficeRuntimeDir = libreOfficeRuntimeProperty.isPresent()
+  ? file(libreOfficeRuntimePath)
+  : null
+
+def envValue = { File source, String key ->
+  if (!source.isFile()) return null
+  def prefix = "${key}="
+  def line = source.readLines("UTF-8").find { it.startsWith(prefix) }
+  return line == null ? null : line.substring(prefix.length())
+}
+
+if (libreOfficeRuntimeDir != null && !libreOfficeRuntimeDir.isDirectory()) {
+  throw new GradleException(
+    "nitroFileViewerLibreOfficeRuntimeDir must point to an assembled LibreOffice runtime directory: ${libreOfficeRuntimeDir}"
+  )
+}
+
+if (libreOfficeRuntimeDir != null) {
+  def expectedRevision = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "ENGINE_REVISION"
+  )
+  def actualRevision = envValue(
+    new File(libreOfficeRuntimeDir, "engine-metadata.env"),
+    "ENGINE_REVISION"
+  )
+  if (expectedRevision == null || actualRevision != expectedRevision) {
+    throw new GradleException(
+      "LibreOffice runtime revision mismatch. Expected ${expectedRevision}, found ${actualRevision}."
+    )
+  }
+  def expectedPatch = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "SECURITY_PATCH_SHA256"
+  )
+  def actualPatch = envValue(
+    new File(libreOfficeRuntimeDir, "engine-metadata.env"),
+    "SECURITY_PATCH_SHA256"
+  )
+  if (expectedPatch == null || actualPatch != expectedPatch) {
+    throw new GradleException(
+      "LibreOffice runtime security patch mismatch. Expected ${expectedPatch}, found ${actualPatch}."
+    )
+  }
+  def expectedCompatPatch = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "ANDROID_COMPAT_PATCH_SHA256"
+  )
+  def actualCompatPatch = envValue(
+    new File(libreOfficeRuntimeDir, "engine-metadata.env"),
+    "ANDROID_COMPAT_PATCH_SHA256"
+  )
+  if (expectedCompatPatch == null || actualCompatPatch != expectedCompatPatch) {
+    throw new GradleException(
+      "LibreOffice Android compatibility patch mismatch. Expected ${expectedCompatPatch}, found ${actualCompatPatch}."
+    )
+  }
+  def expectedPackagingPatchSet = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "ANDROID_PACKAGING_PATCH_SET_SHA256"
+  )
+  def actualPackagingPatchSet = envValue(
+    new File(libreOfficeRuntimeDir, "engine-metadata.env"),
+    "ANDROID_PACKAGING_PATCH_SET_SHA256"
+  )
+  if (expectedPackagingPatchSet == null ||
+      actualPackagingPatchSet != expectedPackagingPatchSet) {
+    throw new GradleException(
+      "LibreOffice Android packaging patch mismatch. Expected ${expectedPackagingPatchSet}, found ${actualPackagingPatchSet}."
+    )
+  }
+  def expectedPackagingNdk = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "ANDROID_PACKAGING_NDK_REVISION"
+  )
+  def expectedEngineNdk = envValue(
+    new File(projectDir, "../third_party/libreoffice/revision.env"),
+    "ANDROID_NDK_REVISION"
+  )
+  def actualPackagingNdk = envValue(
+    new File(libreOfficeRuntimeDir, "engine-metadata.env"),
+    "ANDROID_PACKAGING_NDK_REVISION"
+  )
+  if (expectedPackagingNdk == null || expectedPackagingNdk != expectedEngineNdk ||
+      actualPackagingNdk != expectedPackagingNdk) {
+    throw new GradleException(
+      "LibreOffice Android packaging NDK mismatch. Expected ${expectedPackagingNdk}, found ${actualPackagingNdk}."
+    )
+  }
+  def packagedMetadata = new File(
+    libreOfficeRuntimeDir,
+    "assets/nitro-file-viewer/engine-metadata.env"
+  )
+  if (envValue(packagedMetadata, "ENGINE_REVISION") != actualRevision ||
+      envValue(packagedMetadata, "SECURITY_PATCH_SHA256") != actualPatch ||
+      envValue(packagedMetadata, "ANDROID_COMPAT_PATCH_SHA256") != actualCompatPatch ||
+      envValue(packagedMetadata, "ANDROID_PACKAGING_PATCH_SET_SHA256") !=
+        actualPackagingPatchSet ||
+      envValue(packagedMetadata, "ANDROID_PACKAGING_NDK_REVISION") != actualPackagingNdk) {
+    throw new GradleException(
+      "LibreOffice runtime metadata embedded in Android assets is stale or inconsistent."
+    )
+  }
+  def abiMetadataFiles = new File(libreOfficeRuntimeDir, "abis").listFiles()
+    ?.findAll { it.isFile() && it.name.endsWith(".env") }
+  if (abiMetadataFiles == null || abiMetadataFiles.isEmpty()) {
+    throw new GradleException("LibreOffice runtime has no ABI provenance metadata.")
+  }
+  abiMetadataFiles.each { abiMetadata ->
+    def expectedAbi = abiMetadata.name.substring(0, abiMetadata.name.length() - 4)
+    if (envValue(abiMetadata, "ANDROID_ABI") != expectedAbi ||
+        envValue(abiMetadata, "ANDROID_PACKAGING_PATCH_SET_SHA256") !=
+          actualPackagingPatchSet ||
+        envValue(abiMetadata, "ANDROID_PACKAGING_NDK_REVISION") != actualPackagingNdk ||
+        envValue(abiMetadata, "ANDROID_NDK_REVISION") != actualPackagingNdk) {
+      throw new GradleException(
+        "LibreOffice runtime ABI provenance is stale or inconsistent: ${abiMetadata.name}."
+      )
+    }
+  }
+  [
+    "include/COKit/COKit.hxx",
+    "include/COKit/COKitInit.h",
+    "assets/program/bootstraprc",
+    "assets/program/services.rdb",
+    "assets/share/registry/main.xcd",
+    "assets/nitro-file-viewer/engine-metadata.env",
+    "assets/license.html",
+    "assets/notice.txt"
+  ].each { relativePath ->
+    if (!new File(libreOfficeRuntimeDir, relativePath).isFile()) {
+      throw new GradleException("LibreOffice runtime is incomplete: missing ${relativePath}")
+    }
+  }
+}
+
+def booleanGradleProperty = { String name ->
+  def value = providers.gradleProperty(name).orNull
+  if (value != null && value != "true" && value != "false") {
+    throw new GradleException("${name} must be true or false.")
+  }
+  return value == "true"
+}
+
+def libreOfficeLite = booleanGradleProperty("nitroFileViewerLite")
+def libreOfficeBinaryStaging = booleanGradleProperty("nitroFileViewerUseBinaryRuntime")
+if (libreOfficeLite && libreOfficeBinaryStaging) {
+  throw new GradleException(
+    "nitroFileViewerLite and nitroFileViewerUseBinaryRuntime cannot both be true."
+  )
+}
+if (libreOfficeRuntimeDir != null && (libreOfficeLite || libreOfficeBinaryStaging)) {
+  throw new GradleException(
+    "The manual LibreOffice runtime directory cannot be combined with lite or binary-runtime mode."
+  )
+}
+
+def packageMetadata = new groovy.json.JsonSlurper().parse(
+  new File(projectDir, "../package.json")
+)
+def packageVersion = packageMetadata.version?.toString()
+if (packageVersion == null || packageVersion.isBlank()) {
+  throw new GradleException("Nitro File Viewer package version is missing.")
+}
+def stableDefaultRuntime = packageVersion.startsWith("1.")
+def useLibreOfficeBinaryRuntime = libreOfficeRuntimeDir == null &&
+  !libreOfficeLite && (stableDefaultRuntime || libreOfficeBinaryStaging)
+
+def libreOfficeDistributionPinFile = new File(
+  projectDir,
+  "../third_party/libreoffice/distribution.env"
+)
+def libreOfficeArtifactPinFile = new File(
+  projectDir,
+  "../third_party/libreoffice/runtime-artifacts.env"
+)
+def libreOfficeRevisionPinFile = new File(
+  projectDir,
+  "../third_party/libreoffice/revision.env"
+)
+def libreOfficeRuntimeGroup = envValue(
+  libreOfficeDistributionPinFile,
+  "ANDROID_RUNTIME_GROUP"
+)
+def libreOfficeRuntimeArtifact = envValue(
+  libreOfficeDistributionPinFile,
+  "ANDROID_RUNTIME_ARTIFACT"
+)
+def libreOfficeRuntimeMinApi = envValue(
+  libreOfficeDistributionPinFile,
+  "ANDROID_MIN_API"
+)
+def libreOfficeRuntimeVersion = envValue(
+  libreOfficeArtifactPinFile,
+  "RUNTIME_VERSION"
+)
+def libreOfficeRuntimeSha256 = envValue(
+  libreOfficeArtifactPinFile,
+  "ANDROID_AAR_SHA256"
+)
+def expectedLibreOfficeRevision = envValue(
+  libreOfficeRevisionPinFile,
+  "ENGINE_REVISION"
+)
+def expectedLibreOfficePatch = envValue(
+  libreOfficeRevisionPinFile,
+  "SECURITY_PATCH_SHA256"
+)
+def expectedLibreOfficeCompatPatch = envValue(
+  libreOfficeRevisionPinFile,
+  "ANDROID_COMPAT_PATCH_SHA256"
+)
+def expectedLibreOfficePackagingPatchSet = envValue(
+  libreOfficeRevisionPinFile,
+  "ANDROID_PACKAGING_PATCH_SET_SHA256"
+)
+def expectedLibreOfficePackagingNdk = envValue(
+  libreOfficeRevisionPinFile,
+  "ANDROID_PACKAGING_NDK_REVISION"
+)
+def expectedLibreOfficeEngineNdk = envValue(
+  libreOfficeRevisionPinFile,
+  "ANDROID_NDK_REVISION"
+)
+if (useLibreOfficeBinaryRuntime) {
+  if (libreOfficeRuntimeGroup == null || libreOfficeRuntimeGroup.isBlank() ||
+      libreOfficeRuntimeArtifact == null || libreOfficeRuntimeArtifact.isBlank() ||
+      libreOfficeRuntimeMinApi != "24") {
+    throw new GradleException("Pinned Android LibreOffice runtime identity is missing.")
+  }
+  if (libreOfficeRuntimeVersion == null ||
+      !(libreOfficeRuntimeVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?/)) {
+    throw new GradleException("Pinned Android LibreOffice runtime version is invalid.")
+  }
+  if (libreOfficeRuntimeSha256 == null ||
+      !(libreOfficeRuntimeSha256 ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException(
+      "Pinned Android LibreOffice runtime AAR is not release-ready; build and attest all four ABIs first."
+    )
+  }
+  if (expectedLibreOfficeRevision == null || expectedLibreOfficePatch == null ||
+      expectedLibreOfficeCompatPatch == null ||
+      expectedLibreOfficePackagingPatchSet == null ||
+      !(expectedLibreOfficePackagingPatchSet ==~ /[0-9a-f]{64}/) ||
+      expectedLibreOfficePackagingNdk == null ||
+      expectedLibreOfficePackagingNdk != expectedLibreOfficeEngineNdk) {
+    throw new GradleException("Pinned LibreOffice source or security patch metadata is missing.")
+  }
+}
+def libreOfficeRuntimeCoordinate =
+  "${libreOfficeRuntimeGroup}:${libreOfficeRuntimeArtifact}:${libreOfficeRuntimeVersion}"
+
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
 apply from: '../nitrogen/generated/android/nitrofileviewer+autolinking.gradle'
 
-apply plugin: "com.facebook.react"
+def nitroModulesProject = rootProject.findProject(":react-native-nitro-modules")
+if (nitroModulesProject == null) {
+  throw new GradleException(
+    "react-native-nitro-modules must be autolinked as :react-native-nitro-modules."
+  )
+}
+def nitroModulesMetadata = new groovy.json.JsonSlurper().parse(
+  new File(nitroModulesProject.projectDir, "../package.json")
+)
+def nitroModulesVersion = nitroModulesMetadata.version?.toString()
+if (nitroModulesVersion == null ||
+    !(nitroModulesVersion ==~ /0\.36\.(?:[5-9]|[1-9][0-9]+)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/)) {
+  throw new GradleException(
+    "Nitro File Viewer requires react-native-nitro-modules >=0.36.5 <0.37.0 for deterministic Android native builds; found ${nitroModulesVersion ?: 'unknown'}."
+  )
+}
+def cmakeSafeAbsolutePath = { File candidate, String label ->
+  def value = candidate.absoluteFile.toPath().normalize().toString().replace('\\', '/')
+  if (value == "/" || value ==~ /[A-Za-z]:\/?/ ||
+      value.contains(";") || value.contains("=") ||
+      value.contains(">") || value.contains('$<') ||
+      value.contains("\n") || value.contains("\r")) {
+    throw new GradleException(
+      "${label} cannot be represented safely in deterministic native compiler flags."
+    )
+  }
+  return value
+}
+def nitroPathMapHook = cmakeSafeAbsolutePath(
+  new File(projectDir, "cmake/nitro-file-viewer-path-normalization/CMakeLists.txt"),
+  "Nitro File Viewer native path-map hook"
+)
+def nitroConsumerRoot = cmakeSafeAbsolutePath(
+  rootProject.projectDir.parentFile,
+  "React Native consumer root"
+)
+def nitroGradleHome = cmakeSafeAbsolutePath(
+  gradle.gradleUserHomeDir,
+  "Gradle user home"
+)
+def nitroModulesRoot = cmakeSafeAbsolutePath(
+  nitroModulesProject.projectDir.parentFile,
+  "Nitro Modules package root"
+)
+def nitroPathMapArguments = [
+  "-DCMAKE_PROJECT_NitroModules_INCLUDE=${nitroPathMapHook}",
+  "-DNITRO_FILE_VIEWER_EXTERNAL_NATIVE_TARGETS=NitroModules",
+  "-DNITRO_FILE_VIEWER_CONSUMER_ROOT=${nitroConsumerRoot}",
+  "-DNITRO_FILE_VIEWER_GRADLE_HOME=${nitroGradleHome}",
+  "-DNITRO_FILE_VIEWER_NITRO_MODULES_ROOT=${nitroModulesRoot}",
+  "-DNITRO_FILE_VIEWER_PATH_MAP_POLICY_REVISION=1"
+]
+if (nitroModulesProject.state.executed) {
+  throw new GradleException(
+    "Nitro File Viewer must be configured before react-native-nitro-modules so its native path policy can be installed."
+  )
+}
+nitroModulesProject.pluginManager.withPlugin("com.android.library") {
+  def nitroAndroid = nitroModulesProject.extensions.getByName("android")
+  nitroAndroid.defaultConfig.externalNativeBuild.cmake.arguments(
+    *nitroPathMapArguments
+  )
+}
+
+def pdfiumRuntimeArchive = configurations.create("pdfiumRuntimeArchive") {
+  canBeConsumed = false
+  canBeResolved = true
+  transitive = false
+}
+def pdfiumRuntimeOutputDir = layout.buildDirectory.dir("generated/pdfium-runtime")
+def libreOfficeRuntimeArchive = configurations.create("libreOfficeRuntimeArchive") {
+  canBeConsumed = false
+  canBeResolved = true
+  transitive = false
+}
+def exactRuntimeAar = { runtimeArchive, String label ->
+  layout.file(runtimeArchive.elements.map { elements ->
+    if (elements.size() != 1) {
+      throw new GradleException(
+        "Expected exactly one pinned ${label} runtime AAR, resolved ${elements.size()}."
+      )
+    }
+    return elements.iterator().next().asFile
+  })
+}
+def pdfiumRuntimeAar = exactRuntimeAar(pdfiumRuntimeArchive, "Pdfium")
+def libreOfficeRuntimeAar = exactRuntimeAar(
+  libreOfficeRuntimeArchive,
+  "LibreOffice"
+)
+
+if (isNewArchitectureEnabled()) {
+  apply plugin: "com.facebook.react"
+}
 
 android {
   namespace "com.margelo.nitro.nitrofileviewer"
 
   compileSdkVersion getExtOrDefault("compileSdkVersion")
+  ndkVersion getExtOrDefault("ndkVersion")
 
   defaultConfig {
     minSdkVersion getExtOrDefault("minSdkVersion")
+    consumerProguardFiles "consumer-rules.pro"
 
     externalNativeBuild {
       cmake {
         cppFlags "-frtti -fexceptions -Wall -fstack-protector-all"
         arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+        if (libreOfficeRuntimeDir != null) {
+          arguments "-DNITRO_FILE_VIEWER_LIBREOFFICE_RUNTIME_DIR=${libreOfficeRuntimeDir.absolutePath}"
+        } else if (useLibreOfficeBinaryRuntime) {
+          arguments "-DNITRO_FILE_VIEWER_USE_LIBREOFFICE_PREFAB=ON"
+        }
         abiFilters (*reactNativeArchitectures())
 
         buildTypes {
@@ -91,13 +862,36 @@ android {
         "**/libreactnativejni.so",
         "**/libturbomodulejsijni.so",
         "**/libreact_nativemodule_core.so",
-        "**/libjscexecutor.so"
+        "**/libjscexecutor.so",
+        // The project owns its narrow JNI adapter and uses only libpdfium.so
+        // from the attested runtime AAR.
+        "**/libpdfiumandroid.so"
       ]
     }
   }
 
   buildFeatures {
     prefab true
+  }
+
+  if (libreOfficeRuntimeDir != null) {
+    sourceSets {
+      main {
+        jniLibs.srcDir new File(libreOfficeRuntimeDir, "jniLibs")
+        assets.srcDir new File(libreOfficeRuntimeDir, "assets")
+      }
+    }
+  }
+
+  sourceSets {
+    main {
+      // AGP 9 rejects Provider instances in the legacy SourceSet API because
+      // it cannot infer whether they are generated or static. preBuild is
+      // explicitly wired to the verified staging task below, so expose the
+      // resolved build directory here without weakening that safety check.
+      jniLibs.srcDir new File(pdfiumRuntimeOutputDir.get().asFile, "jniLibs")
+      assets.srcDir new File(pdfiumRuntimeOutputDir.get().asFile, "assets")
+    }
   }
 
   compileOptions {
@@ -109,4 +903,189 @@ android {
 dependencies {
   implementation "com.facebook.react:react-android"
   implementation project(":react-native-nitro-modules")
+  implementation "androidx.recyclerview:recyclerview:1.4.0"
+  implementation "org.commonmark:commonmark:0.29.0"
+  if (useLibreOfficeBinaryRuntime) {
+    implementation libreOfficeRuntimeCoordinate
+    add(
+      libreOfficeRuntimeArchive.name,
+      "${libreOfficeRuntimeCoordinate}@aar"
+    ) { transitive = false }
+  }
+  add(
+    pdfiumRuntimeArchive.name,
+    "${pdfiumPin.ARTIFACT_GROUP}:${pdfiumPin.ARTIFACT_NAME}:${pdfiumPin.ARTIFACT_VERSION}@aar"
+  ) { transitive = false }
+  testImplementation "junit:junit:4.13.2"
+  testRuntimeOnly "com.code-intelligence:jazzer:0.30.0"
+}
+
+afterEvaluate {
+  if (useLibreOfficeBinaryRuntime) {
+    def verifyLibreOfficeRuntime = tasks.register(
+      "verifyLibreOfficeRuntimeArtifact",
+      VerifyLibreOfficeRuntimeAar
+    ) {
+      group = "verification"
+      description = "Verifies the exact pinned four-ABI LibreOffice runtime AAR"
+      runtimeAar.set(libreOfficeRuntimeAar)
+      distributionPin.set(libreOfficeDistributionPinFile)
+      artifactPin.set(libreOfficeArtifactPinFile)
+      revisionPin.set(libreOfficeRevisionPinFile)
+      expectedSha256.set(libreOfficeRuntimeSha256)
+      expectedRuntimeVersion.set(libreOfficeRuntimeVersion)
+      expectedRuntimeGroup.set(libreOfficeRuntimeGroup)
+      expectedRuntimeArtifact.set(libreOfficeRuntimeArtifact)
+      expectedRuntimeMinApi.set(libreOfficeRuntimeMinApi)
+      expectedEngineRevision.set(expectedLibreOfficeRevision)
+      expectedSecurityPatch.set(expectedLibreOfficePatch)
+      expectedCompatPatch.set(expectedLibreOfficeCompatPatch)
+      expectedPackagingPatchSet.set(expectedLibreOfficePackagingPatchSet)
+      expectedPackagingNdk.set(expectedLibreOfficePackagingNdk)
+      expectedAbis.set(["arm64-v8a", "armeabi-v7a", "x86_64", "x86"])
+    }
+    tasks.named("preBuild").configure { dependsOn(verifyLibreOfficeRuntime) }
+  }
+
+  def supportedPdfiumAbis = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86"]
+  def requestedPdfiumAbis = reactNativeArchitectures()
+    .collect { it.trim() }
+    .findAll { !it.isEmpty() }
+    .unique()
+  def unsupportedPdfiumAbis = requestedPdfiumAbis - supportedPdfiumAbis
+  if (requestedPdfiumAbis.isEmpty() || !unsupportedPdfiumAbis.isEmpty()) {
+    throw new GradleException(
+      "Pdfium runtime supports ${supportedPdfiumAbis}; requested ${requestedPdfiumAbis}."
+    )
+  }
+
+  def validatePdfiumRuntime = tasks.register(
+    "validatePdfiumRuntimeArtifact",
+    VerifyPdfiumRuntimeAar
+  ) {
+    group = "verification"
+    description = "Verifies the exact pinned four-ABI Pdfium runtime AAR"
+    runtimeAar.set(pdfiumRuntimeAar)
+    pinFile.set(pdfiumPinFile)
+    expectedSha256.set(pdfiumPin.ARTIFACT_SHA256)
+    expectedRuntimeVersion.set(pdfiumPin.ARTIFACT_VERSION)
+    expectedPdfiumVersion.set(pdfiumPin.PDFIUM_VERSION)
+    expectedSourceRevision.set(pdfiumPin.SOURCE_REVISION)
+    expectedBinaryRevision.set(pdfiumPin.BINARY_REVISION)
+    expectedMinAndroidApi.set(pdfiumPin.MIN_ANDROID_API)
+    expectedAbis.set(supportedPdfiumAbis)
+  }
+  def stagePdfiumRuntime = tasks.register(
+    "stagePdfiumRuntimeArtifact",
+    StagePdfiumRuntimeAar
+  ) {
+    group = "build setup"
+    description = "Stages only requested ABIs from the verified Pdfium runtime AAR"
+    dependsOn(validatePdfiumRuntime)
+    runtimeAar.set(pdfiumRuntimeAar)
+    requestedAbis.set(requestedPdfiumAbis.toList().sort())
+    destinationDirectory.set(pdfiumRuntimeOutputDir)
+  }
+  def verifyPdfiumRuntime = tasks.register("verifyPdfiumRuntimeArtifact") {
+    group = "verification"
+    description = "Verifies and stages the pinned Pdfium runtime AAR"
+    dependsOn(stagePdfiumRuntime)
+  }
+  tasks.named("preBuild").configure { dependsOn(verifyPdfiumRuntime) }
+
+  tasks.register("fuzzDebugFileFormatDetector", JavaExec) {
+    group = "verification"
+    description = "Runs bounded coverage-guided fuzzing against FileFormatDetector"
+
+    def unitTestTask = tasks.getByName("testDebugUnitTest")
+    dependsOn unitTestTask.taskDependencies.getDependencies(unitTestTask)
+    classpath = unitTestTask.classpath
+    mainClass.set("com.code_intelligence.jazzer.Jazzer")
+    maxHeapSize = "768m"
+
+    def fuzzDurationSeconds = 0L
+    def fuzzStartedNanos = 0L
+
+    doFirst {
+      def corpusPath = providers.gradleProperty("nitroFileViewerFuzzCorpus").orNull
+      if (corpusPath == null || corpusPath.isBlank()) {
+        throw new GradleException("-PnitroFileViewerFuzzCorpus=<absolute directory> is required")
+      }
+      def corpus = file(corpusPath)
+      if (!corpus.isDirectory()) {
+        throw new GradleException("Jazzer corpus directory does not exist: ${corpus}")
+      }
+      def artifactPath = providers.gradleProperty(
+        "nitroFileViewerFuzzArtifactDirectory"
+      ).orNull
+      if (artifactPath != null && !new File(artifactPath).isAbsolute()) {
+        throw new GradleException(
+          "nitroFileViewerFuzzArtifactDirectory must be an absolute path"
+        )
+      }
+      def working = artifactPath == null
+        ? layout.buildDirectory.dir("jazzer/file-format-detector").get().asFile
+        : new File(artifactPath)
+      working.mkdirs()
+      workingDir = working
+
+      def runs = providers.gradleProperty("nitroFileViewerFuzzRuns").getOrElse("2000")
+      if (!(runs ==~ /[1-9][0-9]*/)) {
+        throw new GradleException("nitroFileViewerFuzzRuns must be a positive integer")
+      }
+      def duration = providers.gradleProperty(
+        "nitroFileViewerFuzzDurationSeconds"
+      ).getOrElse("0")
+      if (!(duration ==~ /[0-9]+/)) {
+        throw new GradleException(
+          "nitroFileViewerFuzzDurationSeconds must be an integer from 0 through 86400"
+        )
+      }
+      fuzzDurationSeconds = duration.toLong()
+      if (fuzzDurationSeconds > 86400L) {
+        throw new GradleException(
+          "nitroFileViewerFuzzDurationSeconds must be an integer from 0 through 86400"
+        )
+      }
+      def seed = providers.gradleProperty("nitroFileViewerFuzzSeed").getOrElse("1313232458")
+      def effectiveRuns = fuzzDurationSeconds > 0L ? "2147483647" : runs
+      args(
+        "--target_class=com.margelo.nitro.nitrofileviewer.FileFormatDetectorFuzzer",
+        "--instrumentation_includes=com.margelo.nitro.nitrofileviewer.FileFormatDetector*",
+        "-runs=${effectiveRuns}",
+        "-seed=${seed}",
+        "-max_len=2097152",
+        "-timeout=2",
+        "-artifact_prefix=${working.absolutePath}/",
+        corpus.absolutePath
+      )
+      if (fuzzDurationSeconds > 0L) {
+        args("-max_total_time=${fuzzDurationSeconds}")
+      }
+      fuzzStartedNanos = System.nanoTime()
+    }
+
+    doLast {
+      def elapsedSeconds = (System.nanoTime() - fuzzStartedNanos) / 1_000_000_000.0d
+      println(String.format(
+        java.util.Locale.ROOT,
+        "Android detector fuzz elapsed %.3f seconds (minimum %d seconds)",
+        elapsedSeconds,
+        fuzzDurationSeconds
+      ))
+      if (fuzzDurationSeconds > 0L && elapsedSeconds < fuzzDurationSeconds) {
+        throw new GradleException(
+          "Jazzer exited before the requested ${fuzzDurationSeconds}-second campaign completed"
+        )
+      }
+    }
+  }
+}
+
+if (isNewArchitectureEnabled()) {
+  react {
+    jsRootDir = file("../src/")
+    libraryName = "NitroFileViewer"
+    codegenJavaPackageName = "com.margelo.nitro.nitrofileviewer"
+  }
 }
