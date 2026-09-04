@@ -197,6 +197,10 @@ test('shared setup explicitly activates and installs the pinned package manager'
   );
   assert.match(read('package.json'), /"packageManager": "yarn@4\.11\.0"/u);
   assert.match(read('.nvmrc'), /^v24\.13\.0\n?$/u);
+  assert.match(
+    source,
+    /- name: Install macOS repository tools\n {6}if: runner\.os == 'macOS'\n {6}run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep/u
+  );
 });
 
 test('publication remains manual, reproducible, digest-bound, signed-tag-only, and approval-gated', () => {
@@ -290,5 +294,17 @@ test('controlled engine builds remain manual and isolated to labeled runners', (
   assert.match(source, /permissions:\n {2}contents: read/u);
   assert.match(source, /abi: \[arm64-v8a, armeabi-v7a, x86_64, x86\]/u);
   assert.match(source, /test "\$ndk_revision" = "\$ANDROID_NDK_REVISION"/u);
+  assert.doesNotMatch(
+    source,
+    /^ {6}(?:WORK_ROOT|MERGE_ROOT):\s+\$\{\{\s*runner\./mu,
+    'runner context is unavailable in job-level env expressions'
+  );
+  assert.match(source, /WORK_NAME: nitro-lo-\$\{\{ github\.run_id \}\}/u);
+  assert.match(
+    source,
+    /MERGE_NAME: nitro-lo-merge-\$\{\{ github\.run_id \}\}/u
+  );
+  assert.match(source, /"\$RUNNER_TEMP\/\$WORK_NAME\/source"/u);
+  assert.match(source, /"\$RUNNER_TEMP\/\$MERGE_NAME"/u);
   assert.doesNotMatch(source, /test "\$ndk_revision" = 29\.0\.14206865/u);
 });

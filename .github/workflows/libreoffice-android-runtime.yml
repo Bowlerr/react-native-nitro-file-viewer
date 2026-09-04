@@ -24,7 +24,7 @@ jobs:
       matrix:
         abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     env:
-      WORK_ROOT: ${{ runner.temp }}/nitro-lo-${{ github.run_id }}-${{ matrix.abi }}
+      WORK_NAME: nitro-lo-${{ github.run_id }}-${{ matrix.abi }}
       NITRO_BUILD_JOBS: '4'
 
     steps:
@@ -79,24 +79,26 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          scripts/libreoffice/fetch-engine.sh "$WORK_ROOT/source"
+          scripts/libreoffice/fetch-engine.sh "$RUNNER_TEMP/$WORK_NAME/source"
 
       - name: Build pinned engine and Android resources
         run: |
           set -euo pipefail
           umask 077
-          scripts/libreoffice/build-android-engine.sh "$WORK_ROOT/source" "${{ matrix.abi }}"
+          scripts/libreoffice/build-android-engine.sh \
+            "$RUNNER_TEMP/$WORK_NAME/source" \
+            "${{ matrix.abi }}"
 
       - name: Assemble and verify single-ABI runtime
         run: |
           set -euo pipefail
           umask 077
           scripts/libreoffice/assemble-android-runtime.sh \
-            "$WORK_ROOT/source" \
+            "$RUNNER_TEMP/$WORK_NAME/source" \
             "${{ matrix.abi }}" \
-            "$WORK_ROOT/runtime"
+            "$RUNNER_TEMP/$WORK_NAME/runtime"
           scripts/libreoffice/verify-assembled-android-runtime.sh \
-            "$WORK_ROOT/runtime" \
+            "$RUNNER_TEMP/$WORK_NAME/runtime" \
             "${{ matrix.abi }}"
 
       - name: Upload single-ABI runtime
@@ -104,8 +106,8 @@ jobs:
         with:
           name: libreoffice-android-${{ matrix.abi }}
           path: |
-            ${{ env.WORK_ROOT }}/runtime
-            ${{ env.WORK_ROOT }}/runtime.cdx.json
+            ${{ runner.temp }}/${{ env.WORK_NAME }}/runtime
+            ${{ runner.temp }}/${{ env.WORK_NAME }}/runtime.cdx.json
           if-no-files-found: error
           retention-days: 14
           compression-level: 6
@@ -114,9 +116,10 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          case "$WORK_ROOT" in
-            "$RUNNER_TEMP"/nitro-lo-${{ github.run_id }}-*) rm -rf -- "$WORK_ROOT" ;;
-            *) echo "Refusing unsafe cleanup path: $WORK_ROOT" >&2; exit 1 ;;
+          work_root="$RUNNER_TEMP/$WORK_NAME"
+          case "$work_root" in
+            "$RUNNER_TEMP"/nitro-lo-${{ github.run_id }}-*) rm -rf -- "$work_root" ;;
+            *) echo "Refusing unsafe cleanup path: $work_root" >&2; exit 1 ;;
           esac
 
   merge-runtime:
@@ -125,7 +128,7 @@ jobs:
     runs-on: [self-hosted, linux, x64, libreoffice-android]
     timeout-minutes: 45
     env:
-      MERGE_ROOT: ${{ runner.temp }}/nitro-lo-merge-${{ github.run_id }}
+      MERGE_NAME: nitro-lo-merge-${{ github.run_id }}
 
     steps:
       - name: Checkout package source
@@ -142,7 +145,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: libreoffice-android-*
-          path: ${{ env.MERGE_ROOT }}/partials
+          path: ${{ runner.temp }}/${{ env.MERGE_NAME }}/partials
           merge-multiple: false
 
       - name: Merge and verify release runtime
@@ -151,14 +154,15 @@ jobs:
           umask 077
           : "${ANDROID_NDK_ROOT:?The runner must export ANDROID_NDK_ROOT}"
           shopt -s nullglob
-          partials=("$MERGE_ROOT"/partials/libreoffice-android-*/runtime)
+          merge_root="$RUNNER_TEMP/$MERGE_NAME"
+          partials=("$merge_root"/partials/libreoffice-android-*/runtime)
           shopt -u nullglob
           if (( ${#partials[@]} != 4 )); then
             echo "Expected four single-ABI runtimes, found ${#partials[@]}." >&2
             exit 65
           fi
           scripts/libreoffice/merge-android-runtimes.sh \
-            "$MERGE_ROOT/libreoffice-android-runtime" \
+            "$merge_root/libreoffice-android-runtime" \
             "${partials[@]}"
 
       - name: Upload merged release runtime
@@ -166,8 +170,8 @@ jobs:
         with:
           name: libreoffice-android-runtime-${{ github.sha }}
           path: |
-            ${{ env.MERGE_ROOT }}/libreoffice-android-runtime
-            ${{ env.MERGE_ROOT }}/libreoffice-android-runtime.cdx.json
+            ${{ runner.temp }}/${{ env.MERGE_NAME }}/libreoffice-android-runtime
+            ${{ runner.temp }}/${{ env.MERGE_NAME }}/libreoffice-android-runtime.cdx.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 6
@@ -176,7 +180,8 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          case "$MERGE_ROOT" in
-            "$RUNNER_TEMP"/nitro-lo-merge-${{ github.run_id }}) rm -rf -- "$MERGE_ROOT" ;;
-            *) echo "Refusing unsafe cleanup path: $MERGE_ROOT" >&2; exit 1 ;;
+          merge_root="$RUNNER_TEMP/$MERGE_NAME"
+          case "$merge_root" in
+            "$RUNNER_TEMP"/nitro-lo-merge-${{ github.run_id }}) rm -rf -- "$merge_root" ;;
+            *) echo "Refusing unsafe cleanup path: $merge_root" >&2; exit 1 ;;
           esac

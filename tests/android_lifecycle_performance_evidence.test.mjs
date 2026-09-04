@@ -730,10 +730,10 @@ test('ADB command gate is an exact read-and-app-lifecycle allowlist', () => {
   }
 });
 
-test('launch component is bound to the retained exact-host manifest identity', () => {
+test('launch component is bound to the checked-in exact-host manifest fixture', () => {
   const manifestPath = resolve(
     import.meta.dirname,
-    '../.artifacts/performance/android-exact-p-performance-host-20260829-a/android/manifest/AndroidManifest.xml'
+    'fixtures/android/lifecycle-performance-host-manifest.xml'
   );
   const manifest = readFileSync(manifestPath, 'utf8');
   const manifestSha256 = createHash('sha256').update(manifest).digest('hex');
