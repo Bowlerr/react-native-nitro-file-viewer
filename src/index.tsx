@@ -1,1 +1,39 @@
-export { NitroFileViewerView } from './NitroFileViewerView';
+export {
+  NitroFileViewer,
+  type FileViewerSource,
+  type NitroFileViewerComponentProps,
+  type NitroFileViewerRef,
+} from './NitroFileViewer';
+export {
+  DEFAULT_VIEWER_OPTIONS,
+  SUPPORTED_FORMATS,
+  normalizeOptions,
+  normalizeSource,
+} from './defaults';
+export type {
+  CellSelectEvent,
+  LinkPressEvent,
+  LoadingStage,
+  LoadStartEvent,
+  NativeFileViewerSource,
+  PageChangeEvent,
+  PdfDisplayMode,
+  PasswordRequestReason,
+  PasswordPromptMode,
+  PasswordRequiredEvent,
+  ProgressEvent,
+  ReadyEvent,
+  ResolvedFormat,
+  SearchResultEvent,
+  SearchScope,
+  SlideChangeEvent,
+  SupportedFormat,
+  TextEncoding,
+  ViewerCapabilities,
+  ViewerErrorCode,
+  ViewerErrorEvent,
+  ViewerMetadata,
+  ViewerOptions,
+  ViewerTheme,
+  WorksheetChangeEvent,
+} from './NitroFileViewer.nitro';

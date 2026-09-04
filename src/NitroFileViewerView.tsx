@@ -1,11 +1,19 @@
-import type { ColorValue, ViewProps } from 'react-native';
+import type { ViewProps } from 'react-native';
+import type { ReactNativeView } from 'react-native-nitro-modules';
 
-type Props = ViewProps & {
-  color?: ColorValue;
-};
+import type {
+  NitroFileViewerMethods,
+  NitroFileViewerProps,
+} from './NitroFileViewer.nitro';
 
-export function NitroFileViewerView(_props: Props): never {
+function UnsupportedNitroFileViewerView(_props: ViewProps): never {
   throw new Error(
-    "'react-native-nitro-file-viewer' is only supported on native platforms."
+    "'react-native-nitro-file-viewer' is only supported on iOS and Android."
   );
 }
+
+export const NitroFileViewerView =
+  UnsupportedNitroFileViewerView as unknown as ReactNativeView<
+    NitroFileViewerProps,
+    NitroFileViewerMethods
+  >;
