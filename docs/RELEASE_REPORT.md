@@ -22,12 +22,13 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest J is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260904-j`. Its 6,683-byte
-manifest is `b353abf96d90f26ec75b54fab9e49a782ca507eaaa5be9e1d157d10841c7dccf`;
-it binds and replays immutable Manifest I plus the fresh exact-current iOS
-build-only evidence. Manifest I remains unchanged at `2f1755ba…`, with
-Manifest H as its immutable predecessor. Manifest J grants no release,
+The current additive HOLD Manifest K is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260904-k`. Its 17,437-byte
+manifest is `6fa77d3e6482561c2fb35c84af383d67e6ca65c38723ebc994b05a3d47d078ec`;
+it binds and replays immutable Manifest J plus fresh exact-current RN 0.82 npm
+Android and RN 0.87 Yarn Android/iOS build-only evidence. Manifest J remains
+unchanged at `b353abf9…`, with Manifest I as its immutable predecessor.
+Manifest K grants no release,
 signing, upload, device, or publication authority.
 
 ## Completed current-candidate evidence
@@ -41,8 +42,15 @@ signing, upload, device, or publication authority.
   resolves 89 pods with prebuilt React Native Core, dependencies, and Hermes,
   and generic Release/Debug builds pass for `iphoneos` and
   `iphonesimulator`. No physical device or booted Simulator was used.
-- RN 0.82.1 Android/iOS evidence belongs to the immutable pre-namespace
-  candidate. The support-floor and Yarn rebinding lanes remain pending.
+- Fresh exact-current RN 0.82 npm Android build-only consumer: all 354 package
+  files match before and after build; unsigned Release AAB `e86664ba…` and APK
+  `bf0241d…` pass manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
+  checks. RN 0.82 npm iOS and RN 0.82 Yarn remain pending.
+- Fresh exact-current RN 0.87 Yarn Android and iOS build-only consumers pass
+  with Yarn 4.11 immutable/offline installation and all 354 package files
+  unchanged. Android emits unsigned Release AAB `6e20518f…` and APK
+  `749d7171…`; iOS passes generic Release/Debug `iphoneos` and
+  `iphonesimulator` builds. No device or booted Simulator was used.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -71,15 +79,15 @@ signing, upload, device, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–I and every sealed failure remain immutable historical evidence.
-  Manifest J is the additive current namespace-refrozen HOLD record; later
+- Manifests A–J and every sealed failure remain immutable historical evidence.
+  Manifest K is the additive current namespace-refrozen HOLD record; later
   proof, if justified, is additive only.
 
 ## Remaining release blockers
 
 - exact-current physical-device correctness, security, accessibility,
   performance, lifecycle, and compatibility matrices;
-- remaining support-floor and Yarn compatibility bindings;
+- RN 0.82 npm iOS and RN 0.82 Yarn Android/iOS compatibility bindings;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
