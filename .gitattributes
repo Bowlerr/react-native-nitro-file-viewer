@@ -5,3 +5,7 @@
 # These files intentionally preserve whitespace from upstream patch inputs.
 *.patch -whitespace
 tests/libreoffice_patch_fixtures/** -whitespace
+scripts/libreoffice/ios-runtime-stub/cokit_stub.cpp -whitespace
+scripts/libreoffice/stage-ios-runtime-pod.sh -whitespace
+third_party/libreoffice/distribution.env -whitespace
+docs/adr/0004-default-libreoffice-runtime-distribution.md -whitespace

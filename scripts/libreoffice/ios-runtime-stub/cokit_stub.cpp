@@ -11,3 +11,4 @@ extern "C" COKit* cokit_hook_2(
   (void)userProfilePath;
   return nullptr;
 }
+

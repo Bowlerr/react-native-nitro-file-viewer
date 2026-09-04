@@ -55,3 +55,4 @@ mv "$temporary_root" "$output_dir"
 temporary_root=''
 trap - EXIT
 echo "Staged local iOS runtime pod at $output_dir"
+
