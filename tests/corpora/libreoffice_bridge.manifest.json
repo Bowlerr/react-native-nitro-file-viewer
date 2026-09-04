@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 2,
+  "runner": "libreoffice-bridge",
+  "ordering": "utf8-bytewise-path",
+  "licence": "CC0-1.0",
+  "sourcePolicy": "project-generated; no third-party images or personal data",
+  "corpus": "libreoffice_bridge",
+  "sourceRoot": "tests/corpora/libreoffice_bridge",
+  "transformation": {
+    "kind": "identity-copy"
+  },
+  "files": [
+    {
+      "file": "cell-cursor",
+      "bytes": 28,
+      "sha256": "82df9becc4ad2cecd76ed8d17150f3f3492a7e75d53ddf49c6992195fd95f363"
+    },
+    {
+      "file": "cell-reference",
+      "bytes": 19,
+      "sha256": "221ee5d857ddc5cdf5354ab3c30e812a9f1ce7eabb6ff9fb6c017a0eb9c91c30"
+    },
+    {
+      "file": "json-controls",
+      "bytes": 8,
+      "sha256": "a8eff118428fc09e7d4cbe1e3429ba6254dc43cdc7c5f6f33cf51de9144b950e"
+    },
+    {
+      "file": "line-ending",
+      "bytes": 16,
+      "sha256": "77766b898ce881e22e2d6772959880ea8c8a8180e45dc91dc7fae5e0f799c7b2"
+    },
+    {
+      "file": "office-container-active-content",
+      "bytes": 24,
+      "sha256": "3fed27d7edc3c7b97c6974b0b019ffecba7270b44c90cbbbba24879153b812c4"
+    },
+    {
+      "file": "office-container-array",
+      "bytes": 134,
+      "sha256": "e82e17bcc3f509894ad4f3c455403536da439a558f84e1f3d867c250949941a1"
+    },
+    {
+      "file": "office-container-defined-names",
+      "bytes": 186,
+      "sha256": "919f6d79108173088058c0ba9195316f2ab98c7997a10646ab535a703be7fae4"
+    },
+    {
+      "file": "office-container-external-relationship",
+      "bytes": 230,
+      "sha256": "dfb813855c985c6663f6c51bf18f543dc384f12048c7f7cadceac2bf3c923174"
+    },
+    {
+      "file": "office-container-formula",
+      "bytes": 89,
+      "sha256": "39c30b8b15924a1506a23cfba7e08f35f3bc7b5c297a1c06700662e2506dda6e"
+    },
+    {
+      "file": "office-container-invalid-xml-encoding",
+      "bytes": 53,
+      "sha256": "78a35162f306d15e37b13c1f82a078657941f8d421f478f9081a2e59528ab889"
+    },
+    {
+      "file": "office-container-media",
+      "bytes": 12,
+      "sha256": "b78dee11c671ed9dfa967c5de25ba8062ebb55503b71d8a02645ba17193b3a87"
+    },
+    {
+      "file": "office-container-odf",
+      "bytes": 121,
+      "sha256": "0d6268e6ed4ddb747f2678e96c0f2673689ce9a22e4c29709101caaf0d333a3b"
+    },
+    {
+      "file": "office-container-odf-matrix",
+      "bytes": 258,
+      "sha256": "d5b5175b04f0807e32b811c54f3598fa6eff4b5a57abab08bdfb73f6ad629817"
+    },
+    {
+      "file": "office-container-qualified-context-names",
+      "bytes": 287,
+      "sha256": "9aa39cdb069483b765d54c83325cddd213050dd1e24bb847998e1510325e0f7b"
+    },
+    {
+      "file": "office-container-relationship",
+      "bytes": 175,
+      "sha256": "230ca2f61d6c3a77b32648b86449a66ee302dd01db57e9217178360ca1a96f53"
+    },
+    {
+      "file": "office-container-shared",
+      "bytes": 195,
+      "sha256": "fc0c0e3230596f91fab605e2efc34000fffaa882288bcd2d9e59a6b9e422bbf6"
+    },
+    {
+      "file": "office-container-structured",
+      "bytes": 147,
+      "sha256": "75d20d96045a51bf32995717179b8a3cfc619ebbf0a648a951f42ba93d241b90"
+    },
+    {
+      "file": "office-container-table-calculated",
+      "bytes": 351,
+      "sha256": "8b6b46eac84c8d1cd51f3e2d7c3dd01d0367b78367f9c086d87b4d4b226009f4"
+    },
+    {
+      "file": "page-rectangle",
+      "bytes": 21,
+      "sha256": "053679fd3637eba9d2efa4c5c7d042c9a251e6255392ff5039f5c0a3ba01209d"
+    }
+  ]
+}

