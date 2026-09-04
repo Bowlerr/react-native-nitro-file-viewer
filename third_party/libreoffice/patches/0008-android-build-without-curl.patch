@@ -1,0 +1,118 @@
+diff --git a/engine/svl/Library_svl.mk b/engine/svl/Library_svl.mk
+index 2e26a983f545..08963e43ed12 100644
+--- a/engine/svl/Library_svl.mk
++++ b/engine/svl/Library_svl.mk
+@@ -20,8 +20,7 @@
+ $(eval $(call gb_Library_Library,svl))
+ 
+ $(eval $(call gb_Library_use_externals,svl,\
+     boost_headers \
+-    $(if $(filter LINUX MACOSX ANDROID iOS %BSD SOLARIS HAIKU,$(OS)), \
+-        curl) \
++    $(if $(ENABLE_CURL),curl) \
+     fast_float \
+     icu_headers \
+     icui18n \
+diff --git a/engine/svl/source/crypto/cryptosign.cxx b/engine/svl/source/crypto/cryptosign.cxx
+index 891bca92ba0e..63ceab236c33 100644
+--- a/engine/svl/source/crypto/cryptosign.cxx
++++ b/engine/svl/source/crypto/cryptosign.cxx
+@@ -15,9 +15,10 @@
+ #include <svl/cryptosign.hxx>
+ #include <svl/sigstruct.hxx>
+ #include <config_crypto.h>
++#include <config_features.h>
+ #include <o3tl/numeric.hxx>
+ 
+-#if USE_CRYPTO_NSS
++#if USE_CRYPTO_NSS && defined(HAVE_FEATURE_CURL)
+ #include <systools/curlinit.hxx>
+ #endif
+ 
+@@ -48,8 +49,10 @@
+ #include <cms.h>
+ #include <cmst.h>
+ 
++#if defined(HAVE_FEATURE_CURL)
+ // We use curl for RFC3161 time stamp requests
+ #include <curl/curl.h>
++#endif
+ 
+ #include <com/sun/star/xml/crypto/DigestID.hpp>
+ #include <com/sun/star/xml/crypto/NSSInitializer.hpp>
+@@ -1053,6 +1056,7 @@ bool Signing::Sign(OStringBuffer& rCMSHexBuffer)
+         return false;
+     }
+ 
++#if defined(HAVE_FEATURE_CURL)
+     if( !m_aSignTSA.isEmpty() )
+     {
+         TimeStampReq src;
+@@ -1291,6 +1295,7 @@ bool Signing::Sign(OStringBuffer& rCMSHexBuffer)
+ 
+         cms_output = *ts_cms_output;
+     }
++#endif
+ 
+     if (cms_output.len*2 > MAX_SIGNATURE_CONTENT_LENGTH)
+     {
+diff --git a/engine/uui/Library_uui.mk b/engine/uui/Library_uui.mk
+index 907632898d5a..066dd676e64f 100644
+--- a/engine/uui/Library_uui.mk
++++ b/engine/uui/Library_uui.mk
+@@ -17,7 +17,7 @@
+ $(eval $(call gb_Library_set_componentfile,uui,uui/util/uui,services))
+ 
+ $(eval $(call gb_Library_use_external,uui,boost_headers))
+-$(eval $(call gb_Library_use_external,uui,curl))
++$(if $(ENABLE_CURL),$(eval $(call gb_Library_use_external,uui,curl)))
+ 
+ $(eval $(call gb_Library_use_custom_headers,uui,\
+     officecfg/registry \
+@@ -52,7 +52,7 @@
+ 	uui/source/iahndl-filter \
+ 	uui/source/iahndl-ioexceptions \
+ 	uui/source/iahndl-locking \
+-	uui/source/iahndl-oauth2 \
++	$(if $(ENABLE_CURL),uui/source/iahndl-oauth2) \
+ 	uui/source/iahndl-ssl \
+ 	uui/source/interactionhandler \
+ 	uui/source/lockfailed \
+diff --git a/engine/uui/source/iahndl-authentication.cxx b/engine/uui/source/iahndl-authentication.cxx
+index 2921aa2d0796..6f08137b1294 100644
+--- a/engine/uui/source/iahndl-authentication.cxx
++++ b/engine/uui/source/iahndl-authentication.cxx
+@@ -19,6 +19,7 @@
+ 
+ #include <sal/config.h>
+ 
++#include <config_features.h>
+ #include <config_oauth2.h>
+ 
+ #include <com/sun/star/task/DocumentPasswordRequest.hpp>
+@@ -55,7 +56,9 @@
+ #include "passworddlg.hxx"
+ 
+ #include "iahndl.hxx"
++#if defined(HAVE_FEATURE_CURL)
+ #include "iahndl-oauth2.hxx"
++#endif
+ 
+ #include <memory>
+ 
+@@ -768,13 +771,15 @@ UUIInteractionHelper::handleAuthFallbackRequest( const OUString & instructions,
+         cpo::uno::Sequence< uno::Reference< task::XInteractionContinuation > > const & rContinuations )
+ {
+     OUString code;
++#if defined(HAVE_FEATURE_CURL)
+     if (url.indexOf(OAUTH2_REDIRECT_URI_PREFIX) >= 0)
+     {
+         OAuth2Request request(url);
+         request.run();
+         code = request.getRetCode();
+     }
+     else
++#endif
+     {
+         uno::Reference<awt::XWindow> xParent = getParentXWindow();
+         AuthFallbackDlg dlg(Application::GetFrameWeld(xParent), instructions, url);

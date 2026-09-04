@@ -1,3 +1,7 @@
 *.pbxproj -text
 # specific for windows script files
 *.bat text eol=crlf
+
+# These files intentionally preserve whitespace from upstream patch inputs.
+*.patch -whitespace
+tests/libreoffice_patch_fixtures/** -whitespace

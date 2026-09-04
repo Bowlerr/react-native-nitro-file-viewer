@@ -1,0 +1,41 @@
+diff --git a/engine/android/Bootstrap/Makefile.shared b/engine/android/Bootstrap/Makefile.shared
+--- a/engine/android/Bootstrap/Makefile.shared
++++ b/engine/android/Bootstrap/Makefile.shared
+@@ -61,10 +61,10 @@ WHOLELIBS = \
+   -Wl,--no-whole-archive
+ 
+ 
+-$(OBJLOCAL)/liblo-native-code.so : native-code.cxx $(ALL_STATIC_LIBS)
++$(OBJLOCAL)/liblo-native-code.so : native-code.cxx $(ALL_STATIC_LIBS) $(SRCDIR)/android/Bootstrap/Makefile.shared
+ 	@echo "Linking $@"
+ 	mkdir -p $(OBJLOCAL)
+-	$(CXX) -Wl,--build-id=sha1 -Wl,--gc-sections -Wl,--version-script=../Bootstrap/version.map -Wl,--no-undefined -DANDROID -DDISABLE_DYNLOADING -shared -Wl,-soname,liblo-native-code.so -o $(OBJLOCAL)/liblo-native-code.so -I$(BUILDDIR)/config_host -I$(SRCDIR)/include native-code.cxx -L$(INSTDIR)/$(LIBO_LIB_FOLDER) $(WHOLELIBS) $(LIBS) -lc++_static -lc++abi $(if $(filter armeabi-v7a,$(ANDROID_APP_ABI)),-lunwind) $(addprefix -l,$(NSSLIBS)) -lGLESv2 -landroid -ljnigraphics -llog -lz
++	$(CXX) $(LDFLAGS) -Wl,--build-id=sha1 -Wl,--gc-sections -Wl,--version-script=../Bootstrap/version.map -Wl,--no-undefined -DANDROID -DDISABLE_DYNLOADING -shared -Wl,-soname,liblo-native-code.so -o $(OBJLOCAL)/liblo-native-code.so -I$(BUILDDIR)/config_host -I$(SRCDIR)/include native-code.cxx -L$(INSTDIR)/$(LIBO_LIB_FOLDER) $(WHOLELIBS) $(LIBS) -lc++_static -lc++abi $(if $(filter armeabi-v7a,$(ANDROID_APP_ABI)),-lunwind) $(addprefix -l,$(NSSLIBS)) -lGLESv2 -landroid -ljnigraphics -llog -lz
+ 
+ $(SODEST)/liblo-native-code.so : $(OBJLOCAL)/liblo-native-code.so
+ 	mkdir -p $(SODEST)
+diff --git a/engine/external/nss/UnpackedTarball_nss.mk b/engine/external/nss/UnpackedTarball_nss.mk
+--- a/engine/external/nss/UnpackedTarball_nss.mk
++++ b/engine/external/nss/UnpackedTarball_nss.mk
+@@ -41,7 +41,8 @@ $(eval $(call gb_UnpackedTarball_add_patches,nss,\
+         external/nss/nss-ios.patch) \
+     $(if $(filter ANDROID,$(OS)), \
+         external/nss/nss-android.patch.1 \
+-        external/nss/nspr-source-date-epoch.patch.1) \
++        external/nss/nspr-source-date-epoch.patch.1 \
++        external/nss/nss-android-16kb-page-size.patch.1) \
+     $(if $(filter WNT,$(OS)), \
+         external/nss/nss.windows.patch \
+         external/nss/nss.nowerror.patch \
+diff --git a/engine/external/nss/nss-android-16kb-page-size.patch.1 b/engine/external/nss/nss-android-16kb-page-size.patch.1
+new file mode 100644
+--- /dev/null
++++ b/engine/external/nss/nss-android-16kb-page-size.patch.1
+@@ -0,0 +1,7 @@
++diff -ur nss.org/nss/coreconf/Android.mk nss/nss/coreconf/Android.mk
++--- nss.org/nss/coreconf/Android.mk
+++++ nss/nss/coreconf/Android.mk
++@@ -7 +7,3 @@
++ include $(CORE_DEPTH)/coreconf/Linux.mk
+++
+++DSO_LDOPTS += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384

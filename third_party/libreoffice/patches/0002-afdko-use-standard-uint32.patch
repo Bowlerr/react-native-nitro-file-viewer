@@ -1,0 +1,31 @@
+diff --git a/engine/external/afdko/UnpackedTarball_afdko.mk b/engine/external/afdko/UnpackedTarball_afdko.mk
+--- a/engine/external/afdko/UnpackedTarball_afdko.mk
++++ b/engine/external/afdko/UnpackedTarball_afdko.mk
+@@ -34,6 +34,7 @@ $(eval $(call gb_UnpackedTarball_add_patches,afdko, \
+     external/afdko/classrec-fallback-ref.patch.0 \
+     external/afdko/clang.patch.0 \
+     external/afdko/warnings.patch.1 \
++    external/afdko/android-stdint.patch.1 \
+ ))
+ 
+ # static replacement for the cmake-generated version files
+diff --git a/engine/external/afdko/android-stdint.patch.1 b/engine/external/afdko/android-stdint.patch.1
+new file mode 100644
+--- /dev/null
++++ b/engine/external/afdko/android-stdint.patch.1
+@@ -0,0 +1,15 @@
++diff -ur afdko.org/c/shared/sha1.c afdko/c/shared/sha1.c
++--- afdko.org/c/shared/sha1.c
+++++ afdko/c/shared/sha1.c
++@@ -9,7 +9,11 @@
+++#ifdef __ANDROID__
+++#include <stdint.h>
+++#else
++ #if ULONG_MAX == 4294967295U
++ typedef unsigned long int uint32_t;
++ #elif UINT_MAX == 4294967295U
++ typedef unsigned int uint32_t;
++ #else
++ #error "There must be a way to get an unsigned 32 bit integer"
++ #endif
+++#endif

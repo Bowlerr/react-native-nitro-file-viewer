@@ -1,0 +1,13 @@
+diff --git a/engine/solenv/bin/native-code.py b/engine/solenv/bin/native-code.py
+index 9a58e78d9f25..5cf238787449 100755
+--- a/engine/solenv/bin/native-code.py
++++ b/engine/solenv/bin/native-code.py
+@@ -301,7 +301,7 @@ core_constructor_list = [
+ # linguistic/source/spellcheck/MacOSXSpellMacOSXSpell.component
+     ("lingucomponent_MacSpellChecker_get_implementation", "#ifdef IOS"),
+ # lingucomponent/source/spellcheck/languagetool/LanguageTool.component
+-    ("lingucomponent_LanguageToolGrammarChecker_get_implementation", "#if !ENABLE_FUZZERS"),
++    ("lingucomponent_LanguageToolGrammarChecker_get_implementation", "#if HAVE_FEATURE_CURL && !ENABLE_FUZZERS"),
+     ("lingucomponent_NumberText_get_implementation", "#if !ENABLE_FUZZERS"),
+ # lingucomponent/source/thesaurus/libnth/lnth.component
+     "lingucomponent_Thesaurus_get_implementation",

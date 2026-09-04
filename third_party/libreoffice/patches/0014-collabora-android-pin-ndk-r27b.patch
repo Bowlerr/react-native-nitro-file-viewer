@@ -1,0 +1,26 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 505bdb80b..bc9df999e 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -9,7 +9,7 @@ android {
+     namespace 'org.libreoffice.androidapp'
+     compileSdk 36
+     buildToolsVersion "36.0.0"
+-    ndkVersion "29.0.14206865"
++    ndkVersion "27.1.12297006"
+     buildFeatures.buildConfig = true
+ 
+     defaultConfig {
+diff --git a/android/lib/build.gradle b/android/lib/build.gradle
+index 9cca1dab9..b43d4b266 100644
+--- a/android/lib/build.gradle
++++ b/android/lib/build.gradle
+@@ -9,7 +9,7 @@ android {
+     namespace 'org.libreoffice.androidlib'
+     compileSdk 36
+     buildToolsVersion "36.0.0"
+-    ndkVersion "29.0.14206865"
++    ndkVersion "27.1.12297006"
+     buildFeatures.buildConfig = true
+ 
+     defaultConfig {

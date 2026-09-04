@@ -1,0 +1,87 @@
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0"
+  }
+}
+
+apply plugin: "org.jetbrains.kotlin.jvm"
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+dependencies {
+  implementation "org.jetbrains.kotlin:kotlin-stdlib:2.2.0"
+  compileOnly "androidx.annotation:annotation-jvm:1.9.1"
+  compileOnly "com.facebook.yoga:proguard-annotations:1.19.0"
+  runtimeOnly "com.code-intelligence:jazzer:0.30.0"
+}
+
+def snapshotRoot = providers.gradleProperty("fuzzSnapshotRoot").map {
+  file(it).canonicalFile
+}.get()
+def outputRoot = providers.gradleProperty("fuzzOutputRoot").map {
+  file(it).canonicalFile
+}.get()
+
+sourceSets {
+  main {
+    kotlin.srcDirs = [
+      new File(snapshotRoot, "production/android/src/main/java"),
+      new File(snapshotRoot, "harness/android/src/test/java"),
+      new File(snapshotRoot, "generated/nitrogen/generated/android/kotlin")
+    ]
+  }
+}
+
+kotlin {
+  jvmToolchain(17)
+}
+
+tasks.register("assembleFuzzClasspath") {
+  dependsOn tasks.named("classes")
+  doLast {
+    if (outputRoot.exists()) {
+      throw new GradleException("refusing to overwrite fuzz classpath output: ${outputRoot}")
+    }
+    outputRoot.mkdirs()
+    // A Kotlin-only source set still advertises the conventional Java classes
+    // directory even though Gradle intentionally does not create it. Exclude
+    // only absent classpath entries after dependency resolution; every actual
+    // directory and jar remains copied into the exact staged order below.
+    def entries = sourceSets.main.runtimeClasspath.files.findAll {
+      it.exists()
+    }.toList()
+    if (entries.isEmpty()) {
+      throw new GradleException("Android detector fuzz runtime classpath is empty")
+    }
+    def retainedNames = []
+    entries.eachWithIndex { source, index ->
+      def safeName = source.name.replaceAll(/[^A-Za-z0-9._-]/, "_")
+      def retainedName = String.format(java.util.Locale.ROOT, "%03d-%s", index, safeName)
+      def destination = new File(outputRoot, retainedName)
+      if (source.isDirectory()) {
+        copy {
+          from source
+          into destination
+        }
+      } else if (source.isFile()) {
+        copy {
+          from source
+          into outputRoot
+          rename { retainedName }
+        }
+      } else {
+        throw new GradleException("missing runtime classpath entry: ${source}")
+      }
+      retainedNames.add(retainedName)
+    }
+    new File(outputRoot, "classpath-order.txt").withWriter("UTF-8") { writer ->
+      retainedNames.each { writer.write("${it}\n") }
+    }
+  }
+}

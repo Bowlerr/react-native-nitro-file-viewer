@@ -1,0 +1,99 @@
+diff --git a/engine/desktop/source/lib/init.cxx b/engine/desktop/source/lib/init.cxx
+index c3a07b3..0064220 100644
+--- a/engine/desktop/source/lib/init.cxx
++++ b/engine/desktop/source/lib/init.cxx
+@@ -113,6 +113,7 @@
+ 
+ #include <com/sun/star/connection/XConnection.hpp>
+ #include <com/sun/star/document/MacroExecMode.hpp>
++#include <com/sun/star/document/UpdateDocMode.hpp>
+ #include <com/sun/star/beans/XPropertySet.hpp>
+ #include <com/sun/star/container/XNameAccess.hpp>
+ #include <com/sun/star/document/XTypeDetection.hpp>
+@@ -3610,17 +3611,9 @@ static COKitDocument* lo_documentLoadWithOptions(COKit* pThis, const char* pURL,
+                     pLib->mInteractionMap.erase(it);
+             });
+ 
+-        int nMacroSecurityLevel = 1;
+-        const OUString aMacroSecurityLevel = extractParameter(aOptions, u"MacroSecurityLevel");
+-        if (!aMacroSecurityLevel.isEmpty())
+-        {
+-            double nNumber;
+-            sal_uInt32 nFormat = 1;
+-            SvNumberFormatter aFormatter(::comphelper::getProcessComponentContext(), LANGUAGE_ENGLISH_US);
+-            if (aFormatter.IsNumberFormat(aMacroSecurityLevel, nFormat, nNumber))
+-                nMacroSecurityLevel = static_cast<int>(nNumber);
+-        }
+-        SvtSecurityOptions::SetMacroSecurityLevel(nMacroSecurityLevel);
++        (void)extractParameter(aOptions, u"MacroSecurityLevel");
++        (void)extractParameter(aOptions, u"EnableMacrosExecution");
++        SvtSecurityOptions::SetMacroSecurityLevel(3);
+ 
+         OUString aClientVisibleArea = extractParameter(aOptions, u"ClientVisibleArea");
+         if (!aClientVisibleArea.isEmpty())
+@@ -3657,29 +3650,14 @@ static COKitDocument* lo_documentLoadWithOptions(COKit* pThis, const char* pURL,
+             comphelper::COKit::setOriginalDocumentUrl(aOriginalDocumentUrlKey, aOriginalDocumentUrl);
+         }
+ 
+-#if defined(ANDROID) && HAVE_FEATURE_ANDROID_KIT
+-        sal_Int16 nMacroExecMode = document::MacroExecMode::USE_CONFIG;
+-#else
+-        const OUString aEnableMacrosExecution = extractParameter(aOptions, u"EnableMacrosExecution");
+-        sal_Int16 nMacroExecMode;
+-        if (aEnableMacrosExecution == "true")
+-        {
+-            nMacroExecMode = document::MacroExecMode::USE_CONFIG;
+-        }
+-        else
+-        {
+-            nMacroExecMode = document::MacroExecMode::NEVER_EXECUTE;
+-            // also set the global flag so IsMacroDisabled() returns true,
+-            // blocking share-location scripts that bypass the per-document
+-            // MacroExecutionMode check. Affects this per-document process instance,
+-            // may require re-visiting when/if CODA gets macro support.
+-            std::shared_ptr<comphelper::ConfigurationChanges> xChanges =
+-                comphelper::ConfigurationChanges::create();
+-            officecfg::Office::Common::Security::Scripting::DisableMacrosExecution::set(
+-                true, xChanges);
+-            xChanges->commit();
+-        }
+-#endif
++        const sal_Int16 nMacroExecMode = document::MacroExecMode::NEVER_EXECUTE;
++        // The viewer never executes document scripts, including on Android where
++        // upstream Kit otherwise delegates this decision to mutable profile state.
++        std::shared_ptr<comphelper::ConfigurationChanges> xChanges =
++            comphelper::ConfigurationChanges::create();
++        officecfg::Office::Common::Security::Scripting::DisableMacrosExecution::set(
++            true, xChanges);
++        xChanges->commit();
+ 
+         // set AsTemplate explicitly false to be able to load template files
+         // as regular files, otherwise we cannot save them; it will try
+@@ -3688,20 +3666,19 @@ static COKitDocument* lo_documentLoadWithOptions(COKit* pThis, const char* pURL,
+             comphelper::makePropertyValue(u"FilterOptions"_ustr, aOptions),
+             comphelper::makePropertyValue(u"InteractionHandler"_ustr, uno::Reference<task::XInteractionHandler2>(pInteraction)),
+             comphelper::makePropertyValue(u"MacroExecutionMode"_ustr, nMacroExecMode),
++            comphelper::makePropertyValue(u"UpdateDocMode"_ustr, document::UpdateDocMode::NO_UPDATE),
++            comphelper::makePropertyValue(u"ReadOnly"_ustr, true),
+             comphelper::makePropertyValue(u"AsTemplate"_ustr, false),
+             comphelper::makePropertyValue(u"Silent"_ustr, !aBatch.isEmpty())
+         };
+ 
+-        /* TODO
+-        sal_Int16 nUpdateDoc = document::UpdateDocMode::ACCORDING_TO_CONFIG;
+-        aFilterOptions[3].Name = "UpdateDocMode";
+-        aFilterOptions[3].Value <<= nUpdateDoc;
+-        */
+-
+         OutputDevice::StartTrackingFontMappingUse();
+ 
+-        if (const char* pExemptVerifyHost = ::getenv("KIT_EXEMPT_VERIFY_HOST"))
+-            HostFilter::setExemptVerifyHost(OUString(pExemptVerifyHost, strlen(pExemptVerifyHost), RTL_TEXTENCODING_UTF8));
++        // Network access is outside the viewer contract. An impossible non-empty
++        // allowlist makes every host forbidden and clears process-environment exemptions.
++        HostFilter::setAllowedHostsRegex("a^");
++        HostFilter::setAllowedHostsExemptVerifyHost(false);
++        HostFilter::setExemptVerifyHost(OUString());
+ 
+         const int nThisDocumentId = nDocumentIdCounter++;
+         comphelper::COKit::setDocId(ViewShellDocId(nThisDocumentId));

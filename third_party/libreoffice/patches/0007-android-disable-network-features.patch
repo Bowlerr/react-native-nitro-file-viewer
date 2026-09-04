@@ -1,0 +1,12 @@
+diff --git a/engine/distro-configs/CPAndroidCommon.conf b/engine/distro-configs/CPAndroidCommon.conf
+index 215fa1cd4cf4..79e786c37c2f 100644
+--- a/engine/distro-configs/CPAndroidCommon.conf
++++ b/engine/distro-configs/CPAndroidCommon.conf
+@@ -13,3 +13,7 @@
+ --enable-pdfimport
+ --disable-librelogo
++--disable-curl
++--disable-libcmis
++--disable-sdremote
++--without-webdav
+ INCLUDE:Langs

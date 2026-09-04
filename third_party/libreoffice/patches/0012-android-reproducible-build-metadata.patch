@@ -1,0 +1,130 @@
+diff --git a/engine/external/nss/UnpackedTarball_nss.mk b/engine/external/nss/UnpackedTarball_nss.mk
+--- a/engine/external/nss/UnpackedTarball_nss.mk
++++ b/engine/external/nss/UnpackedTarball_nss.mk
+@@ -40,7 +40,8 @@ $(eval $(call gb_UnpackedTarball_add_patches,nss,\
+     $(if $(filter iOS,$(OS)), \
+         external/nss/nss-ios.patch) \
+     $(if $(filter ANDROID,$(OS)), \
+-        external/nss/nss-android.patch.1) \
++        external/nss/nss-android.patch.1 \
++        external/nss/nspr-source-date-epoch.patch.1) \
+     $(if $(filter WNT,$(OS)), \
+         external/nss/nss.windows.patch \
+         external/nss/nss.nowerror.patch \
+diff --git a/engine/external/nss/nspr-source-date-epoch.patch.1 b/engine/external/nss/nspr-source-date-epoch.patch.1
+new file mode 100644
+--- /dev/null
++++ b/engine/external/nss/nspr-source-date-epoch.patch.1
+@@ -0,0 +1,30 @@
++diff -ur nss.org/nspr/pr/src/Makefile.in nss/nspr/pr/src/Makefile.in
++--- nss.org/nspr/pr/src/Makefile.in
+++++ nss/nspr/pr/src/Makefile.in
++@@ -278,0 +279,4 @@
+++ifneq ($(strip $(SOURCE_DATE_EPOCH)),)
+++SH_DATE = $(shell date -u -d "@$(SOURCE_DATE_EPOCH)" "+%Y-%m-%d %T")
+++SH_NOW = $(SOURCE_DATE_EPOCH)000000
+++else
++@@ -280,0 +285 @@
+++endif
++diff -ur nss.org/nspr/lib/ds/Makefile.in nss/nspr/lib/ds/Makefile.in
++--- nss.org/nspr/lib/ds/Makefile.in
+++++ nss/nspr/lib/ds/Makefile.in
++@@ -93,0 +94,4 @@
+++ifneq ($(strip $(SOURCE_DATE_EPOCH)),)
+++SH_DATE = $(shell date -u -d "@$(SOURCE_DATE_EPOCH)" "+%Y-%m-%d %T")
+++SH_NOW = $(SOURCE_DATE_EPOCH)000000
+++else
++@@ -95,0 +100 @@
+++endif
++diff -ur nss.org/nspr/lib/libc/src/Makefile.in nss/nspr/lib/libc/src/Makefile.in
++--- nss.org/nspr/lib/libc/src/Makefile.in
+++++ nss/nspr/lib/libc/src/Makefile.in
++@@ -95,0 +96,4 @@
+++ifneq ($(strip $(SOURCE_DATE_EPOCH)),)
+++SH_DATE = $(shell date -u -d "@$(SOURCE_DATE_EPOCH)" "+%Y-%m-%d %T")
+++SH_NOW = $(SOURCE_DATE_EPOCH)000000
+++else
++@@ -97,0 +102 @@
+++endif
+diff --git a/engine/solenv/bin/pack_images.py b/engine/solenv/bin/pack_images.py
+--- a/engine/solenv/bin/pack_images.py
++++ b/engine/solenv/bin/pack_images.py
+@@ -24,9 +24,31 @@ logging.basicConfig(format='%(message)s')
+ LOGGER = logging.getLogger()
+ 
+ 
++def get_source_date_epoch():
++    """Return a ZIP-compatible reproducible timestamp when one is configured."""
++    value = os.environ.get('SOURCE_DATE_EPOCH')
++    if value is None:
++        return None
++    if not value.isdigit():
++        LOGGER.error("SOURCE_DATE_EPOCH must contain whole Unix seconds")
++        sys.exit(2)
++    epoch = int(value)
++    if epoch < 315532800 or epoch > 4354819199:
++        LOGGER.error("SOURCE_DATE_EPOCH is outside the ZIP timestamp range")
++        sys.exit(2)
++    return epoch
++
++
++def set_reproducible_mtime(path, source_date_epoch):
++    """Pin a staged file's mtime so ZipFile.write emits stable metadata."""
++    if source_date_epoch is not None:
++        os.utime(path, (source_date_epoch, source_date_epoch))
++
++
+ def main(args):
+     """ Main function. """
+ 
++    source_date_epoch = get_source_date_epoch()
+     tmp_output_file = "%s.%d.tmp" % (args.output_file, os.getpid())
+ 
+     # Sanity checks
+@@ -74,8 +95,9 @@ def main(args):
+     remove_links_from_zip_list(zip_list, links)
+ 
+     if check_rebuild(args.output_file, imagelist_filenames, custom_paths, zip_list, args.links_file):
+-        tmp_dir = copy_images(zip_list)
+-        create_zip_archive(zip_list, links, tmp_dir, tmp_output_file, args.sort_file)
++        tmp_dir = copy_images(zip_list, source_date_epoch)
++        create_zip_archive(zip_list, links, tmp_dir, tmp_output_file,
++                           args.sort_file, source_date_epoch)
+ 
+         replace_zip_file(tmp_output_file, args.output_file)
+         try:
+@@ -234,7 +256,8 @@ def optimize_zip_layout(zip_list, sort_file=None):
+     return sorted_zip_list
+ 
+ 
+-def create_zip_archive(zip_list, links, tmp_dir, tmp_zip_file, sort_file=None):
++def create_zip_archive(zip_list, links, tmp_dir, tmp_zip_file, sort_file=None,
++                       source_date_epoch=None):
+     """ Create the zip archive.
+ 
+     :type zip_list: dict
+@@ -263,6 +286,7 @@ def create_zip_archive(zip_list, links, tmp_dir, tmp_zip_file, sort_file=None):
+         if links.keys():
+             LOGGER.info("Add file 'links.txt' to zip archive")
+             create_links_file(tmp_dir, links)
++            set_reproducible_mtime('links.txt', source_date_epoch)
+             tmp_zip.write('links.txt', compress_type=zipfile.ZIP_DEFLATED)
+ 
+         for link in ordered_zip_list:
+@@ -296,7 +320,7 @@ def create_links_file(path, links):
+                 fh.write("%s %s\n" % (key, links[key]))
+ 
+ 
+-def copy_images(zip_list):
++def copy_images(zip_list, source_date_epoch=None):
+     """ Create a temporary directory and copy images to that directory.
+ 
+     :type zip_list: dict
+@@ -321,6 +345,7 @@ def copy_images(zip_list):
+ 
+             try:
+                 shutil.copyfile(path, out_path)
++                set_reproducible_mtime(out_path, source_date_epoch)
+             except (shutil.SameFileError, OSError) as e:
+                 LOGGER.error("Cannot add file '%s' to image dir: %s", path, str(e))
+                 sys.exit(1)

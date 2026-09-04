@@ -1,0 +1,30 @@
+diff --git a/engine/external/boost/UnpackedTarball_boost.mk b/engine/external/boost/UnpackedTarball_boost.mk
+--- a/engine/external/boost/UnpackedTarball_boost.mk
++++ b/engine/external/boost/UnpackedTarball_boost.mk
+@@ -30,6 +30,8 @@ boost_patches += Wundef.patch.0
+ boost_patches += boost.spirit.noreturn.patch
+ boost_patches += unreachable_code.patch.1
+ 
++boost_patches += boost.android-x86_64-ieee128-long-double.patch.0
++
+ $(eval $(call gb_UnpackedTarball_UnpackedTarball,boost))
+ 
+ $(eval $(call gb_UnpackedTarball_set_tarball,boost,$(BOOST_TARBALL)))
+diff --git a/engine/external/boost/boost.android-x86_64-ieee128-long-double.patch.0 b/engine/external/boost/boost.android-x86_64-ieee128-long-double.patch.0
+new file mode 100644
+--- /dev/null
++++ b/engine/external/boost/boost.android-x86_64-ieee128-long-double.patch.0
+@@ -0,0 +1,13 @@
++--- boost/math/special_functions/detail/fp_traits.hpp
+++++ boost/math/special_functions/detail/fp_traits.hpp
++@@ -306,7 +306,5 @@ struct fp_traits_non_native<long double, double_precision>
++ // long double (>64 bits), x86 and x64 -----------------------------------------
++-
++-#elif defined(__i386) || defined(__i386__) || defined(_M_IX86) \
++-    || defined(__amd64) || defined(__amd64__)  || defined(_M_AMD64) \
++-    || defined(__x86_64) || defined(__x86_64__) || defined(_M_X64)
++-
+++
+++#elif LDBL_MANT_DIG == 64
+++
++ // Intel extended double precision format (80 bits)

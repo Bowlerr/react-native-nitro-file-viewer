@@ -1,0 +1,52 @@
+diff --git a/engine/vcl/source/image/ImplImageTree.cxx b/engine/vcl/source/image/ImplImageTree.cxx
+index 3e71b03e2f98..703c5dc429fa 100644
+--- a/engine/vcl/source/image/ImplImageTree.cxx
++++ b/engine/vcl/source/image/ImplImageTree.cxx
+@@ -475,11 +475,13 @@ void ImplImageTree::setStyle(OUString const & style)
+  * The vcldemo app doesn't set up all the config stuff that the main app does, so we need another
+  * way of finding the cursor images.
+  */
++#if !defined(ANDROID) && !defined(IOS)
+ static bool isVclDemo()
+ {
+     static const bool bVclDemoOverride = std::getenv("LIBO_VCL_DEMO") != nullptr;
+     return bVclDemoOverride;
+ }
++#endif
+ 
+ void ImplImageTree::createStyle()
+ {
+@@ -489,6 +491,7 @@ void ImplImageTree::createStyle()
+ 
+     OUString sThemeUrl;
+ 
++#if !defined(ANDROID) && !defined(IOS)
+     if (isVclDemo())
+     {
+         if (maCurrentStyle == "default")
+@@ -496,7 +499,9 @@ void ImplImageTree::createStyle()
+         else
+             sThemeUrl = "file://" SRC_ROOT "/icon-themes/" + maCurrentStyle;
+     }
+-    else if (maCurrentStyle != "default")
++    else
++#endif
++    if (maCurrentStyle != "default")
+     {
+         OUString paths = vcl::IconThemeScanner::GetStandardIconThemePath();
+         std::deque<OUString> aPaths;
+@@ -706,10 +711,13 @@ bool ImplImageTree::checkPathAccess()
+ 
+     try
+     {
++#if !defined(ANDROID) && !defined(IOS)
+         if (isVclDemo())
+             rNameAccess = new FolderFileAccess(comphelper::getProcessComponentContext(), rIconSet.maURL);
+         else
+-            rNameAccess = packages::zip::ZipFileAccess::createWithURL(comphelper::getProcessComponentContext(), rIconSet.maURL);
++#endif
++        rNameAccess = packages::zip::ZipFileAccess::createWithURL(
++            comphelper::getProcessComponentContext(), rIconSet.maURL);
+     }
+     catch (const uno::RuntimeException &)
+     {

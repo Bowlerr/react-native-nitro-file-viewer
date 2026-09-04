@@ -1,0 +1,13 @@
+diff --git a/engine/external/curl/ExternalProject_curl.mk b/engine/external/curl/ExternalProject_curl.mk
+--- a/engine/external/curl/ExternalProject_curl.mk
++++ b/engine/external/curl/ExternalProject_curl.mk
+@@ -110,4 +110,9 @@ $(call gb_ExternalProject_get_state_target,curl,build):
+ 
+ endif
+ 
++# curl 8.21 requires builds without a TLS backend to opt out explicitly.
++ifeq ($(ENABLE_OPENSSL),)
++$(call gb_ExternalProject_get_state_target,curl,build): gb_CONFIGURE_PLATFORMS += --without-apple-sectrust --without-ssl
++endif
++
+ # vim: set noet sw=4 ts=4:

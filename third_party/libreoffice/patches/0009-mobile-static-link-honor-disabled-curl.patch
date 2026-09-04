@@ -1,0 +1,15 @@
+diff --git a/engine/bin/lo-all-static-libs b/engine/bin/lo-all-static-libs
+index 959232062355..5cb8d724198c 100755
+--- a/engine/bin/lo-all-static-libs
++++ b/engine/bin/lo-all-static-libs
+@@ -36,7 +36,9 @@ done
+ 
+ case $OS in
+ ANDROID)
+-    oslibs="$WORKDIR/UnpackedTarball/curl/lib/.libs/*.a"
++    if [ "$ENABLE_CURL" = "TRUE" ]; then
++        oslibs="$WORKDIR/UnpackedTarball/curl/lib/.libs/*.a"
++    fi
+     oslibs="$oslibs $WORKDIR/UnpackedTarball/fontconfig/src/.libs/libfontconfig.a"
+     oslibs="$oslibs $WORKDIR/UnpackedTarball/freetype/objs/.libs/libfreetype.a"
+     oslibs="$oslibs $WORKDIR/UnpackedTarball/pixman/builddir/pixman/libpixman-1.a"

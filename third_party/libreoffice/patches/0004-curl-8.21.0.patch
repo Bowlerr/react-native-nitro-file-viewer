@@ -1,0 +1,247 @@
+diff --git a/engine/download.lst b/engine/download.lst
+index cd08572..a672378 100644
+--- a/engine/download.lst
++++ b/engine/download.lst
+@@ -65,8 +65,8 @@ CPPUNIT_TARBALL := cppunit-1.15.1.tar.gz
+ # three static lines
+ # so that git cherry-pick
+ # will not run into conflicts
+-CURL_SHA256SUM := f4619a1e2474c4bbfedc88a7c2191209c8334b48fa1f4e53fd584cc12e9120dd
+-CURL_TARBALL := curl-8.14.1.tar.xz
++CURL_SHA256SUM := aa1b66a70eace83dc624508745646c08ae561de512ab403adffb93ac87fc72e6
++CURL_TARBALL := curl-8.21.0.tar.xz
+ # three static lines
+ # so that git cherry-pick
+ # will not run into conflicts
+diff --git a/engine/external/curl/ExternalProject_curl.mk b/engine/external/curl/ExternalProject_curl.mk
+index 951fc88..5164153 100644
+--- a/engine/external/curl/ExternalProject_curl.mk
++++ b/engine/external/curl/ExternalProject_curl.mk
+@@ -34,29 +34,25 @@ curl_LDFLAGS += -L$(SYSBASE)/usr/lib
+ endif
+ endif
+ 
+-# use --with-secure-transport on macOS >10.5 and iOS to get a native UI for SSL certs for CMIS usage
+-# use --with-openssl only on platforms other than macOS and iOS
++# use --with-openssl on all platforms
+ $(call gb_ExternalProject_get_state_target,curl,build):
+ 	$(call gb_Trace_StartRange,curl,EXTERNAL)
+ 	$(call gb_ExternalProject_run,build,\
+ 		$(gb_RUN_CONFIGURE) ./configure \
+-			--without-amissl --without-bearssl --without-gnutls \
+-			--without-mbedtls --without-rustls --without-wolfssl \
+ 			--disable-ftp --enable-http --enable-ipv6 \
+ 			--without-libidn2 --without-libpsl --without-librtmp \
+ 			--without-libssh2 --without-nghttp2 \
+ 			--without-libssh --without-brotli \
+ 			--without-ngtcp2 --without-quiche \
+-			--without-zstd --without-hyper --without-libgsasl \
++			--without-zstd --without-libgsasl \
+ 			$(if $(WITH_GSSAPI),--with-gssapi,--without-gssapi) \
+ 			--disable-ipfs --disable-mqtt --disable-ares \
+ 			--disable-dict --disable-file --disable-gopher --disable-imap \
+ 			--disable-ldap --disable-ldaps --disable-manual --disable-pop3 \
+ 			--disable-rtsp --disable-smb --disable-smtp --disable-telnet  \
+ 			--disable-tftp  \
+-			$(if $(filter iOS MACOSX,$(OS)),\
+-				--with-secure-transport,\
+-				$(if $(ENABLE_OPENSSL),--with-openssl$(if $(SYSTEM_OPENSSL),,="$(gb_UnpackedTarball_workdir)/openssl"))) \
++			$(if $(ENABLE_OPENSSL),--with-openssl$(if $(SYSTEM_OPENSSL),,="$(gb_UnpackedTarball_workdir)/openssl")) \
++			$(if $(filter iOS MACOSX,$(OS)),--with-apple-sectrust) \
+ 			$(if $(filter LINUX,$(OS)),--without-ca-bundle --without-ca-path) \
+ 			$(gb_CONFIGURE_PLATFORMS) \
+ 			$(if $(filter TRUE,$(DISABLE_DYNLOADING)),--disable-shared,--disable-static) \
+@@ -65,7 +61,6 @@ $(call gb_ExternalProject_get_state_target,curl,build):
+ 			$(if $(filter MACOSX,$(OS)),--prefix=/@.__________________________________________________OOO) \
+ 			$(if $(filter MACOSX,$(OS)),CFLAGS='$(CFLAGS) \
+ 				-mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)') \
+-			$(if $(filter iOS,$(OS)),ac_cv_func_pipe2=no) \
+ 			$(if $(ENABLE_EMSCRIPTEN_PROXY_POSIX_SOCKETS),--disable-socketpair) \
+ 			$(if $(filter -fsanitize=undefined,$(CC)),CC='$(CC) -fno-sanitize=function') \
+ 			CPPFLAGS='$(curl_CPPFLAGS)' \
+@@ -79,24 +74,38 @@ $(call gb_ExternalProject_get_state_target,curl,build):
+ 
+ else ifeq ($(COM),MSC)
+ 
+-$(eval $(call gb_ExternalProject_use_nmake,curl,build))
+-
+ $(call gb_ExternalProject_get_state_target,curl,build):
+ 	$(call gb_Trace_StartRange,curl,EXTERNAL)
+ 	$(call gb_ExternalProject_run,build,\
+-		nmake -f Makefile.vc \
+-			mode=dll \
+-			VC=12 \
+-			MACHINE=$(gb_MSBUILD_PLATFORM) \
+-			GEN_PDB=$(if $(call gb_Module__symbols_enabled,curl),yes,no) \
+-			$(if $(call gb_Module__symbols_enabled,curl),CFLAGS_PDB_VALUE="$(gb_DEBUGINFO_FLAGS)") \
+-			DEBUG=$(if $(MSVC_USE_DEBUG_RUNTIME),yes,no) \
+-			ENABLE_IPV6=yes \
+-			ENABLE_SSPI=yes \
+-			ENABLE_WINSSL=yes \
+-			WINBUILD_ACKNOWLEDGE_DEPRECATED=yes \
+-			WITH_ZLIB=static \
+-	,winbuild)
++		$(CMAKE) . \
++			$(if $(filter 17.%,$(VCVER)),-G "Visual Studio 17 2022") \
++			$(if $(filter 18.%,$(VCVER)),-G "Visual Studio 18 2026") \
++			-A $(gb_MSBUILD_PLATFORM) \
++			-DBUILD_SHARED_LIBS=ON \
++			-DENABLE_IPV6=ON \
++			-DCURL_WINDOWS_SSPI=ON \
++			-DCURL_USE_SCHANNEL=ON \
++			-DCURL_USE_LIBPSL=OFF \
++			-DCURL_ZLIB=ON \
++			-DZLIB_INCLUDE_DIR=$(gb_UnpackedTarball_workdir)/zlib/ \
++			-DZLIB_LIBRARY=$(gb_StaticLibrary_WORKDIR)/zlib.lib \
++			-DCURL_DISABLE_DICT=ON \
++			-DCURL_DISABLE_FILE=ON \
++			-DCURL_DISABLE_FTP=ON \
++			-DCURL_DISABLE_GOPHER=ON \
++			-DCURL_DISABLE_IMAP=ON \
++			-DCURL_DISABLE_IPFS=ON \
++			-DCURL_DISABLE_LDAP=ON \
++			-DCURL_DISABLE_LDAPS=ON \
++			-DCURL_DISABLE_MQTT=ON \
++			-DCURL_DISABLE_POP3=ON \
++			-DCURL_DISABLE_RTSP=ON \
++			-DCURL_DISABLE_SMB=ON \
++			-DCURL_DISABLE_SMTP=ON \
++			-DCURL_DISABLE_TELNET=ON \
++			-DCURL_DISABLE_TFTP=ON \
++		&& $(CMAKE) --build . --config $(if $(MSVC_USE_DEBUG_RUNTIME),Debug,Release) \
++	)
+ 	$(call gb_Trace_EndRange,curl,EXTERNAL)
+ 
+ endif
+diff --git a/engine/external/curl/UnpackedTarball_curl.mk b/engine/external/curl/UnpackedTarball_curl.mk
+index 13cf4f8..00aa985 100644
+--- a/engine/external/curl/UnpackedTarball_curl.mk
++++ b/engine/external/curl/UnpackedTarball_curl.mk
+@@ -13,39 +13,13 @@ $(eval $(call gb_UnpackedTarball_set_tarball,curl,$(CURL_TARBALL),,curl))
+ 
+ $(eval $(call gb_UnpackedTarball_update_autoconf_configs,curl))
+ 
+-$(eval $(call gb_UnpackedTarball_fix_end_of_line,curl,\
+-	winbuild/MakefileBuild.vc \
+-))
+-
+ # 0001-const-up-readonly-H2_NON_FIELD.patch
+ # upstream effort as:
+ # https://github.com/curl/curl/pull/17996
+ 
+ $(eval $(call gb_UnpackedTarball_add_patches,curl,\
+-	external/curl/curl-msvc.patch.1 \
+-	external/curl/curl-msvc-zlib.patch.1 \
+-	external/curl/curl-msvc-disable-protocols.patch.1 \
+ 	external/curl/zlib.patch.0 \
+-	external/curl/configurable-z-option.patch.0 \
+-	external/curl/0001-const-up-readonly-H2_NON_FIELD.patch.1 \
+-	external/curl/0001-cookie-don-t-treat-the-leading-slash-as-trailing.patch \
+-	external/curl/0001-ws-get-a-new-mask-for-each-new-outgoing-frame.patch \
+-	external/curl/0001-url-fix-reuse-of-connections-using-HTTP-Negotiate.patch \
+-	external/curl/0001-url-fix-copy-and-paste-url_match_auth_nego-mistake.patch \
+-	external/curl/0001-http-only-send-bearer-if-auth-is-allowed.patch \
+-	external/curl/0001-proxy-auth-additional-tests.patch \
+-	external/curl/0001-url-improve-connection-reuse-on-negotiate.patch \
+-	external/curl/0001-setopt-clear-proxy-auth-properties-when-switching.patch \
+-	external/curl/0001-http-clear-the-proxy-credentials-as-well-on-port-or-.patch \
+-	external/curl/0001-url-detect-proxy-changes-read-from-environment.patch \
+-	external/curl/0001-digest-flush-state-on-origin-or-credential-change.patch \
+-))
+-
+-ifeq ($(OS)-$(COM_IS_CLANG),WNT-TRUE)
+-$(eval $(call gb_UnpackedTarball_add_patches,curl, \
+-    external/curl/clang-cl.patch.0 \
+ ))
+-endif
+ 
+ ifeq ($(ENABLE_EMSCRIPTEN_PROXY_POSIX_SOCKETS),TRUE)
+ $(eval $(call gb_UnpackedTarball_add_patches,curl, \
+diff --git a/engine/external/curl/zlib.patch.0 b/engine/external/curl/zlib.patch.0
+index 83993fe..400f01d 100644
+--- a/engine/external/curl/zlib.patch.0
++++ b/engine/external/curl/zlib.patch.0
+@@ -8,15 +8,15 @@
+  
+  # Check whether --with-zlib was given.
+  if test ${with_zlib+y}
+-@@ -23609,12 +23609,28 @@
++@@ -23922,12 +23922,28 @@
+  
+  
+- if test "$OPT_ZLIB" = "no"; then
++ if test "x$OPT_ZLIB" = "xno"; then
+ +  ZLIB_LIBS=""
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: zlib disabled" >&5
+  printf "%s\n" "$as_me: WARNING: zlib disabled" >&2;}
+  else
+-   if test "$OPT_ZLIB" = "yes"; then
++   if test "x$OPT_ZLIB" = "xyes"; then
+      OPT_ZLIB=""
+    fi
+ +  
+@@ -36,33 +36,32 @@
+ +  ZLIB_LIBS=""
+  
+    if test -z "$OPT_ZLIB"; then
+-
+-@@ -23903,6 +23903,7 @@
+-     LIBCURL_PC_REQUIRES_PRIVATE="$LIBCURL_PC_REQUIRES_PRIVATE zlib"
++ 
++@@ -24777,6 +24777,7 @@
++     fi
+      curl_zlib_msg="enabled"
+    fi
+ + fi
+  fi
+  
+-  if test x"$AMFIXLIB" = x1; then
++  if test "$AMFIXLIB" = "1"; then
+ --- configure.ac
+ +++ configure.ac
+-@@ -1302,19 +1302,31 @@
++@@ -1392,19 +1392,30 @@
+  clean_CPPFLAGS=$CPPFLAGS
+  clean_LDFLAGS=$LDFLAGS
+  clean_LIBS=$LIBS
+ -ZLIB_LIBS=""
+-+
+  AC_ARG_WITH(zlib,
+  AS_HELP_STRING([--with-zlib=PATH],[search for zlib in PATH])
+  AS_HELP_STRING([--without-zlib],[disable use of zlib]),
+    [OPT_ZLIB="$withval"])
+  
+- if test "$OPT_ZLIB" = "no"; then
++ if test "x$OPT_ZLIB" = "xno"; then
+ +  ZLIB_LIBS=""
+    AC_MSG_WARN([zlib disabled])
+  else
+-   if test "$OPT_ZLIB" = "yes"; then
++   if test "x$OPT_ZLIB" = "xyes"; then
+      OPT_ZLIB=""
+    fi
+  
+@@ -80,8 +79,8 @@
+    if test -z "$OPT_ZLIB"; then
+      CURL_CHECK_PKGCONFIG(zlib)
+  
+-@@ -1395,6 +1395,7 @@
+-     LIBCURL_PC_REQUIRES_PRIVATE="$LIBCURL_PC_REQUIRES_PRIVATE zlib"
++@@ -1571,6 +1571,7 @@
++     fi
+      curl_zlib_msg="enabled"
+    fi
+ + fi
+diff --git a/engine/include/systools/curlinit.hxx b/engine/include/systools/curlinit.hxx
+index 8dfe99d..e1e106e 100644
+--- a/engine/include/systools/curlinit.hxx
++++ b/engine/include/systools/curlinit.hxx
+@@ -13,7 +13,7 @@
+ 
+ #include <officecfg/Office/Security.hxx>
+ 
+-// curl is built with --with-secure-transport on macOS and iOS so doesn't need these
++// curl is built with --with-apple-sectrust on macOS and iOS so doesn't need these
+ // certs. Windows doesn't need them either, but let's assume everything else does
+ #if !defined(SYSTEM_OPENSSL) && !defined(_WIN32) && !defined(MACOSX) && !defined(IOS)
+ #include <com/sun/star/uno/RuntimeException.hpp>
