@@ -1,4 +1,18 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+This example demonstrates passing an existing local URI to Nitro File Viewer.
+It deliberately contains no downloader or document picker.
+
+## Maintainer-only Android Release benchmarks
+
+Ordinary builds contain no fixtures. A maintainer can opt into deterministic,
+private benchmark assets by first running
+`corepack yarn prepare:android-performance-fixtures` from the repository root,
+then supplying the generated absolute directory through the
+`benchmarkFixturesDir` Gradle property. The resulting APK accepts only three
+allowlisted benchmark fixture names through explicit activity extras. See
+[the performance report](../docs/PERFORMANCE.md) for the complete build and
+collector commands. Never publish the fixture-bearing example APK.
+
+This project was bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
 # Getting Started
 

@@ -1,39 +1,463 @@
-# react-native-nitro-file-viewer
+<p align="center">
+  <img src="docs/assets/brand/readme-hero.svg" alt="Nitro File Viewer — secure, offline document viewing for React Native" width="100%" />
+</p>
 
-Secure offline document, spreadsheet, and presentation viewer for React Native
+<p align="center">
+  <a href="https://github.com/chrisbowler/react-native-nitro-file-viewer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/chrisbowler/react-native-nitro-file-viewer/actions/workflows/ci.yml/badge.svg" /></a>
+  <img alt="Version 1.0.0 release candidate 1" src="https://img.shields.io/badge/version-1.0.0--rc.1-22d3ee" />
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-34d399" /></a>
+  <img alt="iOS 15.1 or newer" src="https://img.shields.io/badge/iOS-15.1%2B-0b1020" />
+  <img alt="Android API 24 or newer" src="https://img.shields.io/badge/Android-API_24%2B-0b1020" />
+  <img alt="React Native New Architecture" src="https://img.shields.io/badge/React_Native-New_Architecture-61dafb" />
+</p>
+
+**Nitro File Viewer** is a free, open-source, offline-first document viewer for
+React Native. It renders PDFs, text, Markdown, spreadsheets, presentations,
+Word-family files, OpenDocument files, and password-protected documents inside
+your app through a Nitro View.
+
+The host app supplies a local file. The package does not pick, download,
+upload, edit, save, or redirect documents to another app.
+
+> [!IMPORTANT]
+> **Release-candidate status:** the built-in PDF, text, Markdown, CSV, and TSV paths
+> are implemented on iOS and Android. Office, OpenDocument, and presentation
+> support uses the pinned LibreOfficeKit runtime packages that normal 1.x Gradle
+> and CocoaPods installation resolves automatically. The fresh Android r27b
+> runtime and API-24 four-ABI AAR are verified and staged locally, unsigned and
+> unpublished; the iOS runtime is likewise release-held. Historical Release
+> fixture-matrix evidence exists on Android and iOS, but the exact current
+> artifacts still require consumer and device rebinding, and security,
+> accessibility, performance, leak, hostile-content, legal, and publication
+> gates remain open before a 1.0 claim. Review [format support](docs/FORMAT_SUPPORT.md) and
+> [release readiness](docs/RELEASE_READINESS.md) before production adoption.
+
+## Why Nitro File Viewer?
+
+- **Offline by design** — remote HTTP and HTTPS sources are rejected.
+- **In-app and read-only** — no external viewer hand-off and no editing surface.
+- **Native data path** — document pages, cells, slides, and passwords do not
+  need to cross the React Native bridge as serialized content.
+- **Security-oriented defaults** — copy and external links are off, parser and
+  cache budgets are bounded, and native password prompts are the default.
+- **One API across document families** — metadata, capabilities, search,
+  navigation, zoom, lifecycle events, and typed errors.
+- **New Architecture first** — implemented as a Nitro View for iOS and Android.
+- **Free and open source** — the package core is MIT licensed; native engine
+  components retain their own open-source licence obligations.
+
+## Screenshots
+
+Every screen below comes from the repository example app opening project-owned,
+offline fixtures. The Android captures use the API 35 runtime-enabled Release
+build; the iOS captures use a Release simulator build.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-docx-search.webp" alt="DOCX search on Android" width="220" /><br /><sub>DOCX · native search</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-xlsx.webp" alt="XLSX worksheets on Android" width="220" /><br /><sub>XLSX · worksheet navigation</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-pptx.webp" alt="PPTX slide navigation on Android" width="220" /><br /><sub>PPTX · slides and notes</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-pdf.webp" alt="PDF navigation, zoom, and search on Android" width="220" /><br /><sub>PDF · zoom, thumbnails, search</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-encrypted-flow.webp" alt="Encrypted document flow on Android" width="220" /><br /><sub>Encrypted DOCX · secure retry flow</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/ios-markdown-light.webp" alt="Markdown in light mode on iOS" width="220" /><br /><sub>iOS · native Markdown · light</sub></td>
+  </tr>
+  <tr>
+    <td></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/ios-markdown-dark.webp" alt="Markdown in dark mode on iOS" width="220" /><br /><sub>iOS · native Markdown · dark</sub></td>
+    <td></td>
+  </tr>
+</table>
+
+High-resolution source captures and their provenance are in
+[docs/assets/screenshots](docs/assets/screenshots/README.md).
+
+## Supported formats
+
+The public API recognizes 17 resolved formats. Capability flags from `onReady`
+remain authoritative because native engine availability and document policy
+can change what a particular file supports.
+
+| Family         | Extensions                               | Renderer availability                                                  |
+| -------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| PDF            | `.pdf`                                   | Built in on iOS and Android                                            |
+| Documents      | `.doc`, `.docx`, `.odt`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+| Rich text      | `.rtf`                                   | Built in on iOS; automatic LibreOfficeKit runtime on Android           |
+| Plain text     | `.txt`                                   | Built in; configurable encodings, wrapping, scaling, and virtual pages |
+| Markdown       | `.md`, `.markdown`                       | Built in; local inert rendering, no remote image loading               |
+| Spreadsheets   | `.xls`, `.xlsx`, `.ods`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+| Delimited data | `.csv`, `.tsv`                           | Built in; streaming, virtualized native grid                           |
+| Presentations  | `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp` | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+
+See the [detailed format and encryption matrix](docs/FORMAT_SUPPORT.md) for
+platform evidence, password variants, and known fidelity limits. Standalone
+images, arbitrary HTML/SVG, archives, audio, and video are intentionally out of
+scope.
+
+## Requirements
+
+- React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
+- iOS 15.1 or newer
+- Android API 24 or newer
+- `react-native-nitro-modules` 0.36.5 or a compatible release
+- A native rebuild after installation; Nitro modules do not run in Expo Go
+
+The repository validation baseline is React Native 0.87.0, React 19.2.8, and
+Nitro Modules 0.36.5.
 
 ## Installation
 
-
 ```sh
 npm install react-native-nitro-file-viewer react-native-nitro-modules
-
-> `react-native-nitro-modules` is required as this library relies on [Nitro Modules](https://nitro.margelo.com/).
+cd ios && pod install
 ```
 
+Then rebuild the iOS or Android application.
 
-## Usage
+> [!NOTE]
+> The last public pre-1.0 package build is engine-free. This `1.0.0-rc.1`
+> source candidate is configured to resolve exact native LibreOffice runtime
+> packages automatically, but those binaries are not public until the
+> remaining security, legal, publication, and exact-RC gates pass. The verified
+> current-identity Android r27b candidate contains all four supported ABIs and
+> is staged locally, unsigned and unpublished. Until the native packages are public,
+> Office/ODF input fails with `UNSUPPORTED_FORMAT`. See the
+> [LibreOffice engine guide](docs/LIBREOFFICE_ENGINE.md); the viewer never falls
+> back to cloud conversion or another app.
 
+The production 1.x install contract requires no engine path or custom
+downloader. Its explicit engine-free opt-out is configured per native package
+manager:
 
-```js
-import { NitroFileViewerView } from "react-native-nitro-file-viewer";
-
-// ...
-
-<NitroFileViewerView color="tomato" />
+```properties
+# android/gradle.properties
+nitroFileViewerLite=true
 ```
 
+```sh
+# iOS: keep this setting consistent whenever Pods are regenerated
+NITRO_FILE_VIEWER_LITE=1 pod install
+```
 
-## Contributing
+Lite mode retains the built-in PDF, text, Markdown, CSV, and TSV renderers and
+deterministically reports Office/ODF formats as unavailable.
 
-- [Development workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
-- [Code of conduct](CODE_OF_CONDUCT.md)
+### Android application initialization
 
-## License
+Android PDF parsing runs in a permissionless isolated service. The default
+Office engine runs in a separate non-exported, same-UID worker. Android creates
+the host `Application` in both service processes, so consumers must guard React
+Native and other main-process-only `Application.onCreate()` work. Follow the
+[Android process-boundary integration guide](docs/ANDROID_ISOLATION.md) before
+shipping. Both services fail immediately with a fixed actionable diagnostic if
+the packaged guard helper was not called in their process; the check must still
+be placed immediately after `super.onCreate()` so earlier host initialization
+cannot fail first.
 
-MIT
+## Quick start
 
----
+Your file provider, picker, download manager, encrypted store, or attachment
+package obtains the file. Pass Nitro File Viewer an existing local URI and keep
+that file available while the viewer is mounted.
 
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)
+```tsx
+import { useRef } from 'react';
+import {
+  NitroFileViewer,
+  type NitroFileViewerRef,
+  type ViewerOptions,
+} from 'react-native-nitro-file-viewer';
+
+const viewerOptions = {
+  passwordPrompt: 'native',
+  allowCopy: false,
+  allowExternalLinks: false,
+  maxFileSizeBytes: 250 * 1024 * 1024,
+} satisfies Partial<ViewerOptions>;
+
+export function DocumentScreen({ localUri }: { localUri: string }) {
+  const viewerRef = useRef<NitroFileViewerRef>(null);
+
+  return (
+    <NitroFileViewer
+      ref={viewerRef}
+      source={{ uri: localUri, type: 'auto' }}
+      options={viewerOptions}
+      onReady={({ metadata, capabilities }) => {
+        console.log(metadata.format, capabilities.searchable);
+      }}
+      onError={({ code, message, recoverable }) => {
+        console.warn(code, message, recoverable);
+      }}
+      style={{ flex: 1 }}
+    />
+  );
+}
+```
+
+The parent view must give the viewer a non-zero size.
+
+### Source contract
+
+```ts
+type FileViewerSource = {
+  uri: string;
+  type?: SupportedFormat;
+  displayName?: string;
+  mimeType?: string;
+};
+```
+
+Accepted URI forms:
+
+- an absolute local path;
+- a `file://` URL;
+- an Android `content://` URI.
+
+HTTP, HTTPS, NUL-containing paths, and unknown schemes are rejected. Native
+signature checks are authoritative even when `type`, `displayName`, or
+`mimeType` hints are supplied. Android may stage bounded `content://` streams
+in private cache when a seekable source is required. iOS scopes file access to
+the active load generation.
+
+## Password-protected documents
+
+The default `passwordPrompt: 'native'` presents a secure native input and keeps
+the password out of React state. Dismissing the prompt leaves a recoverable
+request that can be shown again:
+
+```ts
+viewerRef.current?.retryPasswordPrompt();
+```
+
+For a custom host UI, set `passwordPrompt: 'host'`, handle
+`onPasswordRequired`, and submit the current request ID:
+
+```ts
+viewerRef.current?.providePassword(requestId, password);
+viewerRef.current?.cancelPasswordRequest(requestId);
+```
+
+A password sent by the host necessarily exists temporarily as a JavaScript
+string. Passwords are bounded before native dispatch and are never intended to
+be logged or persisted by the package. Encryption availability depends on the
+active renderer and algorithm; see [encryption support](docs/ENCRYPTION_SUPPORT.md).
+
+## API at a glance
+
+### Options
+
+Every option is optional at the React component boundary and normalized before
+native dispatch.
+
+| Group                  | Options                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| Appearance             | `theme`, `initialZoom`, `pdfDisplayMode`, `textScale`, `wrapText`, `showLineNumbers`                 |
+| Passwords              | `passwordPrompt`, `maximumPasswordAttemptsPerSession`                                                |
+| Policy                 | `allowCopy`, `allowExternalLinks`                                                                    |
+| Initial position       | `initialPage`, `initialWorksheet`, `initialSlide`                                                    |
+| Text and CSV           | `textEncoding`, `csvDelimiter`, `csvHasHeader`                                                       |
+| Security and resources | file, decompression, page, sheet, slide, cell, XML, image, processing, rendering, and cache ceilings |
+
+Important defaults include `theme: 'system'`, `passwordPrompt: 'native'`,
+`allowCopy: false`, `allowExternalLinks: false`, a 250 MiB file ceiling, and a
+128 MiB cache budget. See [`DEFAULT_VIEWER_OPTIONS`](src/defaults.ts) and the
+[complete API reference](docs/API.md) before changing resource limits.
+
+Appearance options update live. Call `reload()` after changing parser, policy,
+password-attempt, or cache options for the current source.
+
+### Events
+
+| Area           | Callbacks                                            |
+| -------------- | ---------------------------------------------------- |
+| Load lifecycle | `onLoadStart`, `onProgress`, `onReady`, `onError`    |
+| Passwords      | `onPasswordRequired`, `onPasswordRejected`           |
+| Navigation     | `onPageChange`, `onWorksheetChange`, `onSlideChange` |
+| Interaction    | `onCellSelect`, `onLinkPress`, `onSearchResult`      |
+
+`onReady` returns both metadata and capability flags. Build controls from those
+flags instead of guessing from the filename.
+
+### Imperative controls
+
+| Task           | Methods                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| Search         | `search`, `clearSearch`, `nextSearchResult`, `previousSearchResult`                        |
+| Pages and zoom | `goToPage`, `setZoom`                                                                      |
+| Worksheets     | `goToWorksheet`, `goToCell`, `goToRange`                                                   |
+| Presentations  | `goToSlide`, `nextSlide`, `previousSlide`, `enterPresentationMode`, `exitPresentationMode` |
+| Metadata       | `getMetadata`, `getCapabilities`                                                           |
+| Passwords      | `providePassword`, `cancelPasswordRequest`, `retryPasswordPrompt`                          |
+| Lifecycle      | `cancel`, `reload`, `clearTemporaryData`                                                   |
+
+Positions for pages and slides are one-based. A worksheet target can be a
+zero-based index or its displayed name. Search scopes are `document`,
+`worksheet`, `workbook`, and `slides`. Unsupported actions are safe no-ops or
+recoverable typed errors depending on the invalid target. The
+[API reference](docs/API.md) documents bounds and family-specific behavior.
+
+## Family-specific behavior
+
+- **PDF:** continuous or single-page display, lazy pages and thumbnails,
+  outlines, search highlighting, links, selection/copy policy, and zoom.
+- **Text and Markdown:** native inert text, search, text scaling, wrapping, and
+  encoding controls; large TXT files use disk-backed virtual pages.
+- **CSV and TSV:** streaming parser, native virtualized 2D grid, search, cell
+  and range navigation, and bounded visible-cell accessibility semantics.
+- **Spreadsheets:** native worksheet tabs plus indexed/named worksheet and A1
+  cell/range navigation when the LibreOffice provider is available.
+- **Presentations:** slide navigation, lazy thumbnails, hidden-slide handling,
+  presentation mode, and speaker-notes controls when supported by the provider.
+
+Copy and external links are separate policies. The package never opens an
+external document link itself; when enabled, `onLinkPress` reports an allowlisted
+URI for the host to validate and handle.
+
+## Security and privacy model
+
+Nitro File Viewer is designed for local, read-only viewing, not as a complete
+sandbox for hostile files.
+
+- No downloader, uploader, analytics client, or cloud conversion path is in
+  the package.
+- Remote source URLs are rejected and external document links are inert by
+  default.
+- Source, hint, password, query, navigation, parser, allocation, and cache
+  inputs are bounded in JavaScript and native code.
+- Android PDF work runs under an isolated UID. The Android Office worker is
+  killable but shares the host UID and permissions; it is containment, not a
+  permission sandbox.
+- iOS parser deadlines restore the UI but cannot forcibly preempt a native
+  framework call that is already executing.
+- Temporary staged sources and regenerable caches are private, generation
+  owned, and removed on close or explicit cleanup.
+- Macros, scripts, external document updates, and network hosts are disabled in
+  the pinned engine configuration; physical hostile-content proof
+  remains a release gate.
+
+Read the [threat model and controls](docs/SECURITY.md),
+[known limitations](docs/KNOWN_LIMITATIONS.md), and
+[security reporting policy](SECURITY.md). Never attach a confidential document
+or real password to a public issue.
+
+## Performance and accessibility
+
+Rendering, parsing, search, page models, cell models, and slide models stay
+native. Large TXT and delimited files use disk-backed stores and bounded visible
+caches; PDF and presentation pages/thumbnails are lazy; memory-pressure events
+purge regenerable content. Resource budgets are configurable and enforced per
+load snapshot.
+
+The project maintains deterministic performance budgets and physical Android
+baseline evidence, but device-specific peak-memory, iOS performance, broad leak,
+and hostile-content measurements remain pre-1.0 gates. See
+[performance](docs/PERFORMANCE.md) and [accessibility](docs/ACCESSIBILITY.md) for
+the measured evidence and outstanding assistive-technology matrix.
+
+## Errors and recovery
+
+`onError` receives a stable `code`, content-free `message`, `sessionId`, and
+`recoverable` flag. Common codes include:
+
+- source failures: `FILE_NOT_FOUND`, `FILE_ACCESS_DENIED`, `INVALID_SOURCE`;
+- format failures: `UNSUPPORTED_FORMAT`, `CORRUPTED_DOCUMENT`;
+- password failures: `PASSWORD_REQUIRED`, `PASSWORD_REJECTED`,
+  `UNSUPPORTED_ENCRYPTION_ALGORITHM`;
+- safety limits: `SECURITY_LIMIT_EXCEEDED`, `PARSING_TIMEOUT`,
+  `OUT_OF_MEMORY`;
+- navigation limits: `WORKSHEET_NOT_FOUND`, `CELL_LIMIT_EXCEEDED`,
+  `SLIDE_NOT_FOUND`.
+
+Recoverable failures can use the relevant password/navigation control or
+`reload()`. `clearTemporaryData()` purges regenerable provider caches and
+abandoned private stores without deleting a source owned by a live viewer. See
+[troubleshooting](docs/TROUBLESHOOTING.md) for build and runtime diagnosis.
+
+## Example app and validation
+
+The [`example`](example) project deliberately has no picker or downloader. It
+accepts only a host-supplied local URI and exposes viewer controls for the E2E
+fixture matrix.
+
+```sh
+corepack yarn install
+corepack yarn example start
+corepack yarn example ios
+corepack yarn example android
+```
+
+The Android Release example removes the normal Internet permission and checks
+that boundary in CI. The repository also contains deterministic, CC0,
+no-image fixtures and cross-platform E2E flows for built-in, Office,
+spreadsheet, presentation, password, search, navigation, lifecycle, and source
+integrity behavior.
+
+## Development
+
+```sh
+corepack yarn install
+corepack yarn verify
+corepack yarn test:android
+corepack yarn test:android-lint
+corepack yarn test:ios-native
+corepack yarn test:libreoffice-tooling
+corepack yarn evidence:dependency-audit --output-dir .artifacts/dependency-audit
+corepack yarn sbom
+```
+
+`corepack yarn verify` covers types, lint, unit tests, fixture integrity, E2E
+tooling, the native LibreOffice bridge/tooling, generated output, and the npm
+package boundary. Native or Nitro-spec changes require a rebuilt example app.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for toolchain setup, validation scopes,
+fixture rules, and pull-request expectations.
+
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Public API](docs/API.md)
+- [Format support](docs/FORMAT_SUPPORT.md)
+- [Rendering fidelity](docs/RENDERING_FIDELITY.md)
+- [Encryption support](docs/ENCRYPTION_SUPPORT.md)
+- [Security model](docs/SECURITY.md)
+- [Release readiness](docs/RELEASE_READINESS.md)
+- [Performance](docs/PERFORMANCE.md)
+- [Accessibility](docs/ACCESSIBILITY.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Migration guide](docs/MIGRATION.md)
+- [Software bill of materials](docs/SBOM.md)
+- [Native runtime legal-review packet](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md)
+
+## Project status and roadmap
+
+This repository is working toward its first stable production release. The
+current priorities are publishing the staged reproducible default engine artifacts,
+closing hostile-content and network-capture evidence, completing physical
+accessibility/performance/leak matrices, and proving every release ABI and
+signed artifact. The source of truth is the
+[release-readiness audit](docs/RELEASE_READINESS.md), not the version badge.
+
+## Community and support
+
+- Read [SUPPORT.md](SUPPORT.md) before opening a question or bug.
+- Report reproducible defects through
+  [GitHub Issues](https://github.com/chrisbowler/react-native-nitro-file-viewer/issues).
+- Discuss usage and ideas in
+  [GitHub Discussions](https://github.com/chrisbowler/react-native-nitro-file-viewer/discussions).
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- All participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+The package core is available under the [MIT License](LICENSE). Android's
+pinned CommonMark parser is BSD-2-Clause. The Android PDF runtime is assembled
+from the MIT-licensed `bblanchon/pdfium-binaries` distribution and retains
+PDFium's BSD-3-Clause, Apache-2.0, and other permissive third-party notices
+inside the resolved AAR and Android assets. The LibreOffice/Collabora engine
+packages and their dependencies retain separate MPL/LGPL and third-party
+licence, notice, and source-availability obligations. Review the
+[licensing notes](docs/LIBREOFFICE_ENGINE.md) before distributing an engine
+build. The exact candidate evidence and unresolved sign-off fields are tracked
+in the [native runtime legal-review packet](https://github.com/chrisbowler/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-08-23",
+  "findings": {
+    "advisory:GHSA-5p2g-fcmc-qvqq": {
+      "package": "image-size",
+      "severity": "high",
+      "expectedTreeVersions": ["1.2.1"],
+      "scope": "maintainer-build-tooling",
+      "disposition": "accept-temporarily-monitor-upstream",
+      "rationale": "Metro uses image-size while processing reviewed application assets during development builds. User documents are never passed to Metro, and GitHub lists no patched image-size release."
+    },
+    "advisory:GHSA-w3rx-r6r6-pgpr": {
+      "package": "image-size",
+      "severity": "high",
+      "expectedTreeVersions": ["1.2.1"],
+      "scope": "maintainer-build-tooling",
+      "disposition": "accept-temporarily-monitor-upstream",
+      "rationale": "Metro uses image-size while processing reviewed application assets during development builds. User documents are never passed to Metro, and GitHub lists no patched image-size release."
+    },
+    "deprecation:eslint": {
+      "package": "eslint",
+      "severity": "moderate",
+      "expectedTreeVersions": ["9.39.5"],
+      "scope": "maintainer-lint-tooling",
+      "disposition": "accept-temporarily-upgrade-compatible-toolchain",
+      "rationale": "ESLint is a direct development-only linter and is absent from the published viewer runtime. React Native 0.87's lint config and required lint plugins currently declare compatibility only through ESLint 9, so the project will upgrade when that pinned lint stack declares ESLint 10 support rather than forcing an unsupported major combination."
+    },
+    "deprecation:glob": {
+      "package": "glob",
+      "severity": "moderate",
+      "expectedTreeVersions": ["7.2.3"],
+      "scope": "maintainer-test-tooling",
+      "disposition": "accept-temporarily-upgrade-transitive-owner",
+      "rationale": "The deprecated package is reachable through test-exclude in coverage tooling and is not part of the published viewer runtime."
+    },
+    "deprecation:inflight": {
+      "package": "inflight",
+      "severity": "moderate",
+      "expectedTreeVersions": ["1.0.6"],
+      "scope": "maintainer-test-tooling",
+      "disposition": "accept-temporarily-upgrade-transitive-owner",
+      "rationale": "The deprecated package is reachable through glob in coverage tooling and is not part of the published viewer runtime."
+    }
+  }
+}

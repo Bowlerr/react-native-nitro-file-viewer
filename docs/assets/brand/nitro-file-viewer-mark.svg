@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Nitro File Viewer mark</title>
+  <desc id="desc">A document page and forward arrow contained inside a rounded square.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="#0b1020"/>
+  <path d="M37 22h35l23 23v62H37z" fill="#f8fafc"/>
+  <path d="M72 22v23h23z" fill="#22d3ee"/>
+  <path d="M48 52h27v7H48zm0 38h31v7H48z" fill="#94a3b8"/>
+  <path d="M47 61 89 75 47 89V80H18V70h29z" fill="#34d399"/>
+  <path d="M18 54h20v7H18zm0 36h20v7H18z" fill="#22d3ee"/>
+</svg>
