@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Feature Request 💡
-    url: https://github.com/chrisbowler/react-native-nitro-file-viewer/discussions/new?category=ideas
-    about: If you have a feature request, please create a new discussion on GitHub.
-  - name: Discussions on GitHub 💬
+  - name: Usage questions and support
     url: https://github.com/chrisbowler/react-native-nitro-file-viewer/discussions
-    about: If this library works as promised but you need help, please ask questions there.
+    about: Ask integration questions and explore early ideas in GitHub Discussions.
+  - name: Report a security vulnerability privately
+    url: https://github.com/chrisbowler/react-native-nitro-file-viewer/security/advisories/new
+    about: Do not disclose vulnerabilities or confidential documents in a public issue.

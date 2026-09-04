@@ -1,116 +1,174 @@
-# Contributing
+# Contributing to Nitro File Viewer
 
-Contributions are always welcome, no matter how large or small!
+Thank you for helping improve Nitro File Viewer. Contributions to code,
+documentation, fixtures, tests, accessibility, security hardening, and platform
+evidence are welcome.
 
-We want this community to be friendly and respectful to each other. Please follow it in all your interactions with the project. Before contributing, please read the [code of conduct](./CODE_OF_CONDUCT.md).
+By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+For sensitive findings, stop here and use the private process in
+[SECURITY.md](SECURITY.md); do not open a public issue.
 
-## Development workflow
+## Before you begin
 
-This project is a monorepo managed using [Yarn workspaces](https://yarnpkg.com/features/workspaces). It contains the following packages:
+- Search existing issues and discussions.
+- Use a discussion for support, design exploration, or a broad feature idea.
+- Open an issue before a large API, renderer, dependency, or architecture
+  change so the scope can be agreed first.
+- Keep pull requests focused. Unrelated cleanup makes native security and
+  lifecycle changes harder to review.
 
-- The library package in the root directory.
-- An example app in the `example/` directory.
+## Repository layout
 
-To get started with the project, make sure you have the correct version of [Node.js](https://nodejs.org/) installed. See the [`.nvmrc`](./.nvmrc) file for the version used in this project.
+| Path               | Purpose                                                    |
+| ------------------ | ---------------------------------------------------------- |
+| `src/`             | Public React/TypeScript API and Nitro specification        |
+| `ios/`             | Swift/Objective-C++ viewer implementation and native tests |
+| `android/`         | Kotlin/C++ viewer implementation and native tests          |
+| `cpp/`             | Shared native bridges and preflight logic                  |
+| `example/`         | React Native New Architecture example and test host        |
+| `fixtures/office/` | Deterministic CC0, no-image fixture corpus                 |
+| `.maestro/`        | Android and shared UI-flow definitions                     |
+| `scripts/`         | Build, evidence, fixture, E2E, SBOM, and package gates     |
+| `docs/`            | API, security, architecture, and release evidence          |
 
-Run `yarn` in the root directory to install the required dependencies for each package:
+## Toolchain
 
-```sh
-yarn
-```
+Use the versions pinned by the repository where available:
 
-> Since the project relies on Yarn workspaces, you cannot use [`npm`](https://github.com/npm/cli) for development without manually migrating.
+- Node.js from [`.nvmrc`](.nvmrc)
+- Yarn through Corepack (`packageManager` in `package.json`)
+- React Native New Architecture enabled
+- Xcode and CocoaPods/Bundler for iOS work
+- JDK 17 and the configured Android SDK/NDK for Android work
 
-This project uses Nitro Modules. If you're not familiar with how Nitro works, make sure to check the [Nitro Modules Docs](https://nitro.margelo.com/).
-
-You need to run [Nitrogen](https://nitro.margelo.com/docs/nitrogen) to generate the boilerplate code required for this project. The example app will not build without this step.
-
-Run **Nitrogen** in following cases:
-
-- When you make changes to any `*.nitro.ts` files.
-- When running the project for the first time (since the generated files are not committed to the repository).
-
-To invoke **Nitrogen**, use the following command:
-
-```sh
-yarn nitrogen
-```
-
-The [example app](/example/) demonstrates usage of the library. You need to run it to test any changes you make.
-
-It is configured to use the local version of the library, so any changes you make to the library's source code will be reflected in the example app. Changes to the library's JavaScript code will be reflected in the example app without a rebuild, but native code changes will require a rebuild of the example app.
-
-If you want to use Android Studio or Xcode to edit the native code, you can open the `example/android` or `example/ios` directories respectively in those editors. To edit the Objective-C or Swift files, open `example/ios/NitroFileViewerExample.xcworkspace` in Xcode and find the source files at `Pods > Development Pods > react-native-nitro-file-viewer`.
-
-To edit the Java or Kotlin files, open `example/android` in Android studio and find the source files at `react-native-nitro-file-viewer` under `Android`.
-
-You can use various commands from the root directory to work with the project.
-
-To start the packager:
+Install dependencies from the repository root:
 
 ```sh
-yarn example start
+corepack enable
+corepack yarn install
 ```
 
-To run the example app on Android:
+This is a Yarn workspace. Do not generate an npm lockfile.
+
+## Generated Nitro code
+
+Run Nitrogen when a `*.nitro.ts` contract changes or on the first native build:
 
 ```sh
-yarn example android
+corepack yarn nitrogen
 ```
 
-To run the example app on iOS:
+Generated output is validated by the normal verification suite. Review it as
+carefully as handwritten bridge code.
+
+## Run the example
+
+The example consumes the local workspace package. JavaScript changes can
+refresh through Metro; native and Nitro-contract changes require a rebuild.
 
 ```sh
-yarn example ios
+corepack yarn example start
+corepack yarn example ios
+corepack yarn example android
 ```
 
-To confirm that the app is running with the new architecture, you can check the Metro logs for a message like this:
+Open [`example/ios/NitroFileViewerExample.xcworkspace`](example/ios/NitroFileViewerExample.xcworkspace)
+in Xcode after installing pods. Open `example/android` in Android Studio for
+Android native work.
+
+The example intentionally has no downloader or picker. Supply a local path,
+`file://` URL, or Android `content://` URI. Never add network fetching to make a
+fixture test pass.
+
+## Validation
+
+Run the repository gate before submitting:
 
 ```sh
-Running "NitroFileViewerExample" with {"fabric":true,"initialProps":{"concurrentRoot":true},"rootTag":1}
+corepack yarn verify
 ```
 
-Note the `"fabric":true` and `"concurrentRoot":true` properties.
+That command runs TypeScript, ESLint, JavaScript unit tests, fixture integrity,
+E2E-tooling checks, the shared native bridge/tooling tests, and npm-package
+boundary validation.
 
-Make sure your code passes TypeScript:
+Run the platform scopes affected by your change:
 
 ```sh
-yarn typecheck
+corepack yarn test:android
+corepack yarn test:android-lint
+corepack yarn test:ios-native
+corepack yarn test:libreoffice-bridge
+corepack yarn test:libreoffice-tooling
 ```
 
-To check for linting errors, run the following:
+Use the documented scripts under `scripts/e2e/` for device evidence. Report the
+exact build configuration, OS/API level, device or simulator identity, flow
+count, and fixture-integrity result. A simulator pass must not be described as
+physical-device evidence.
+
+## Fixtures and screenshots
+
+- Use synthetic or project-owned content only. Never commit a customer,
+  employer, or otherwise confidential document.
+- Add every fixture through the manifest and integrity workflow in
+  `fixtures/office`.
+- Keep fixtures deterministic, minimal, and free of remote resources.
+- Do not commit a real password. Fixture passwords are public test data and
+  must be documented as such.
+- Public screenshots must not contain personal paths, notifications,
+  credentials, tokens, or third-party copyrighted documents.
+- Keep high-resolution screenshot masters under
+  `docs/assets/screenshots/original` and optimized README variants under
+  `docs/assets/screenshots/readme`. These assets are intentionally excluded
+  from the npm package.
+
+## Code expectations
+
+- Preserve the local-only, read-only source contract.
+- Treat renderer input as untrusted and keep work bounded by the public options
+  snapshot.
+- Keep errors typed, deterministic, and free of source content, paths, native
+  exception text, passwords, cell values, and slide text.
+- Bind asynchronous work and callbacks to a viewer session/load generation.
+- Close native sessions, release security-scoped access, and remove temporary
+  sources on every success, error, cancel, replacement, and destruction path.
+- Build UI controls from native capability flags, not from filename guesses.
+- Add regression coverage for behavior changes on every affected platform.
+- Update the API, format, security, limitation, and release-readiness documents
+  when a contract or evidence statement changes.
+
+## Commit and pull-request guidance
+
+- Write a concise, imperative commit subject.
+- Explain the user-visible behavior and the security/lifecycle impact.
+- Include the commands you ran and their outcomes.
+- Link the issue or discussion when one exists.
+- Attach only scrubbed logs and synthetic fixtures.
+- Call out generated code, new dependencies, binary/runtime changes, licensing
+  obligations, and package-size changes explicitly.
+- Complete the pull-request template and keep all applicable checklist items
+  honest; an unchecked release gate is useful information.
+
+Maintainers may ask to split a pull request when independent changes require
+different reviewers or evidence.
+
+## Documentation-only changes
+
+Documentation changes still need:
 
 ```sh
-yarn lint
+corepack yarn lint
+corepack yarn test:package
+git diff --check
 ```
 
-To fix formatting errors, run the following:
+Verify every relative link and inspect rendered assets at their intended GitHub
+size.
 
-```sh
-yarn lint --fix
-```
+## Licence
 
-
-
-### Scripts
-
-The `package.json` file contains various scripts for common tasks:
-
-- `yarn`: setup project by installing dependencies.
-- `yarn typecheck`: type-check files with TypeScript.
-  - `yarn lint`: lint files with [ESLint](https://eslint.org/).
-    - `yarn example start`: start the Metro server for the example app.
-- `yarn example android`: run the example app on Android.
-- `yarn example ios`: run the example app on iOS.
-  
-### Sending a pull request
-
-> **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).
-
-When you're sending a pull request:
-
-- Prefer small pull requests focused on one change.
-- Verify that linters and tests are passing.
-- Review the documentation to make sure it looks good.
-- Follow the pull request template when opening a pull request.
-- For pull requests that change the API or implementation, discuss with maintainers first by opening an issue.
+By contributing, you agree that your contribution is licensed under the
+repository's [MIT License](LICENSE). Do not add third-party code, fonts,
+documents, or binary runtimes without compatible licensing, required notices,
+and source-availability documentation.

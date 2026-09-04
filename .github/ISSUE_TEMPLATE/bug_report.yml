@@ -1,67 +1,112 @@
-name: 🐛 Bug report
-description: Report a reproducible bug or regression in this library.
+name: Bug report
+description: Report a reproducible defect or regression in Nitro File Viewer.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        # Bug report
-
-        👋 Hi!
-
-        **Please fill the following carefully before opening a new issue ❗**
-        *(Your issue may be closed if it doesn't provide the required pieces of information)*
+        Thank you for the report. Use a synthetic/minimized document and redact
+        paths, tokens, signing data, and passwords. Report security issues through
+        the private advisory link instead of this public form.
   - type: checkboxes
     attributes:
-      label: Before submitting a new issue
-      description: Please perform simple checks first.
+      label: Before submitting
       options:
-        - label: I tested using the latest version of the library, as the bug might be already fixed.
+        - label: I searched existing issues and discussions for a duplicate.
           required: true
-        - label: I tested using a [supported version](https://github.com/reactwg/react-native-releases/blob/main/docs/support.md) of react native.
+        - label: I tested the latest available package or current main branch.
           required: true
-        - label: I checked for possible duplicate issues, with possible answers.
+        - label: My reproducer contains no confidential document, private data, token, or real password.
+          required: true
+        - label: This is not a vulnerability report.
           required: true
   - type: textarea
     id: summary
     attributes:
-      label: Bug summary
-      description: |
-        Provide a clear and concise description of what the bug is.
-        If needed, you can also provide other samples: error messages / stack traces, screenshots, gifs, etc.
+      label: Summary
+      description: What happened, and what did you expect?
     validations:
       required: true
   - type: input
     id: library-version
     attributes:
-      label: Library version
-      description: What version of the library are you using?
-      placeholder: "x.x.x"
-    validations:
-      required: true
-  - type: textarea
-    id: react-native-info
-    attributes:
-      label: Environment info
-      description: Run `react-native info` in your terminal and paste the results here.
-      render: shell
-    validations:
-      required: true
-  - type: textarea
-    id: steps-to-reproduce
-    attributes:
-      label: Steps to reproduce
-      description: |
-        You must provide a clear list of steps and code to reproduce the problem.
-      value: |
-        1. …
-        2. …
+      label: Package version or commit
+      placeholder: 1.0.0-rc.1 or full commit SHA
     validations:
       required: true
   - type: input
-    id: reproducible-example
+    id: react-native-version
     attributes:
-      label: Reproducible example repository 
-      description: Please provide a link to a repository on GitHub with a reproducible example.
+      label: React Native and Nitro Modules versions
+      placeholder: React Native 0.87.0; Nitro Modules 0.36.5
     validations:
       required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - iOS simulator
+        - iOS physical device
+        - Android emulator
+        - Android physical device
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and build
+      description: Include OS/API version, device model, ABI, New Architecture status, Debug/Release, and optional-engine status.
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: family
+    attributes:
+      label: Document family
+      options:
+        - PDF
+        - DOC or DOCX
+        - RTF or ODT
+        - TXT or Markdown
+        - XLS, XLSX, or ODS
+        - CSV or TSV
+        - PPT, PPTX, PPS, PPSX, or ODP
+        - Package build or integration
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal reproduction
+      value: |
+        1. Obtain the synthetic local fixture at …
+        2. Mount NitroFileViewer with …
+        3. Observe …
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source and options
+      description: Show a minimal local URI shape and viewer options. Redact personal path segments.
+      render: tsx
+    validations:
+      required: true
+  - type: textarea
+    id: events
+    attributes:
+      label: Events, error code, and capabilities
+      description: Include bounded/scrubbed onReady, onProgress, or onError data. Do not paste document content.
+      render: text
+  - type: input
+    id: reproduction
+    attributes:
+      label: Minimal reproduction repository or synthetic fixture link
+      description: A small public repository is strongly preferred for native build failures.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Add scrubbed logs or screenshots and state whether the issue reproduces in the example app.
