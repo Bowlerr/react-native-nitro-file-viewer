@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "fixtureOnly": false,
+  "status": "UNSIGNED_NON_PUBLISHABLE",
+  "pod": {
+    "name": "NitroFileViewerLibreOfficeRuntime",
+    "version": "1.0.0-rc.1",
+    "platform": "ios",
+    "minimumVersion": "15.1",
+    "sourceUrl": "https://github.com/chrisbowler/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+    "archiveName": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+    "podspecName": "NitroFileViewerLibreOfficeRuntime.podspec"
+  },
+  "engine": {
+    "repository": "https://gerrit.collaboraoffice.com/online",
+    "revision": "4fc9205507bc015076ef729ea33bde5fefff8c22",
+    "curlVersion": "8.21.0",
+    "securityPatchSha256": "4f9b066a1ade9adb48a63b8685255f7dcd7e9e6cb0bf47746362ebc97a3d0387",
+    "iosCompatibilityPatchSha256": "2b4b1633271f5a1063a222b17f6f03402484d1d5f2636112dbffbf864afd6a8d"
+  },
+  "runtime": {
+    "deviceSlices": ["ios-arm64"],
+    "simulatorSlices": ["ios-arm64-stub", "ios-x86_64-stub"],
+    "simulatorOfficeRendering": false,
+    "runtimeTreeSha256": "d3f95d2465f61e751849b183964796100560cff34adc26af87943ccd8129208e",
+    "runtimeFileCount": 2593,
+    "nativeLibraryCount": 355
+  },
+  "files": [
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json",
+      "role": "provenance",
+      "bytes": 794,
+      "sha256": "17920f99e60ea4f1d4d4029e242cd7b4d60ca4b676b2a85807324ec5223de276"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json.sha256",
+      "role": "sha256-sidecar",
+      "bytes": 65,
+      "sha256": "22e811e640fe40667c530d626815e30a5aa919811a5025c490cb4be10686abf7"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json",
+      "role": "runtime-sbom",
+      "bytes": 2666922,
+      "sha256": "3f8db37ad2b2bad8b7ef5b192814b90667d15404bee0e74ee605658750c0a84a"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json.sha256",
+      "role": "sha256-sidecar",
+      "bytes": 65,
+      "sha256": "93cb8ee2a85185af2b0c107c1cabcdbb03594bd76814855ae1c4220e2bc0c1ce"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-source-link-sbom.cdx.json",
+      "role": "source-link-sbom",
+      "bytes": 770630,
+      "sha256": "2486701d65988a562bb3963024d52062aad8ec464fb1e3bd29a92e27df1efa6b"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-source-link-sbom.cdx.json.sha256",
+      "role": "sha256-sidecar",
+      "bytes": 65,
+      "sha256": "f74ea9b8a27bc2e4535d3d67f997d97b06d2a3cba19378484d078aa3ef79a32c"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+      "role": "runtime-archive",
+      "bytes": 244179247,
+      "sha256": "7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip.sha256",
+      "role": "sha256-sidecar",
+      "bytes": 65,
+      "sha256": "ef6260706fbbb9b3d48f86665321eceae574615d61eb1b6fba8dee3e52e1ddaa"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime.podspec",
+      "role": "podspec",
+      "bytes": 935,
+      "sha256": "9507fdeaf35b2853056b9966ddbbcbb5b21d3d9c485c684c5468e19aea0d12c0"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime.podspec.sha256",
+      "role": "sha256-sidecar",
+      "bytes": 65,
+      "sha256": "50126c5629a36a6823688919877f641591ae256c5ffb23897131e73a54959ea9"
+    },
+    {
+      "name": "checksums.sha256",
+      "role": "primary-ledger",
+      "bytes": 612,
+      "sha256": "9be304f879e56898adbb6049acec5210e06ff949ccd58e25e96266f3f423f683"
+    }
+  ],
+  "primaryFiles": [
+    "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+    "NitroFileViewerLibreOfficeRuntime.podspec",
+    "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json",
+    "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-source-link-sbom.cdx.json",
+    "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json"
+  ],
+  "sbom": {
+    "format": "CycloneDX",
+    "specVersion": "1.6",
+    "componentCount": 2593
+  },
+  "sourceLinkSbom": {
+    "format": "CycloneDX",
+    "specVersion": "1.6",
+    "componentCount": 637,
+    "linkInputCount": 355,
+    "observedSourceCount": 94,
+    "unmappedLinkInputCount": 0
+  },
+  "output": {
+    "fileCount": 11,
+    "totalBytes": 247619465,
+    "signatureFiles": 0
+  },
+  "gates": {
+    "releaseReady": false,
+    "productionSigned": false,
+    "legalApproved": false,
+    "uploadAuthorized": false,
+    "publicationAuthorized": false
+  },
+  "operations": {
+    "network": false,
+    "upload": false,
+    "publication": false
+  }
+}

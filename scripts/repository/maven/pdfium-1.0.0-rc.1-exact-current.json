@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "manifestId": "pdfium-1.0.0-rc.1-exact-current",
+  "fixtureOnly": false,
+  "sourceDateEpoch": 1577836800,
+  "coordinate": {
+    "group": "io.github.chrisbowler",
+    "artifact": "nitro-file-viewer-pdfium-runtime",
+    "version": "1.0.0-rc.1",
+    "gav": "io.github.chrisbowler:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1",
+    "path": "io/github/chrisbowler/nitro-file-viewer-pdfium-runtime/1.0.0-rc.1",
+    "stem": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1"
+  },
+  "frozenState": {
+    "unsigned": true,
+    "nonPublishable": true,
+    "releaseReady": false,
+    "publicationApproved": false,
+    "publicationAuthorized": false,
+    "productionSigned": false,
+    "uploadPerformed": false,
+    "legalDecision": "not-approved"
+  },
+  "maven": {
+    "auditedRootNames": [
+      "maven-current-identity-combined-a-20260901",
+      "maven-current-identity-combined-b-20260901"
+    ],
+    "fileCount": 23,
+    "ledgerEntries": 22,
+    "bytes": 459090579,
+    "treeSha256": "22411d3874cef535080436f5759388a736c29b03e77cb56b63cfdb7004b0d9a2",
+    "ledger": {
+      "path": "SHA256SUMS",
+      "bytes": 4173,
+      "sha256": "3845a3ce1f865b79bf427dfede95bcead19782cedd800b28af0532a3885672f5"
+    },
+    "coordinateFileCount": 11,
+    "coordinateLedger": {
+      "path": "checksums.sha256",
+      "bytes": 595,
+      "sha256": "dbc91ff489f23d52e5249fc244a28216b42052f65bb531c7056e8d3be3a01c75"
+    },
+    "primaryArtifacts": [
+      {
+        "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.aar",
+        "bytes": 12448019,
+        "sha256": "24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625"
+      },
+      {
+        "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.pom",
+        "bytes": 1172,
+        "sha256": "73e2df2c17588c9847386268c8ee202cdae1d2e904d84698b96c4a551157d008"
+      },
+      {
+        "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.module",
+        "bytes": 850,
+        "sha256": "34843e7e03eff60149ede5c05d90a2f758dde8a8be35c0834ff07fbf3a016e20"
+      },
+      {
+        "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-sbom.cdx.json",
+        "bytes": 1302,
+        "sha256": "a65ef79607d0994f3ddfe212899f76823ec4690d2f645e72a9883bd4f1099f63"
+      },
+      {
+        "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-provenance.json",
+        "bytes": 1363,
+        "sha256": "470af3a9d8639f60c2844567fa0326e75e7fecf160cafc896efb111d398f120c"
+      }
+    ],
+    "aarModuleDigests": {
+      "sha1": "2a48f1c368b0ea81c45db47610a0c426dcdce001",
+      "sha256": "24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625",
+      "sha512": "67443674abef177c336524d04f8aeac5c2bb40d383b4de29249a7010fefc977274adc50a9a9d4558f394f7d6f358fcd8223a71b6efca4d836cc85978601834fc"
+    }
+  },
+  "aar": {
+    "entryCount": 30,
+    "sortedEntryNamesSha256": "25fa01f0b4b4c719d1551d1076aac9fe44646174fdfc083432ad867ea92f6e2e",
+    "manifestMinSdk": 24,
+    "distributionMinimumAndroidApi": 23,
+    "noticeCount": 18,
+    "nativeLibraries": {
+      "arm64-v8a": "08bee56a43d9c27cd01ebd6ffb988101c6b6cd258c05478ab971952d81399887",
+      "armeabi-v7a": "abe487b8093f5bc3a58286a3a2f785c1fa9e43769e2d935ca888a72abf8c9278",
+      "x86_64": "cd1ff34c46dd9c78e19ee591f3a1f556d2b5478402bbe549a44200d42dc6bf7b",
+      "x86": "b09db67cb1186b5709b5c0d19593f4bd6b1f3a9ce30e31c4abe93ccb37c734ed"
+    }
+  },
+  "pdfium": {
+    "version": "154.0.8021.0",
+    "sourceRepository": "https://pdfium.googlesource.com/pdfium",
+    "sourceBranch": "chromium/8021",
+    "sourceRevision": "784a524ddaa26d86c0f499625b97902095c26dfe",
+    "binaryRepository": "https://github.com/bblanchon/pdfium-binaries",
+    "binaryReleaseTag": "chromium/8021",
+    "binaryRevision": "9dd99a8991bed3a2f37658a31bcd5b403800fd03",
+    "licenseExpression": "MIT AND BSD-3-Clause AND Apache-2.0"
+  },
+  "upstream": {
+    "auditedRootName": "pdfium-android-154.0.8021.0-upstream-20260826",
+    "fileCount": 5,
+    "bytes": 12919762,
+    "canonicalLedgerSha256": "4d05695e5727599a1722ea48f98939e2484d1da3da9aa779ae711f4966e8cb5f",
+    "sourceArchive": "pdfium-android-arm64.tgz",
+    "headerCount": 24,
+    "sortedHeaderNamesSha256": "7c75d21b5cd23205f5d43d62df5cb541bf6e81ae5c4052a78291aad28ea37a1c",
+    "files": [
+      {
+        "name": "pdfium-android-arm.tgz",
+        "bytes": 2802377,
+        "sha256": "43200e74a591f6971798859efc8dd60ec39e0cdfb34caea207129b8f9180eff8"
+      },
+      {
+        "name": "pdfium-android-arm64.tgz",
+        "bytes": 3357611,
+        "sha256": "7d36c0ccbc436ec5ae0ba7ee4fff6c54d2766b7d9c4108b38b6a546a9a04ac8f"
+      },
+      {
+        "name": "pdfium-android-x64.tgz",
+        "bytes": 3466689,
+        "sha256": "e90fc32f0bfcf398b9312d430abab1e202062bc78f97008b48ce468e5f907161"
+      },
+      {
+        "name": "pdfium-android-x86.tgz",
+        "bytes": 3274917,
+        "sha256": "0369e0dc5cd8b2ea96ad3dd391aee9fd84223832b2150711caf2b1b297e04d2e"
+      },
+      {
+        "name": "pdfium-attestation.json",
+        "bytes": 18168,
+        "sha256": "b3bdb5747e5f464787a5045a4f6e4e4836037abfed57251dcbfa1143da942620"
+      }
+    ]
+  },
+  "releaseEvidence": {
+    "manifestH": {
+      "name": "manifest.json",
+      "bytes": 17666,
+      "sha256": "897446744a104064edfc3212cb9b6736d1793ee6749f123f4d53a006002b445c"
+    }
+  },
+  "legalReview": {
+    "handoff": {
+      "name": "legal-review-handoff.json",
+      "bytes": 110810,
+      "sha256": "4c51a2059228aa41996be0cb5ea4a79dcb5de0e52900b30a22a27476ad30b52c"
+    }
+  },
+  "output": {
+    "bundleName": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-unsigned-central-bundle.zip",
+    "publishedPrimaryCount": 7,
+    "bundleEntryCount": 35,
+    "checksumAlgorithms": ["md5", "sha1", "sha256", "sha512"]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "authorizationId": null,
+  "scope": "maven-central-production-signing",
+  "decision": "not-approved",
+  "productionSigningAuthorized": false,
+  "coordinate": null,
+  "exactManifestSha256": null,
+  "unsignedBundleSha256": null,
+  "unsignedPreparationReceiptSha256": null,
+  "signingKeyFingerprint": null,
+  "legalReview": {
+    "decision": "not-approved",
+    "evidenceSha256": null,
+    "approvedBy": null,
+    "approvedAt": null
+  },
+  "releaseApproval": {
+    "decision": "not-approved",
+    "evidenceSha256": null,
+    "approvedBy": null,
+    "approvedAt": null
+  },
+  "externalOperations": {
+    "uploadAuthorized": false,
+    "publicationAuthorized": false
+  }
+}

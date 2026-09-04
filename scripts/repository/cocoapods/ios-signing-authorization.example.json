@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "authorizationId": null,
+  "scope": "ios-runtime-release-asset-signing",
+  "decision": "not-approved",
+  "productionSigningAuthorized": false,
+  "exactManifestSha256": "0a85952d67d0867c2d39b4a8aa2d2e4f4fe0c2f80b4057788bf65d28b9e44446",
+  "releaseRoot": {
+    "fileCount": 11,
+    "totalBytes": 247619465,
+    "archive": {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1.zip",
+      "bytes": 244179247,
+      "sha256": "7315a74dd013ae417ef050494944a5afbb45d37f3365253036d3a4a5d37bb7c3"
+    },
+    "podspec": {
+      "name": "NitroFileViewerLibreOfficeRuntime.podspec",
+      "bytes": 935,
+      "sha256": "9507fdeaf35b2853056b9966ddbbcbb5b21d3d9c485c684c5468e19aea0d12c0"
+    },
+    "runtimeSbom": {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-sbom.cdx.json",
+      "bytes": 2666922,
+      "sha256": "3f8db37ad2b2bad8b7ef5b192814b90667d15404bee0e74ee605658750c0a84a"
+    },
+    "sourceLinkSbom": {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-source-link-sbom.cdx.json",
+      "bytes": 770630,
+      "sha256": "2486701d65988a562bb3963024d52062aad8ec464fb1e3bd29a92e27df1efa6b"
+    },
+    "provenance": {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.0-rc.1-provenance.json",
+      "bytes": 794,
+      "sha256": "17920f99e60ea4f1d4d4029e242cd7b4d60ca4b676b2a85807324ec5223de276"
+    }
+  },
+  "signingKeyFingerprint": null,
+  "legalReview": {
+    "decision": "not-approved",
+    "evidenceSha256": null,
+    "approvedBy": null,
+    "approvedAt": null
+  },
+  "releaseApproval": {
+    "decision": "not-approved",
+    "evidenceSha256": null,
+    "approvedBy": null,
+    "approvedAt": null
+  },
+  "externalOperations": {
+    "uploadAuthorized": false,
+    "publicationAuthorized": false
+  }
+}

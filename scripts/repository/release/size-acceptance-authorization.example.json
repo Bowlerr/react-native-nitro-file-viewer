@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "authorizationId": "example-not-approved-release-size-acceptance",
+  "scope": "release-size-baseline-acceptance",
+  "decision": "not-approved",
+  "release": "1.0.0-rc.1",
+  "acceptedBy": null,
+  "acceptedAt": null,
+  "signingKeyFingerprint": null,
+  "proposalSha256": "7839af3fbad8a8366205258e9f91338d20f1300e9bf19956c660dba01ae8c28c",
+  "candidateManifestSha256": "4b65c6c93db8c3baaf58021c8c258aa231132410c15904ceb76e3ba1eb85f17e",
+  "finalEvidenceSha256": null,
+  "maximumGrowthBasisPoints": 500,
+  "artifactCount": 9,
+  "externalOperations": {
+    "uploadAuthorized": false,
+    "publicationAuthorized": false
+  }
+}
