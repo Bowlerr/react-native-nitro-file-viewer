@@ -22,14 +22,13 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest K is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260904-k`. Its 17,437-byte
-manifest is `6fa77d3e6482561c2fb35c84af383d67e6ca65c38723ebc994b05a3d47d078ec`;
-it binds and replays immutable Manifest J plus fresh exact-current RN 0.82 npm
-Android and RN 0.87 Yarn Android/iOS build-only evidence. Manifest J remains
-unchanged at `b353abf9…`, with Manifest I as its immutable predecessor.
-Manifest K grants no release,
-signing, upload, device, or publication authority.
+The current additive HOLD Manifest L is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260904-l`. Its 24,792-byte
+manifest is `f1a335008ab6fed2155b156edcc37cc4dae35301f93b7666ef525c2de9287be7`;
+it binds 65 artifacts and replays immutable Manifest K plus the completed
+exact-current RN 0.82/0.87 npm/Yarn Android/iOS build-only matrix. Manifest K
+remains unchanged at `6fa77d3e…`, with Manifest J as its immutable predecessor.
+Manifest L grants no release, signing, upload, device, or publication authority.
 
 ## Completed current-candidate evidence
 
@@ -45,7 +44,18 @@ signing, upload, device, or publication authority.
 - Fresh exact-current RN 0.82 npm Android build-only consumer: all 354 package
   files match before and after build; unsigned Release AAB `e86664ba…` and APK
   `bf0241d…` pass manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
-  checks. RN 0.82 npm iOS and RN 0.82 Yarn remain pending.
+  checks.
+- Fresh exact-current RN 0.82 npm iOS build-only consumer: all 354 package
+  files match and four unsigned generic Release/Debug `iphoneos` and
+  `iphonesimulator` builds pass. No physical device or booted Simulator was
+  used.
+- Fresh exact-current RN 0.82 Yarn Android and iOS build-only consumers pass
+  with Yarn 4.11 immutable/offline installation and all 354 package files
+  unchanged. Android emits unsigned Release AAB `5286a7a6…` and APK
+  `ef53bdc4…`, with manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
+  checks passing before the SSD floor guard stopped later work; space was
+  recovered before the evidence was sealed. iOS passes all four unsigned
+  generic builds. No device or booted Simulator was used.
 - Fresh exact-current RN 0.87 Yarn Android and iOS build-only consumers pass
   with Yarn 4.11 immutable/offline installation and all 354 package files
   unchanged. Android emits unsigned Release AAB `6e20518f…` and APK
@@ -65,9 +75,9 @@ signing, upload, device, or publication authority.
   `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
 - The single full local `corepack yarn verify` batch passes, including all 57
   isolated unit-test files and the exact 354-file package boundary. Private
-  GitHub Actions run `33906891265` also passes Android, iOS, package/fixture,
-  and lint/typecheck jobs at exact namespace-refrozen commit
-  `e5d88796e07578941e1155e06eaa92429d336641`.
+  GitHub Actions run `33915676550` also passes Android, iOS, package/fixture,
+  and lint/typecheck jobs at commit
+  `dd934cc0a278e3783fa332e47d86d4dfcee1c102`.
 
 ## Immutable historical boundary
 
@@ -79,15 +89,14 @@ signing, upload, device, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–J and every sealed failure remain immutable historical evidence.
-  Manifest K is the additive current namespace-refrozen HOLD record; later
+- Manifests A–K and every sealed failure remain immutable historical evidence.
+  Manifest L is the additive current namespace-refrozen HOLD record; later
   proof, if justified, is additive only.
 
 ## Remaining release blockers
 
 - exact-current physical-device correctness, security, accessibility,
   performance, lifecycle, and compatibility matrices;
-- RN 0.82 npm iOS and RN 0.82 Yarn Android/iOS compatibility bindings;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
