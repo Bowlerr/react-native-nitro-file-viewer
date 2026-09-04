@@ -52,10 +52,13 @@ It replays integrity only and grants no release or publication authority.
 - Two local Maven stagings, two corresponding-source packets, two unsigned
   Central preparations per coordinate, and two iOS release roots reopen
   independently. All publication roots contain zero production signatures.
-- The last pre-hygiene `corepack yarn verify` passed 60 isolated test files,
-  four README examples, 40 fixtures, 55 Android dry-run flows, package boundary
-  checks, and real disposable-key signing tests. Repository hygiene requires a
-  fresh full run and isolated-checkout run before this statement is updated.
+- The post-hygiene `corepack yarn verify` passed once for the complete logical
+  batch, including 57 isolated test files, four README examples, all 40
+  fixtures, 55 Android dry-run flows, package-boundary checks, and disposable
+  test-key signing checks. A detached clean checkout then passed 29 focused
+  repository/package/readiness tests and independently verified all 40
+  fixtures; generated `node_modules`, `lib`, and `nitrogen` output remained
+  ignored.
 
 ## Immutable historical boundary
 
