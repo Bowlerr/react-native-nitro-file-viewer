@@ -20,10 +20,24 @@
                ReferencedContainer = "container:NitroFileViewerExample.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A10000000000000000000008"
+               BuildableName = "NitroFileViewerExampleUITests.xctest"
+               BlueprintName = "NitroFileViewerExampleUITests"
+               ReferencedContainer = "container:NitroFileViewerExample.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
-      buildConfiguration = "Debug"
+      buildConfiguration = "Release"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
@@ -32,9 +46,9 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "NitroFileViewerExampleTests.xctest"
-               BlueprintName = "NitroFileViewerExampleTests"
+               BlueprintIdentifier = "A10000000000000000000008"
+               BuildableName = "NitroFileViewerExampleUITests.xctest"
+               BlueprintName = "NitroFileViewerExampleUITests"
                ReferencedContainer = "container:NitroFileViewerExample.xcodeproj">
             </BuildableReference>
          </TestableReference>

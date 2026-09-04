@@ -15,6 +15,12 @@ if linkage != nil
 end
 
 target 'NitroFileViewerExample' do
+  staged_runtime_pod = ENV['NFV_IOS_STAGED_RUNTIME_POD_PATH']
+  if staged_runtime_pod != nil
+    raise 'NFV_IOS_STAGED_RUNTIME_POD_PATH must be absolute' unless staged_runtime_pod.start_with?('/')
+    pod 'NitroFileViewerLibreOfficeRuntime', :path => staged_runtime_pod
+  end
+
   config = use_native_modules!
 
   use_react_native!(
