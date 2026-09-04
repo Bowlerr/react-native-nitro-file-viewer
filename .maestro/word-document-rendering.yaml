@@ -1,0 +1,34 @@
+appId: nitrofileviewer.example
+name: Render and search a local Word document
+tags:
+  - office-engine
+  - word
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- extendedWaitUntil:
+    visible: 'Rendered document viewport'
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: 'search-input'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'search-input'
+- inputText: '${SEARCH_QUERY}'
+- tapOn:
+    id: 'search-find-button'
+- extendedWaitUntil:
+    visible: '${SEARCH_RESULT_TEXT}'
+    timeout: 30000
+- takeScreenshot: 'word-rendered-and-searchable'
+- assertVisible:
+    id: 'viewer-surface'

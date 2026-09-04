@@ -1,0 +1,55 @@
+appId: nitrofileviewer.example
+name: iOS DOC and DOCX real-engine matrix
+tags:
+  - ios
+  - office-engine
+  - word
+  - encryption
+  - offline
+---
+- runFlow:
+    file: word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document.doc'
+      READY_TEXT: 'Ready · DOC'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'
+- runFlow:
+    file: word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document.docx'
+      READY_TEXT: 'Ready · DOCX'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'
+- runFlow:
+    file: password-word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document-password.doc'
+      DOCUMENT_PASSWORD: 'nitro-viewer'
+      READY_TEXT: 'Ready · DOC'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'
+- runFlow:
+    file: password-word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document-password.docx'
+      DOCUMENT_PASSWORD: 'nitro-viewer'
+      READY_TEXT: 'Ready · DOCX'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'
+- runFlow:
+    file: password-word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document-unicode-password.doc'
+      DOCUMENT_PASSWORD: 'nitro-文書-🔐'
+      READY_TEXT: 'Ready · DOC'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'
+- runFlow:
+    file: password-word-document-rendering.yaml
+    env:
+      DOCUMENT_URI: 'fixture://document-unicode-password.docx'
+      DOCUMENT_PASSWORD: 'nitro-文書-🔐'
+      READY_TEXT: 'Ready · DOCX'
+      SEARCH_QUERY: 'NFV-SECOND-PAGE'
+      SEARCH_RESULT_TEXT: 'Search result 1 of 1'

@@ -1,0 +1,58 @@
+appId: nitrofileviewer.example
+name: Verify PDF metadata, outline, and links on Android
+tags:
+  - android
+  - pdf
+  - metadata
+  - links
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- extendedWaitUntil:
+    visible: 'Nitro File Viewer PDF capability fixture · Nitro File Viewer contributors'
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'Document outline, 2 items'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Internal link to page 2'
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'External link to example.com'
+    timeout: 30000
+- tapOn: 'Internal link to page 2'
+- extendedWaitUntil:
+    visible: 'Page 2 of 2'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'page-previous-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'page-previous-button'
+- extendedWaitUntil:
+    visible: 'Page 1 of 2'
+    timeout: 30000
+- tapOn: 'Document outline, 2 items'
+- extendedWaitUntil:
+    visible: '.*Details — page 2'
+    timeout: 15000
+- tapOn: '.*Details — page 2'
+- scrollUntilVisible:
+    element: 'Page 2 of 2'
+    direction: UP
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'Page 2 of 2'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'

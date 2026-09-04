@@ -1,0 +1,15 @@
+appId: nitrofileviewer.example
+name: Open a local document
+tags:
+  - matrix
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "source-uri-input"
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- takeScreenshot: "open-local-document-rendered"

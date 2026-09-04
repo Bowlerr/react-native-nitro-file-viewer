@@ -1,0 +1,48 @@
+appId: nitrofileviewer.example
+name: Keep hidden worksheets out of tabs while allowing explicit navigation
+tags:
+  - spreadsheet
+  - hidden-parts
+  - office-engine
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${DOCUMENT_URI}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible: 'Rendered document viewport'
+    timeout: 90000
+- assertVisible: 'Summary, worksheet 1 of 1'
+- assertNotVisible: 'Data 2026, worksheet 2 of 2'
+- scrollUntilVisible:
+    element:
+      id: 'worksheet-second-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'worksheet-second-button'
+- extendedWaitUntil:
+    visible: 'Worksheet · Data 2026'
+    timeout: 30000
+- assertNotVisible: 'Data 2026, worksheet 2 of 2'
+- scrollUntilVisible:
+    element:
+      id: 'worksheet-first-button'
+    direction: LEFT
+    timeout: 15000
+- tapOn:
+    id: 'worksheet-first-button'
+- extendedWaitUntil:
+    visible: 'Worksheet · Summary'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'

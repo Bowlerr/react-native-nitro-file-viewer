@@ -1,0 +1,15 @@
+appId: nitrofileviewer.example
+name: Verify fixture source integrity after rendering
+tags:
+  - office-engine
+  - source-integrity
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'e2e-fixture-integrity'
+    timeout: 15000
+- assertVisible: 'E2E fixture integrity verified'
+- takeScreenshot: 'fixture-source-integrity-verified'

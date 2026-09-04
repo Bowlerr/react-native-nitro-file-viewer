@@ -1,0 +1,13 @@
+appId: nitrofileviewer.example
+---
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${DOCUMENT_URI}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible: '${READY_TEXT}'
+    timeout: 90000
+- assertVisible:
+    id: 'viewer-surface'

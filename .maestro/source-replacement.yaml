@@ -1,0 +1,31 @@
+appId: nitrofileviewer.example
+name: Replace an in-flight local source
+tags:
+  - lifecycle
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${FIRST_DOCUMENT_URI}'
+- tapOn:
+    id: 'source-open-button'
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${SECOND_DOCUMENT_URI}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible: '${SECOND_READY_TEXT}'
+    timeout: 90000
+- assertNotVisible: '${FIRST_READY_TEXT}'
+- assertVisible:
+    id: 'viewer-surface'
+- takeScreenshot: 'source-replacement-complete'

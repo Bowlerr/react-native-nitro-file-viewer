@@ -1,0 +1,36 @@
+appId: nitrofileviewer.example
+name: Search a local document on Android
+tags:
+  - android
+  - interaction
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "source-uri-input"
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- scrollUntilVisible:
+    element:
+      id: "search-input"
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: "search-input"
+- inputText: "${SEARCH_QUERY}"
+- tapOn:
+    id: "search-find-button"
+- extendedWaitUntil:
+    visible: "${SEARCH_RESULT_TEXT}"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "search-next-button"
+    timeout: 15000
+- tapOn:
+    id: "search-next-button"
+- assertVisible:
+    id: "viewer-surface"

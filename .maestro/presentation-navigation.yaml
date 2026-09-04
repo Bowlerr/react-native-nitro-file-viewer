@@ -1,0 +1,70 @@
+appId: nitrofileviewer.example
+name: Navigate and present a local slide deck
+tags:
+  - interaction
+  - presentation
+  - office-engine
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${DOCUMENT_URI}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible: 'Rendered document viewport'
+    timeout: 90000
+- assertVisible: 'Slide thumbnails'
+- scrollUntilVisible:
+    element:
+      id: 'slide-next-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'slide-next-button'
+- extendedWaitUntil:
+    visible: 'Slide 2 of 2'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'presentation-enter-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'presentation-enter-button'
+- extendedWaitUntil:
+    visible: 'Entering presentation mode…'
+    timeout: 15000
+- assertNotVisible: 'Slide thumbnails'
+- assertVisible:
+    id: 'viewer-surface'
+- tapOn:
+    id: 'presentation-exit-button'
+- extendedWaitUntil:
+    visible: 'Exiting presentation mode…'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'Slide thumbnails'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'search-input'
+    direction: LEFT
+    timeout: 15000
+- tapOn:
+    id: 'search-input'
+- inputText: '${SEARCH_QUERY}'
+- tapOn:
+    id: 'search-find-button'
+- extendedWaitUntil:
+    visible: '${SEARCH_RESULT_TEXT}'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'

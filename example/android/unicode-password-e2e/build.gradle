@@ -1,0 +1,31 @@
+apply plugin: "com.android.application"
+
+android {
+    namespace "nitrofileviewer.unicodeinput"
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId "nitrofileviewer.unicodeinput.test"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        testApplicationId "nitrofileviewer.unicodeinput.test"
+        testInstrumentationRunner "nitrofileviewer.unicodeinput.UnicodePasswordInstrumentation"
+        testInstrumentationRunnerArguments targetPackage: "nitrofileviewer.example"
+    }
+    signingConfigs {
+        e2e {
+            storeFile file("../app/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.e2e
+            minifyEnabled false
+        }
+    }
+}

@@ -1,0 +1,39 @@
+appId: nitrofileviewer.example
+name: Navigate and zoom a local PDF
+tags:
+  - interaction
+  - pdf
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "source-uri-input"
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- extendedWaitUntil:
+    visible:
+      id: "page-next-button"
+    timeout: 15000
+- tapOn:
+    id: "page-next-button"
+- extendedWaitUntil:
+    visible: "Page 2 of 2"
+    timeout: 30000
+- tapOn:
+    id: "pdf-display-mode-button"
+- swipe:
+    start: 90%, 31%
+    end: 25%, 31%
+    duration: 500
+- extendedWaitUntil:
+    visible:
+      id: "zoom-2x-button"
+    timeout: 15000
+- tapOn:
+    id: "zoom-2x-button"
+- assertVisible:
+    id: "viewer-surface"
+- takeScreenshot: "pdf-navigation-and-zoom"

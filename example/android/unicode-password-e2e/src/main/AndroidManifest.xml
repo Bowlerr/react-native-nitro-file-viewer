@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-sdk android:targetSandboxVersion="1" />
+
+    <instrumentation
+        android:name="nitrofileviewer.unicodeinput.UnicodePasswordInstrumentation"
+        android:targetPackage="nitrofileviewer.example"
+        android:functionalTest="true"
+        android:handleProfiling="false" />
+
+    <application
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:label="NitroFileViewer Unicode E2E" />
+</manifest>

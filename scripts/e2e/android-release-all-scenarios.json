@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "scope": "android-release-all",
+  "expectedFlowCount": 55,
+  "supportDefinitions": [
+    {
+      "path": "scripts/e2e/run-maestro-matrix.mjs",
+      "sha256": "c87ed878b695452ff357a3187e2a3c1ebe7635113c935d40d00b0e8517f9176a"
+    },
+    {
+      "path": ".maestro/subflows/open-local-document.yaml",
+      "sha256": "7c66781ee328c387aafdaecc3a48c5809a8a6d7b5af2191fbeff919ff3adb5b3"
+    },
+    {
+      "path": "scripts/e2e/android-unicode-accessibility-evidence.mjs",
+      "sha256": "c2622df79ec8c2dc0a87af62023f146b0c27564be2d2f6536717264cc42eafc9"
+    }
+  ],
+  "flowDefinitions": [
+    {
+      "kind": "maestro",
+      "path": ".maestro/fixture-source-integrity.yaml",
+      "sha256": "da052ad7851b7acfdf3c7abf2854afdf36ee201e0489b6996dba43d7a34b6366"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/office-document-rendering.yaml",
+      "sha256": "dd14e27b0ff90918e65be2964459200eefc20a00d7f75d7dbae36ec57a678fcd"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/open-local-document.yaml",
+      "sha256": "0d5234dac2c64fb121d6a7e48fbfe761629019edef543345398e967bc5b3ebfa"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/password-local-document.yaml",
+      "sha256": "b5833d5b34f9eab90a469dba08b00684d4f5112100ffe1c43406f743c91541b6"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/password-office-document-rendering.yaml",
+      "sha256": "a2b47dc81f8e97b179bb216f4b3bac783dbe8197ca84dbba90ddbd5ada120176"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/password-word-document-rendering.yaml",
+      "sha256": "c31818b41a714e956019f9a7b31ce124513c109700a6411985e4cc340b862967"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/pdf-capabilities-android.yaml",
+      "sha256": "4351e22c6d1e80d36b041b131996d64d6ffa66b0afbfbb56513aa96238dde3b1"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/pdf-navigation-android.yaml",
+      "sha256": "42ce93e3cf9db5b1ff622e6f87f9b59ec3d62cada95e20a3c78be27a62312177"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/presentation-hidden-navigation.yaml",
+      "sha256": "1723714da0ac1ab06896fc5206e22a29b855ac56624985ecb77f794b405a718a"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/presentation-navigation.yaml",
+      "sha256": "fd223f683141efcc785b1d025ce51a176a03b5d819094a68ba0c00e0bb08e5c1"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/presentation-show-navigation.yaml",
+      "sha256": "f665e8482ec6d5ba44d25d5ba479b31b0e472f2bd9d5a1ccea59d4894efcb5db"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/search-local-document-android.yaml",
+      "sha256": "b8a2253bba91ec9682970581f09e18670a2c1a3acb8383b17778b5825f56df38"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/search-pdf-local-document-android.yaml",
+      "sha256": "937e91b92f0053125f6cc7ac311b31f0c4eb6fc25f0dd5f4e05cc267ef984df1"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/source-replacement.yaml",
+      "sha256": "af530dfac36a5c4a7301142301b714b0bdc072135c4adf891ca1ae13dd727e31"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/spreadsheet-hidden-navigation.yaml",
+      "sha256": "cb38015e1dece545306fe6f1effc014be5e6b051f4728d3b4c4fb3092d346265"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/spreadsheet-navigation.yaml",
+      "sha256": "0db5f92f4b2423aa183a3d4d61d12c30d7eeca5445e9f06b2ade73185da2b99b"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/theme-reload-cleanup.yaml",
+      "sha256": "42a46586000f51bac7d1a3c07876bf8474cd37d3b865d3e2043a0a23b036d30a"
+    },
+    {
+      "kind": "maestro",
+      "path": ".maestro/word-document-rendering.yaml",
+      "sha256": "70818786ee144e64bdf2918739a042399f5f7e0f7f97d5b14073be98525c652c"
+    },
+    {
+      "kind": "android-instrumentation",
+      "path": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java",
+      "sha256": "93fa10c539dfcab18c96b3188e3657127c19ef6e07775f864e9fe512468f97f7"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "open-document.pdf",
+      "definition": ".maestro/open-local-document.yaml"
+    },
+    {
+      "id": "open-document.doc",
+      "definition": ".maestro/word-document-rendering.yaml"
+    },
+    {
+      "id": "open-document.docx",
+      "definition": ".maestro/word-document-rendering.yaml"
+    },
+    {
+      "id": "open-document.rtf",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-document.odt",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-plain-text.txt",
+      "definition": ".maestro/open-local-document.yaml"
+    },
+    {
+      "id": "open-markdown.md",
+      "definition": ".maestro/open-local-document.yaml"
+    },
+    {
+      "id": "open-spreadsheet.xls",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-spreadsheet.xlsx",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-spreadsheet.ods",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-delimited.csv",
+      "definition": ".maestro/open-local-document.yaml"
+    },
+    {
+      "id": "open-delimited.tsv",
+      "definition": ".maestro/open-local-document.yaml"
+    },
+    {
+      "id": "open-presentation.ppt",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-presentation.pptx",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-presentation.pps",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-presentation.ppsx",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "open-presentation.odp",
+      "definition": ".maestro/office-document-rendering.yaml"
+    },
+    {
+      "id": "password-document-password-aes256.pdf",
+      "definition": ".maestro/password-local-document.yaml"
+    },
+    {
+      "id": "password-document-password-restricted-aes256.pdf",
+      "definition": ".maestro/password-local-document.yaml"
+    },
+    {
+      "id": "password-document-password.doc",
+      "definition": ".maestro/password-word-document-rendering.yaml"
+    },
+    {
+      "id": "password-document-password.docx",
+      "definition": ".maestro/password-word-document-rendering.yaml"
+    },
+    {
+      "id": "password-document-password.odt",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-spreadsheet-password.xls",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-spreadsheet-password.xlsx",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-spreadsheet-password.ods",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-presentation-password.pptx",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-presentation-password.ppsx",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-presentation-password.odp",
+      "definition": ".maestro/password-office-document-rendering.yaml"
+    },
+    {
+      "id": "password-document-unicode-password.doc",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-document-unicode-password.docx",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-document-unicode-password.odt",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-spreadsheet-unicode-password.xls",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-spreadsheet-unicode-password.xlsx",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-spreadsheet-unicode-password.ods",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-presentation-unicode-password.pptx",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-presentation-unicode-password.ppsx",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "password-presentation-unicode-password.odp",
+      "definition": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java"
+    },
+    {
+      "id": "search-plain-text.txt",
+      "definition": ".maestro/search-local-document-android.yaml"
+    },
+    {
+      "id": "search-markdown.md",
+      "definition": ".maestro/search-local-document-android.yaml"
+    },
+    {
+      "id": "search-document.pdf",
+      "definition": ".maestro/search-pdf-local-document-android.yaml"
+    },
+    {
+      "id": "pdf-navigation",
+      "definition": ".maestro/pdf-navigation-android.yaml"
+    },
+    {
+      "id": "source-replacement",
+      "definition": ".maestro/source-replacement.yaml"
+    },
+    {
+      "id": "theme-reload-cleanup",
+      "definition": ".maestro/theme-reload-cleanup.yaml"
+    },
+    {
+      "id": "navigate-spreadsheet.xls",
+      "definition": ".maestro/spreadsheet-navigation.yaml"
+    },
+    {
+      "id": "navigate-spreadsheet.xlsx",
+      "definition": ".maestro/spreadsheet-navigation.yaml"
+    },
+    {
+      "id": "navigate-spreadsheet.ods",
+      "definition": ".maestro/spreadsheet-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation.ppt",
+      "definition": ".maestro/presentation-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation.pptx",
+      "definition": ".maestro/presentation-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation.pps",
+      "definition": ".maestro/presentation-show-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation.ppsx",
+      "definition": ".maestro/presentation-show-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation.odp",
+      "definition": ".maestro/presentation-navigation.yaml"
+    },
+    {
+      "id": "pdf-capabilities",
+      "definition": ".maestro/pdf-capabilities-android.yaml"
+    },
+    {
+      "id": "navigate-spreadsheet-hidden",
+      "definition": ".maestro/spreadsheet-hidden-navigation.yaml"
+    },
+    {
+      "id": "navigate-presentation-hidden",
+      "definition": ".maestro/presentation-hidden-navigation.yaml"
+    },
+    {
+      "id": "fixture-source-integrity",
+      "definition": ".maestro/fixture-source-integrity.yaml"
+    }
+  ]
+}

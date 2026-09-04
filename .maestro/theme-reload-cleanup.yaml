@@ -1,0 +1,44 @@
+appId: nitrofileviewer.example
+name: Change theme, reload, and clear temporary data
+tags:
+  - lifecycle
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "source-uri-input"
+    timeout: 15000
+- runFlow:
+    file: subflows/open-local-document.yaml
+- tapOn:
+    id: "theme-button"
+- assertVisible: "Theme: light"
+- assertVisible: "${READY_TEXT}"
+- swipe:
+    start: 90%, 24%
+    end: 10%, 24%
+    duration: 500
+- extendedWaitUntil:
+    visible:
+      id: "reload-button"
+    timeout: 15000
+- tapOn:
+    id: "reload-button"
+- extendedWaitUntil:
+    visible: "${READY_TEXT}"
+    timeout: 90000
+- swipe:
+    start: 90%, 24%
+    end: 10%, 24%
+    duration: 500
+- extendedWaitUntil:
+    visible:
+      id: "clear-temporary-data-button"
+    timeout: 15000
+- tapOn:
+    id: "clear-temporary-data-button"
+- assertVisible:
+    id: "viewer-surface"
+- takeScreenshot: "theme-reload-cleanup-complete"
