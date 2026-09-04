@@ -45,7 +45,7 @@ test('readiness verifier rejects every partial or open publication blocker', () 
   const current = readFileSync('docs/RELEASE_READINESS.md', 'utf8');
   assert.throws(
     () => verifyReleaseReadiness(current),
-    /DIST-02=PARTIAL.*LEGAL-03=OPEN.*CI-01=OPEN/u
+    /DIST-02=PARTIAL.*LEGAL-03=OPEN.*CI-02=OPEN/u
   );
 });
 

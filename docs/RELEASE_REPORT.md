@@ -2,7 +2,7 @@
 
 Status: **HOLD — unpublished, unsigned, and not approved**
 
-Gate summary: **7 PASS / 30 PARTIAL / 5 OPEN (35 blockers)**
+Gate summary: **8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)**
 
 Last reconciled: 2026-09-04
 
@@ -59,6 +59,13 @@ It replays integrity only and grants no release or publication authority.
   repository/package/readiness tests and independently verified all 40
   fixtures; generated `node_modules`, `lib`, and `nitrogen` output remained
   ignored.
+- Private GitHub Actions run `33894267938` passes at implementation commit
+  `5168e687b34904230dc3da5a903467db6b6f3531`: Android in 17m20s, iOS in
+  6m39s, package verification in 4m11s, and lint/typecheck in 50s. The Android
+  lane includes native tests, isolated offline detector fuzzing, permission and
+  private-fixture exclusion checks, and Release lint. This proves the core
+  hosted workflow, not controlled-runner reproduction of the frozen
+  LibreOffice binaries or exact-current physical-device behavior.
 
 ## Immutable historical boundary
 
@@ -78,7 +85,7 @@ It replays integrity only and grants no release or publication authority.
 - exact-current physical-device correctness, security, accessibility,
   performance, lifecycle, and compatibility matrices;
 - qualified legal and redistribution approval for the exact binaries;
-- successful hosted core CI and controlled-runner native reproduction;
+- controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
 - production signatures and verifiable release provenance;
 - detached-signed release-owner size acceptance;

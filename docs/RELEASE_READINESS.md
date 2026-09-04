@@ -4,7 +4,7 @@ Status: **HOLD**
 
 Candidate: `1.0.0-rc.1`
 
-Gate summary: **7 PASS / 30 PARTIAL / 5 OPEN (35 blockers)**
+Gate summary: **8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)**
 
 Last reconciled: 2026-09-04
 
@@ -65,19 +65,19 @@ r27b runtime.
 | LIFE-02 | Cancellation/concurrency/recovery | PARTIAL | Unit and consumer regressions cover bounded coordination. Exact-current rapid-search, simultaneous-viewer, restart, memory-pressure, and recovery device evidence remains. |
 | COMP-01 | React Native version matrix | PARTIAL | Frozen package passes RN 0.82.1 and RN 0.87 Android/iOS build-only checks within declared range `>=0.82.1 <0.88.0`. Hosted and exact-current runtime lanes remain. |
 | COMP-02 | OS/device matrix | PARTIAL | Retained Android 16 physical, API 35 emulator, API 24 smoke, and historical iPhone evidence exists. Exact-current physical Android/iOS and broader device coverage remain. |
-| CI-01 | Core hosted CI | OPEN | Workflow policy and local checks pass, but no successful hosted run for the current tree is retained. |
+| CI-01 | Core hosted CI | PASS | Private GitHub Actions run `33894267938` passes Android, iOS, package verification, lint/typecheck, native tests, offline detector fuzzing, permission/fixture checks, and Android Release lint at implementation commit `5168e687b34904230dc3da5a903467db6b6f3531`. This core run is not represented as controlled-runner reproduction of the frozen LibreOffice binaries. |
 | CI-02 | Controlled engine CI | OPEN | The SSD-backed four-ABI build and same-input replay pass locally. Controlled-runner execution and an independent clean native reproduction remain. |
-| CI-03 | Binary integrity automation | PARTIAL | Package, manifest, R8/JNI, 16 KiB, runtime, SBOM, source, size, and unsigned-root verifiers exist. Hosted execution, approved signatures, public resolution, and exact-current devices remain. |
+| CI-03 | Binary integrity automation | PARTIAL | Core hosted package, manifest, fixture-exclusion, native-test, detector-fuzz, and platform-build checks pass. Exact frozen-runtime binding on a controlled runner, approved signatures, public resolution, and exact-current devices remain. |
 | RC-01 | Exact `1.0.0-rc.1` artifacts | PARTIAL | HOLD Manifest H `89744674…` binds the frozen npm/SBOM, fresh r27b runtimes, build-only consumers, and predecessor manifests. Exact-current devices, hosted provenance, public resolution, approvals, and final signatures remain. |
 | RC-02 | Size ceilings | PARTIAL | Nine exact-current measurements fit proposed ceilings and npm has 1,976 bytes headroom. Detached-signed release-owner acceptance is absent. |
-| RC-03 | Publication commands and release report | PARTIAL | [`RELEASE_REPORT.md`](RELEASE_REPORT.md) retains guarded commands and current identities. Legal/release/signing/publication approval, hosted execution, public resolution, and all remaining gates are absent. |
+| RC-03 | Publication commands and release report | PARTIAL | [`RELEASE_REPORT.md`](RELEASE_REPORT.md) retains guarded commands and current identities, and core hosted CI passes. Legal/release/signing/publication approval, controlled native reproduction, public resolution, and all remaining gates are absent. |
 
 ## Current blockers
 
 - exact-current physical Android and iOS correctness, security, accessibility,
   performance, lifecycle, and compatibility matrices;
 - qualified legal and redistribution approval;
-- hosted core CI and controlled-runner native reproduction;
+- controlled-runner native reproduction;
 - authentication-free public Maven and CocoaPods resolution;
 - production signatures and verifiable release provenance;
 - detached-signed release-owner size acceptance;
