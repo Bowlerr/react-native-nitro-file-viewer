@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -150,17 +151,32 @@ test('black-box suites assert password focus, rejection, retry, and recovery', a
   assert.match(evidenceParser, /incomplete accessibility evidence/);
 });
 
-test('release and isolated harness use the same Unicode helper source', async () => {
-  const [releaseHelper, isolatedHelper] = await Promise.all([
-    readProjectFile(
-      'example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java'
-    ),
-    readProjectFile(
-      '.artifacts/exact-candidate-p-rn087-android-harness-api24-keyboard-20260830-a/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java'
-    ),
+test('release matrix binds every isolated Unicode flow to the tracked helper source', async () => {
+  const helperPath =
+    'example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java';
+  const [releaseHelper, releaseMatrixSource] = await Promise.all([
+    readProjectFile(helperPath),
+    readProjectFile('scripts/e2e/android-release-all-scenarios.json'),
   ]);
+  const releaseMatrix = JSON.parse(releaseMatrixSource);
+  const helperDefinitions = releaseMatrix.flowDefinitions.filter(
+    ({ kind }) => kind === 'android-instrumentation'
+  );
 
-  assert.equal(isolatedHelper, releaseHelper);
+  assert.deepEqual(helperDefinitions, [
+    {
+      kind: 'android-instrumentation',
+      path: helperPath,
+      sha256: createHash('sha256').update(releaseHelper).digest('hex'),
+    },
+  ]);
+  const unicodeScenarios = releaseMatrix.scenarios.filter(({ id }) =>
+    id.includes('unicode-password')
+  );
+  assert.ok(unicodeScenarios.length > 0);
+  for (const scenario of unicodeScenarios) {
+    assert.equal(scenario.definition, helperPath);
+  }
 });
 
 test('example Open and ready actions blur the URI input before dismissing the keyboard', async () => {
