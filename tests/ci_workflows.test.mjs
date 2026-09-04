@@ -121,6 +121,25 @@ test('core hosted builds reconstruct exact Pdfium while holding unpublished Libr
     'Android CI must select lite LibreOffice, stage exact Pdfium, export its isolated Maven repository, then build'
   );
   assert.match(source, /sdkmanager" "ndk;27\.1\.12297006"/u);
+  const fuzzPrimeIndex = source.indexOf(
+    '- name: Prime isolated Android detector fuzz dependencies'
+  );
+  const fuzzRunIndex = source.indexOf(
+    '- name: Run coverage-guided Android detector fuzzing'
+  );
+  assert.ok(
+    fuzzPrimeIndex >= 0 && fuzzPrimeIndex < fuzzRunIndex,
+    'Android CI must hydrate the isolated Gradle cache before the offline fuzz campaign'
+  );
+  assert.match(
+    source,
+    /NFV_FUZZ_GRADLE_HOME: \$\{\{ github\.workspace \}\}\/\.artifacts\/android-gradle-home[\s\S]*?GRADLE_USER_HOME="\$NFV_FUZZ_GRADLE_HOME"[\s\S]*?assembleFuzzClasspath[\s\S]*?run: yarn test:android-detector-fuzz/u
+  );
+  assert.doesNotMatch(
+    source.slice(fuzzPrimeIndex, fuzzRunIndex),
+    /--offline/u,
+    'dependency hydration must be allowed to populate a clean hosted-runner cache'
+  );
   assert.doesNotMatch(
     source,
     /nitroFileViewerUseBinaryRuntime|NFV_IOS_STAGED_RUNTIME_POD_PATH/u,
@@ -199,7 +218,11 @@ test('shared setup explicitly activates and installs the pinned package manager'
   assert.match(read('.nvmrc'), /^v24\.13\.0\n?$/u);
   assert.match(
     source,
-    /- name: Install macOS repository tools\n {6}if: runner\.os == 'macOS'\n {6}run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep/u
+    /- name: Install Linux repository tools\n {6}if: runner\.os == 'Linux'[\s\S]*?command -v rg[\s\S]*?sudo apt-get install --yes --no-install-recommends ripgrep/u
+  );
+  assert.match(
+    source,
+    /- name: Install macOS repository tools\n {6}if: runner\.os == 'macOS'[\s\S]*?command -v rg[\s\S]*?HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep/u
   );
 });
 

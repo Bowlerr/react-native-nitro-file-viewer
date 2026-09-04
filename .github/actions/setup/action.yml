@@ -13,9 +13,21 @@ runs:
       run: corepack enable
       shell: bash
 
+    - name: Install Linux repository tools
+      if: runner.os == 'Linux'
+      run: |
+        if ! command -v rg >/dev/null 2>&1; then
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ripgrep
+        fi
+      shell: bash
+
     - name: Install macOS repository tools
       if: runner.os == 'macOS'
-      run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+      run: |
+        if ! command -v rg >/dev/null 2>&1; then
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+        fi
       shell: bash
 
     - name: Restore dependencies

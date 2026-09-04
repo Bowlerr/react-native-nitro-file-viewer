@@ -122,6 +122,24 @@ jobs:
       - name: Run Android native unit tests
         run: yarn test:android
 
+      - name: Prime isolated Android detector fuzz dependencies
+        env:
+          NFV_FUZZ_GRADLE_HOME: ${{ github.workspace }}/.artifacts/android-gradle-home
+          NFV_FUZZ_PRIME_ROOT: ${{ runner.temp }}/nitro-file-viewer-detector-fuzz-prime
+        run: |
+          mkdir -p "$NFV_FUZZ_PRIME_ROOT/project"
+          cp scripts/android/detector-fuzz-settings.gradle \
+            "$NFV_FUZZ_PRIME_ROOT/project/settings.gradle"
+          cp scripts/android/detector-fuzz-build.gradle \
+            "$NFV_FUZZ_PRIME_ROOT/project/build.gradle"
+          GRADLE_USER_HOME="$NFV_FUZZ_GRADLE_HOME" \
+            example/android/gradlew \
+              --no-daemon \
+              --project-dir "$NFV_FUZZ_PRIME_ROOT/project" \
+              -PfuzzSnapshotRoot="$GITHUB_WORKSPACE" \
+              -PfuzzOutputRoot="$NFV_FUZZ_PRIME_ROOT/classpath" \
+              assembleFuzzClasspath
+
       - name: Run coverage-guided Android detector fuzzing
         timeout-minutes: 5
         run: yarn test:android-detector-fuzz

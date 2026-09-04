@@ -734,9 +734,9 @@ cp -R "$repository_root/tests/libreoffice_patch_fixtures/nss/." \
   "$nss_repro_checkout/"
 (
   cd "$nss_repro_checkout"
-  patch -f -s -p1 --fuzz=0 < \
+  git apply -p1 --whitespace=nowarn \
     "$compat_checkout/engine/external/nss/nspr-source-date-epoch.patch.1"
-  patch -f -s -p1 --fuzz=0 < \
+  git apply -p1 --whitespace=nowarn \
     "$compat_checkout/engine/external/nss/nss-android-16kb-page-size.patch.1"
 )
 if ! rg -Fxq \
