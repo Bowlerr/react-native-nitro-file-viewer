@@ -22,15 +22,15 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest Q is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-q`. It binds Package D,
-its SBOM, clean npm/Yarn installation, hosted CI, unchanged native artifacts,
-fresh RN 0.87 Android AAB/APK and static verification, and exact Package D
-Pixel latency evidence. Manifest O remains immutable Package C history.
-Manifest M remains unchanged at `e636df33…`; its physical Pixel API-36 55/55
-result and focused security successors are predecessor evidence, not direct
-Package D execution. Manifest Q grants no release, signing, upload, or
-publication authority.
+The current additive HOLD Manifest R is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-r`. It binds immutable
+Manifest Q, Package D and its SBOM, clean npm/Yarn installation, hosted CI,
+unchanged native artifacts, fresh RN 0.87 Android AAB/APK and offline iOS
+build-only proof, and exact Package D Pixel latency evidence. Manifest O
+remains immutable Package C history. Manifest M remains unchanged at
+`e636df33…`; its physical Pixel API-36 55/55 result and focused security
+successors are predecessor evidence, not direct Package D execution. Manifest
+R grants no release, signing, upload, or publication authority.
 
 ## Completed current-candidate evidence
 
@@ -44,9 +44,14 @@ publication authority.
   and APK `5a4b0b1e…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   composite checks. No device or signing identity was used.
-- Exact Package D iOS build-only proof is pending. The frozen runtime archive
-  and predecessor RN 0.82/0.87 npm/Yarn generic iOS builds remain useful
-  compatibility evidence but are not relabelled as Package D executions.
+- Fresh exact Package D RN 0.87 offline iOS build-only proof passes all four
+  Release/Debug generic `iphoneos` and Simulator configurations. CocoaPods
+  installs 89 pods for 90 declared dependencies with prebuilt React Native
+  Core, dependencies, and Hermes, no source fallback, and only six loopback
+  HEAD requests. All 354 package files match, every app contains 2,228 exact
+  runtime files and four redistribution notices, device products are unsigned,
+  Simulator products have no authority or team, and no physical device or
+  booted Simulator was used.
 - Predecessor RN 0.82 npm Android build-only consumer: all 354 package
   files match before and after build; unsigned Release AAB `e86664ba…` and APK
   `bf0241d…` pass manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
@@ -116,15 +121,15 @@ publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O and every sealed failure remain immutable historical evidence.
-  Manifest Q is the additive current Package D HOLD record; no Manifest P was
-  created, and later proof, if justified, is additive only.
+- Manifests A–O, Manifest Q, and every sealed failure remain immutable
+  historical evidence. Manifest R is the additive current Package D HOLD
+  record; no Manifest P was created, and later proof, if justified, is additive
+  only.
 
 ## Remaining release blockers
 
-- fresh exact Package D offline iOS build-only proof and exact Package D
-  Android/iOS correctness, security, accessibility, performance, lifecycle,
-  and compatibility matrices;
+- exact Package D Android/iOS correctness, security, accessibility,
+  performance, lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
