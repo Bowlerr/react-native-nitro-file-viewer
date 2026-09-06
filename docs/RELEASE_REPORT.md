@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)**
 
-Last reconciled: 2026-09-06
+Last reconciled: 2026-09-07
 
 This report summarizes the current candidate. The authoritative gate register
 is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
@@ -14,81 +14,81 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 
 | Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
 | ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| npm package, 354 files          |     522,579 | `fddb660a7aa932e6abcd0bbc6b1cd02c514fc636924af3c91643c1c76ca4e641` | Frozen `Bowlerr` identity; 1,709 bytes local and 863 bytes Ubuntu headroom  |
-| Core CycloneDX SBOM             |      10,844 | `c1991de096619ee32768e668799223e763a389a635c7474e098506048087894f` | Frozen and package-bound                                                    |
+| npm package, 354 files          |     522,895 | `3b6e6f1d1a6a69576174c03c476aebdbcd2db70032411a2db33050bc9e098103` | Frozen Package D; 1,393 bytes local and 548 bytes Ubuntu headroom          |
+| Core CycloneDX SBOM             |      10,844 | `b84dffdebae671a49a79c89e291c258d3ed7c42d94d5059b156144531aeb3f84` | Frozen and package-bound                                                    |
 | Android LibreOffice AAR         | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` | `io.github.bowlerr`; four ABIs; API 24; NDK 27.1.12297006                   |
 | Android Pdfium AAR              |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only                                                         |
 | Android exact-file runtime SBOM |   2,303,474 | `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c` | Four-ABI runtime-bound                                                      |
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest O is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260906-o`. It binds package C,
-its SBOM and clean npm/Yarn installs, immutable Manifest N and its rejected
-package-B predecessor, unchanged native artifacts, retained build consumers,
-and the focused Pixel runtime-security packet. Manifest M remains unchanged at
-`e636df33…`; it retains the physical Pixel API-36 55/55 result and immutable
-Manifest L's RN 0.82/0.87 npm/Yarn Android/iOS build-only matrix. Manifest O
-grants no release, signing, upload, or publication authority.
+The current additive HOLD Manifest Q is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-q`. It binds Package D,
+its SBOM, clean npm/Yarn installation, hosted CI, unchanged native artifacts,
+fresh RN 0.87 Android AAB/APK and static verification, and exact Package D
+Pixel latency evidence. Manifest O remains immutable Package C history.
+Manifest M remains unchanged at `e636df33…`; its physical Pixel API-36 55/55
+result and focused security successors are predecessor evidence, not direct
+Package D execution. Manifest Q grants no release, signing, upload, or
+publication authority.
 
 ## Completed current-candidate evidence
 
-- Package `fddb660a…` and SBOM `c1991de0…` are frozen. Clean npm and Yarn
-  installs each match all 354 archive files with zero mismatches. Compared with
-  package A, the A→B→C chain changes exactly three documents and the Android
-  runtime-security collector; no runtime implementation or native engine
-  identity changed, so no native rebuild was triggered. Package B remains
-  sealed after Ubuntu measured it at 524,835 bytes, 547 over the ceiling;
-  package C removes only historical evidence prose and is 522,579 bytes on the
-  local packer. Private Ubuntu package verification measures 523,425 bytes,
-  863 bytes below the same 512 KiB ceiling.
-- Fresh RN 0.87 Android build-only consumer: all 354 `Bowlerr` package files
-  match before build; unsigned Release AAB `caa2759f…` and APK `fe29e42e…`
+- Package D `3b6e6f1d…` and SBOM `b84dffde…` are frozen. Clean npm and Yarn
+  installs each match all 354 archive files with zero mismatches. Package D is
+  522,895 bytes locally and 523,740 bytes on private hosted Ubuntu, leaving
+  1,393 and 548 bytes below the 512 KiB ceiling. Package B remains sealed as a
+  rejected predecessor after Ubuntu measured it 547 bytes over the ceiling.
+- Fresh exact Package D RN 0.87 Android build-only consumer: all 354 `Bowlerr`
+  package files match before and after build; unsigned Release AAB `aa71f4d9…`
+  and APK `5a4b0b1e…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   composite checks. No device or signing identity was used.
-- Fresh exact-current RN 0.87 iOS build-only consumer: all 354 `Bowlerr`
-  package files match before and after installation/build; offline CocoaPods
-  resolves 89 pods with prebuilt React Native Core, dependencies, and Hermes,
-  and generic Release/Debug builds pass for `iphoneos` and
-  `iphonesimulator`. No physical device or booted Simulator was used.
-- Fresh exact-current RN 0.82 npm Android build-only consumer: all 354 package
+- Exact Package D iOS build-only proof is pending. The frozen runtime archive
+  and predecessor RN 0.82/0.87 npm/Yarn generic iOS builds remain useful
+  compatibility evidence but are not relabelled as Package D executions.
+- Predecessor RN 0.82 npm Android build-only consumer: all 354 package
   files match before and after build; unsigned Release AAB `e86664ba…` and APK
   `bf0241d…` pass manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   checks.
-- Fresh exact-current RN 0.82 npm iOS build-only consumer: all 354 package
+- Predecessor RN 0.82 npm iOS build-only consumer: all 354 package
   files match and four unsigned generic Release/Debug `iphoneos` and
   `iphonesimulator` builds pass. No physical device or booted Simulator was
   used.
-- Fresh exact-current RN 0.82 Yarn Android and iOS build-only consumers pass
+- Predecessor RN 0.82 Yarn Android and iOS build-only consumers pass
   with Yarn 4.11 immutable/offline installation and all 354 package files
   unchanged. Android emits unsigned Release AAB `5286a7a6…` and APK
   `ef53bdc4…`, with manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   checks passing before the SSD floor guard stopped later work; space was
   recovered before the evidence was sealed. iOS passes all four unsigned
   generic builds. No device or booted Simulator was used.
-- Fresh exact-current RN 0.87 Yarn Android and iOS build-only consumers pass
+- Predecessor RN 0.87 Yarn Android and iOS build-only consumers pass
   with Yarn 4.11 immutable/offline installation and all 354 package files
   unchanged. Android emits unsigned Release AAB `6e20518f…` and APK
   `749d7171…`; iOS passes generic Release/Debug `iphoneos` and
   `iphonesimulator` builds. No device or booted Simulator was used.
-- Exact-current physical Android run F passes all 55/55 Release flows on a
-  Pixel 7a running Android API 36/arm64-v8a. It retains 55 reports, 32
+- Predecessor Package A physical Android run F passes all 55/55 Release flows
+  on a Pixel 7a running Android API 36/arm64-v8a. It retains 55 reports, 32
   screenshots, and 87 flow-evidence files; validates ordinary, password,
   Unicode-password accessibility, search, navigation, hidden-sheet/slide,
   presentation, replacement, theme/reload/cleanup, PDF-capability, and source
-  integrity behavior; and preserves npm `a3c1dfb4…`, app APK `185f4ae4…`, and
+  integrity behavior; and preserves its npm `a3c1dfb4…`, app APK `185f4ae4…`, and
   helper APK `980a155c…` before and after execution. The sealed outer result is
   `a4dbc894…`, the inner result is `db6a095e…`, and cleanup restored USB-only
-  mode with no isolated ADB listener or retained lock.
-- Focused physical Pixel/API-36 runtime-security runs pass for the built-in,
-  isolated-PDF, and LibreOffice renderer families using TXT, encrypted PDF,
-  and encrypted DOCX. All three match installed APK `185f4ae4…`, run in
+  mode with no isolated ADB listener or retained lock. Package D changed
+  Android runtime integration, so this is not direct Package D evidence.
+- Predecessor focused physical Pixel/API-36 runtime-security runs pass for the
+  built-in, isolated-PDF, and LibreOffice renderer families using TXT,
+  encrypted PDF, and encrypted DOCX. All three match installed APK `185f4ae4…`, run in
   airplane mode, show zero matching netstats entries for observed UIDs, no
   supplied-password sentinel in Logcat or DropBox, and no package crash/ANR
   markers. The stock Pixel supplied no usable capture binary, so this is not
-  represented as device-wide zero-packet or every-format proof. Package B's
-  proven four-file non-runtime delta carries this evidence forward without
-  relabelling the original package-A run.
+  represented as device-wide zero-packet or every-format proof. The runs remain
+  sealed predecessor evidence and are not carried forward as Package D proof.
+- Exact Package D Pixel 7a/API-36 CSV latency diagnostics pass with a 122.36 ms
+  median versus Package C's 1,749.94 ms median, a 14.3× improvement, and every
+  sample below one second. The performance gate remains PARTIAL because memory,
+  frame, complex-PDF, broader-format, and lower-end-device evidence is absent.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -101,11 +101,10 @@ grants no release, signing, upload, or publication authority.
   two unsigned Central preparations per coordinate, and two iOS release roots
   reopen independently. LibreOffice/Pdfium Central bundle hashes are
   `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
-- The latest full local `corepack yarn verify` batch passes, including all 57
-  isolated unit-test files and the exact 354-file package boundary. Private
-  GitHub Actions run `34061779561` also passes Android, iOS, package/fixture,
-  and lint/typecheck jobs at package-C commit
-  `42dda00d02776d7ac2d635f6b1932fd531319eab`.
+- Private GitHub Actions run `34064295577` passes Android, iOS,
+  package/fixture, and lint/typecheck jobs at Package D commit
+  `24ac06495cca2711c947c908e071fc5785c3903c`; Ubuntu verifies 354 files,
+  523,740 packed bytes, 2,506,172 unpacked bytes, and 548 bytes of headroom.
 
 ## Immutable historical boundary
 
@@ -117,14 +116,15 @@ grants no release, signing, upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–N and every sealed failure remain immutable historical evidence.
-  Manifest O is the additive current package-C HOLD record; later proof, if
-  justified, is additive only.
+- Manifests A–O and every sealed failure remain immutable historical evidence.
+  Manifest Q is the additive current Package D HOLD record; no Manifest P was
+  created, and later proof, if justified, is additive only.
 
 ## Remaining release blockers
 
-- exact-current iOS correctness plus remaining Android/iOS security,
-  accessibility, performance, lifecycle, and compatibility matrices;
+- fresh exact Package D offline iOS build-only proof and exact Package D
+  Android/iOS correctness, security, accessibility, performance, lifecycle,
+  and compatibility matrices;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
