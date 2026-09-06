@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)**
 
-Last reconciled: 2026-09-04
+Last reconciled: 2026-09-06
 
 This report summarizes the current candidate. The authoritative gate register
 is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
@@ -22,13 +22,14 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest L is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260904-l`. Its 24,792-byte
-manifest is `f1a335008ab6fed2155b156edcc37cc4dae35301f93b7666ef525c2de9287be7`;
-it binds 65 artifacts and replays immutable Manifest K plus the completed
-exact-current RN 0.82/0.87 npm/Yarn Android/iOS build-only matrix. Manifest K
-remains unchanged at `6fa77d3e…`, with Manifest J as its immutable predecessor.
-Manifest L grants no release, signing, upload, device, or publication authority.
+The current additive HOLD Manifest M is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260906-m`. Its 9,621-byte
+manifest is `e636df3311eb89b8143851485376f74e045242ff084855878135aa92b7073184`;
+it binds 19 artifacts and adds the exact-current physical Pixel API-36 55/55
+result to immutable Manifest L. Manifest L remains unchanged at `f1a33500…`
+and retains the completed exact-current RN 0.82/0.87 npm/Yarn Android/iOS
+build-only matrix. Manifest M grants no release, signing, upload, or
+publication authority.
 
 ## Completed current-candidate evidence
 
@@ -61,6 +62,15 @@ Manifest L grants no release, signing, upload, device, or publication authority.
   unchanged. Android emits unsigned Release AAB `6e20518f…` and APK
   `749d7171…`; iOS passes generic Release/Debug `iphoneos` and
   `iphonesimulator` builds. No device or booted Simulator was used.
+- Exact-current physical Android run F passes all 55/55 Release flows on a
+  Pixel 7a running Android API 36/arm64-v8a. It retains 55 reports, 32
+  screenshots, and 87 flow-evidence files; validates ordinary, password,
+  Unicode-password accessibility, search, navigation, hidden-sheet/slide,
+  presentation, replacement, theme/reload/cleanup, PDF-capability, and source
+  integrity behavior; and preserves npm `a3c1dfb4…`, app APK `185f4ae4…`, and
+  helper APK `980a155c…` before and after execution. The sealed outer result is
+  `a4dbc894…`, the inner result is `db6a095e…`, and cleanup restored USB-only
+  mode with no isolated ADB listener or retained lock.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -73,11 +83,11 @@ Manifest L grants no release, signing, upload, device, or publication authority.
   two unsigned Central preparations per coordinate, and two iOS release roots
   reopen independently. LibreOffice/Pdfium Central bundle hashes are
   `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
-- The single full local `corepack yarn verify` batch passes, including all 57
+- The latest full local `corepack yarn verify` batch passes, including all 57
   isolated unit-test files and the exact 354-file package boundary. Private
-  GitHub Actions run `33915676550` also passes Android, iOS, package/fixture,
+  GitHub Actions run `34051294607` also passes Android, iOS, package/fixture,
   and lint/typecheck jobs at commit
-  `dd934cc0a278e3783fa332e47d86d4dfcee1c102`.
+  `19dc1d465526781e9ae2e00baf4a7a69e6e67546`.
 
 ## Immutable historical boundary
 
@@ -89,14 +99,14 @@ Manifest L grants no release, signing, upload, device, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–K and every sealed failure remain immutable historical evidence.
-  Manifest L is the additive current namespace-refrozen HOLD record; later
+- Manifests A–L and every sealed failure remain immutable historical evidence.
+  Manifest M is the additive current exact-Pixel HOLD record; later
   proof, if justified, is additive only.
 
 ## Remaining release blockers
 
-- exact-current physical-device correctness, security, accessibility,
-  performance, lifecycle, and compatibility matrices;
+- exact-current iOS correctness plus remaining Android/iOS security,
+  accessibility, performance, lifecycle, and compatibility matrices;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
