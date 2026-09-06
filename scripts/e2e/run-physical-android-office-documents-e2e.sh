@@ -122,6 +122,11 @@ if [[ -n ${NFV_MAESTRO_PRESTARTED_DRIVER:-} &&
   echo "NFV_MAESTRO_PRESTARTED_DRIVER must be 1" >&2
   exit 64
 fi
+if [[ -n ${NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART:-} &&
+      ${NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART} != 1 ]]; then
+  echo "NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART must be 1" >&2
+  exit 64
+fi
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 repository_root=$(CDPATH= cd -- "$script_dir/../.." && pwd -P)
@@ -1129,24 +1134,25 @@ log_event baseline-usb-port-zero
 power_dump=$(adb_selected shell dumpsys power)
 window_policy_dump=$(adb_selected shell dumpsys window policy)
 trust_dump=$(adb_selected shell dumpsys trust)
+lock_state_dump="${window_policy_dump}"$'\n'"${trust_dump}"
+awake_state_pattern='(^|[[:space:]])mWakefulness=Awake([[:space:]]|$)|(^|[[:space:]])Wakefulness:[[:space:]]*Awake([[:space:]]|$)'
+locked_state_pattern='(^|[[:space:]])(mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(true|1)([[:space:]]|$)'
+unlocked_state_pattern='(^|[[:space:]])(mShowingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(false|0)([[:space:]]|$)'
 printf '%s\n' "$power_dump" | \
   grep -E 'mWakefulness=|Wakefulness:' \
   > "$outer_evidence_root/preflight/power-state.txt" || true
 printf '%s\n%s\n' "$window_policy_dump" "$trust_dump" | \
   grep -E 'mShowingLockscreen=|mDreamingLockscreen=|isStatusBarKeyguard=|deviceLocked=|mKeyguardShowing=' \
   > "$outer_evidence_root/preflight/unlock-state.txt" || true
-if ! printf '%s\n' "$power_dump" | \
-    grep -Eq '(^|[[:space:]])mWakefulness=Awake([[:space:]]|$)|(^|[[:space:]])Wakefulness:[[:space:]]*Awake([[:space:]]|$)'; then
+if [[ ! "$power_dump" =~ $awake_state_pattern ]]; then
   echo "the explicit Android device is not awake" >&2
   exit 75
 fi
-if printf '%s\n%s\n' "$window_policy_dump" "$trust_dump" | \
-    grep -Eq '(^|[[:space:]])(mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(true|1)([[:space:]]|$)'; then
+if [[ "$lock_state_dump" =~ $locked_state_pattern ]]; then
   echo "the explicit Android device is locked" >&2
   exit 75
 fi
-if ! printf '%s\n%s\n' "$window_policy_dump" "$trust_dump" | \
-    grep -Eq '(^|[[:space:]])(mShowingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(false|0)([[:space:]]|$)'; then
+if [[ ! "$lock_state_dump" =~ $unlocked_state_pattern ]]; then
   echo "the explicit Android device has no affirmative unlocked-state proof" >&2
   exit 75
 fi
@@ -1260,6 +1266,7 @@ NFV_E2E_PREINSTALLED_EXACT=0 \
 NFV_E2E_RUN_ID="$run_id" \
 NFV_E2E_UNICODE_INPUT_APK="$unicode_helper_apk" \
 NFV_MAESTRO_ANDROID_ENDPOINT="$required_maestro_endpoint" \
+NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART=1 \
 NFV_MAESTRO_PRESTARTED_DRIVER=1 \
   "$inner_runner" "$physical_serial" "$app_apk" physical "$maestro_scope" \
   > "$outer_evidence_root/inner-runner.log" 2>&1 &

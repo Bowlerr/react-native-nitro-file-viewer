@@ -200,7 +200,13 @@ else if (command[0] === 'shell' && command[1] === 'getprop') {
   };
   process.stdout.write((values[property] ?? '') + '\n');
 } else if (command[0] === 'shell' && command[1] === 'dumpsys') {
-  if (command[2] === 'power') process.stdout.write('mWakefulness=' + (process.env.NFV_FAKE_AWAKE || 'Awake') + '\n');
+  if (command[2] === 'power') {
+    const paddingBytes = Number.parseInt(process.env.NFV_FAKE_POWER_PADDING_BYTES || '0', 10);
+    process.stdout.write(
+      'mWakefulness=' + (process.env.NFV_FAKE_AWAKE || 'Awake') + '\n' +
+      'x'.repeat(paddingBytes) + '\n'
+    );
+  }
   else if (command[2] === 'window' && command[3] === 'policy') {
     const locked = process.env.NFV_FAKE_LOCKED === '1';
     const value = process.env.NFV_FAKE_NUMERIC_LOCK === '1' ? (locked ? '1' : '0') : (locked ? 'true' : 'false');
@@ -453,6 +459,7 @@ exit "$status"
     NFV_FAKE_MISSING_DRIVER: options.missingDriver ?? '',
     NFV_FAKE_NUMERIC_LOCK: options.numericLock ? '1' : '0',
     NFV_FAKE_PROJECT_ROOT: projectRoot,
+    NFV_FAKE_POWER_PADDING_BYTES: String(options.powerPaddingBytes ?? 0),
     NFV_FAKE_QEMU: options.qemu ?? '0',
     NFV_FAKE_SEALER: sealer,
     NFV_FAKE_SERIAL: serial,
@@ -660,6 +667,23 @@ test('waits through a USB re-enumeration flap, accepts API-36 unlock proof, runs
         'mu'
       )
     );
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('accepts an awake Android 16 power dump larger than the pipe buffer', () => {
+  const harness = createHarness({ powerPaddingBytes: 1_000_000 });
+  try {
+    const result = run(harness);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.doesNotMatch(result.stderr, /Broken pipe|device is not awake/u);
+    const outerResult = readFileSync(
+      join(harness.outerEvidence, 'result.env'),
+      'utf8'
+    );
+    assert.match(outerResult, /^RESULT=TEST_PASSED$/mu);
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

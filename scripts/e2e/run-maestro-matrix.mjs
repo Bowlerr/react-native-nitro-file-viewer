@@ -81,6 +81,18 @@ if (prestartedAndroidDriver && !androidScope) {
 const requiredAdbServerPort = '5041';
 const requiredAdbServerSocket = 'tcp:127.0.0.1:5041';
 const requiredPhysicalAndroidEndpoint = 'localhost:56001';
+const allowIsolatedAdbRestart =
+  process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART === '1';
+if (
+  process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART !== undefined &&
+  !['0', '1'].includes(
+    process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART
+  )
+) {
+  throw new Error(
+    'NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART must be 0 or 1.'
+  );
+}
 let adbBinary;
 let adbServerPort;
 if (androidScope && !dryRun) {
@@ -127,6 +139,11 @@ if (androidScope && !dryRun) {
   ) {
     throw new Error(
       `NFV_MAESTRO_ANDROID_ENDPOINT must be ${requiredPhysicalAndroidEndpoint} for a physical-device run.`
+    );
+  }
+  if (allowIsolatedAdbRestart && deviceId.startsWith('emulator-')) {
+    throw new Error(
+      'NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART is supported only for a physical-device run.'
     );
   }
 }
@@ -604,9 +621,20 @@ function refreshPhysicalAndroidForward() {
     return;
   }
 
-  const waitResult = runSelectedAdb(['wait-for-device'], {
+  let waitResult = runSelectedAdb(['wait-for-device'], {
     timeout: 30_000,
   });
+  if (
+    allowIsolatedAdbRestart &&
+    (waitResult.error?.code === 'ETIMEDOUT' ||
+      waitResult.error ||
+      waitResult.status !== 0)
+  ) {
+    restartOwnedPhysicalAndroidAdbServer();
+    waitResult = runSelectedAdb(['wait-for-device'], {
+      timeout: 30_000,
+    });
+  }
   if (waitResult.error?.code === 'ETIMEDOUT') {
     throw new Error('The selected physical Android device did not reconnect.');
   }
@@ -712,6 +740,91 @@ function refreshPhysicalAndroidForward() {
     }
   }
   pause(1_000);
+}
+
+function restartOwnedPhysicalAndroidAdbServer() {
+  if (
+    !allowIsolatedAdbRestart ||
+    adbServerPort !== requiredAdbServerPort ||
+    process.env.ADB_SERVER_SOCKET !== requiredAdbServerSocket ||
+    directAndroidEndpoint?.id !== requiredPhysicalAndroidEndpoint ||
+    deviceId.startsWith('emulator-')
+  ) {
+    throw new Error(
+      'The owned isolated ADB server restart contract is unavailable.'
+    );
+  }
+
+  process.stdout.write(
+    `Restarting the owned isolated ADB server on port ${requiredAdbServerPort}…\n`
+  );
+  const stopResult = runIsolatedAdbGlobal(['kill-server'], {
+    timeout: 10_000,
+  });
+  if (stopResult.error?.code === 'ETIMEDOUT') {
+    throw new Error('The owned isolated Android ADB server did not stop.');
+  }
+  if (stopResult.error) throw stopResult.error;
+
+  const startResult = runIsolatedAdbGlobal(['start-server'], {
+    timeout: 30_000,
+  });
+  if (startResult.error?.code === 'ETIMEDOUT') {
+    throw new Error('The owned isolated Android ADB server did not restart.');
+  }
+  if (startResult.error) throw startResult.error;
+  if (startResult.status !== 0) {
+    process.stderr.write(
+      `${startResult.stdout ?? ''}\n${startResult.stderr ?? ''}`
+    );
+    throw new Error('Could not restart the owned isolated Android ADB server.');
+  }
+
+  const waitResult = runSelectedAdb(['wait-for-device'], {
+    timeout: 30_000,
+  });
+  if (
+    waitResult.error?.code === 'ETIMEDOUT' ||
+    waitResult.error ||
+    waitResult.status !== 0
+  ) {
+    throw new Error(
+      'The selected physical Android device did not reconnect after the isolated ADB restart.'
+    );
+  }
+
+  const devicesResult = runIsolatedAdbGlobal(['devices', '-l']);
+  if (devicesResult.error) throw devicesResult.error;
+  const matchingDevices = (devicesResult.stdout ?? '')
+    .split(/\r?\n/u)
+    .map((line) => line.trim().split(/\s+/u))
+    .filter((fields) => fields[0] === deviceId);
+  if (
+    devicesResult.status !== 0 ||
+    matchingDevices.length !== 1 ||
+    matchingDevices[0][1] !== 'device' ||
+    !matchingDevices[0].slice(2).some((field) => field.startsWith('usb:'))
+  ) {
+    process.stderr.write(
+      `${devicesResult.stdout ?? ''}\n${devicesResult.stderr ?? ''}`
+    );
+    throw new Error(
+      'The selected physical Android USB transport was not uniquely restored.'
+    );
+  }
+
+  for (const property of ['ro.serialno', 'ro.boot.serialno']) {
+    const identityResult = runSelectedAdb(['shell', 'getprop', property]);
+    if (identityResult.error) throw identityResult.error;
+    if (
+      identityResult.status !== 0 ||
+      (identityResult.stdout ?? '').trim() !== deviceId
+    ) {
+      throw new Error(
+        `The selected physical Android device changed ${property} after the isolated ADB restart.`
+      );
+    }
+  }
 }
 
 function runAndroidUnicodePasswordFlow(reportName, environment) {
@@ -1038,6 +1151,18 @@ function runSelectedAdb(arguments_, options = {}) {
       ...options,
     }
   );
+}
+
+function runIsolatedAdbGlobal(arguments_, options = {}) {
+  if (adbBinary === undefined || adbServerPort === undefined) {
+    throw new Error('The isolated Android ADB contract is unavailable.');
+  }
+  return spawnSync(adbBinary, ['-P', adbServerPort, ...arguments_], {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
 }
 
 function cleanupPhysicalAndroidForward() {
