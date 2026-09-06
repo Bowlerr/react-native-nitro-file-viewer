@@ -134,9 +134,10 @@
   disposal. Application-restart, repeated background/foreground, simultaneous-
   viewer and leak behavior still need physical runtime/profile evidence.
 - The project has a local direct-linked iOS build-size baseline and physical
-  Android RN 0.87 performance plus Office UID-network/log/crash evidence. It
-  has not published signed-package size, iOS physical performance or broad
-  crash-scan proof,
+  Android RN 0.87 performance evidence. Exact-current Pixel/API 36 TXT,
+  encrypted-PDF, and encrypted-DOCX renderer-family flows pass installed-APK,
+  UID-network, password-log, crash, and ANR checks. It has not published
+  signed-package size, iOS physical performance or broad crash-scan proof,
   peak memory, a physical packet capture, or complete device fuzzing evidence.
 - The current four-ABI, engine-free Release APK passes automated 16 KB ZIP/ELF
   checks. The historical arm64 RN 0.87 Office fixture APK independently passes

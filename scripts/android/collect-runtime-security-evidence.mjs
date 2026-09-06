@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   accessSync,
@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +33,203 @@ const defaultApk = join(
   'release',
   'app-release.apk'
 );
+const defaultStreamTimeoutMs = 15 * 60 * 1000;
+const maxStreamStderrBytes = 1024 * 1024;
+
+function requirePositiveInteger(value, label) {
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  return value;
+}
+
+function metadataIdentity(metadata) {
+  return [
+    metadata.dev,
+    metadata.ino,
+    metadata.mode,
+    metadata.size,
+    metadata.mtimeNs,
+    metadata.ctimeNs,
+  ].join(':');
+}
+
+export async function hashFileSnapshot(path) {
+  const handle = await open(path, 'r');
+  try {
+    const before = await handle.stat({ bigint: true });
+    if (!before.isFile()) throw new Error(`expected a regular file: ${path}`);
+    if (before.size > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error(`file is too large to measure safely: ${path}`);
+    }
+
+    const hash = createHash('sha256');
+    let bytes = 0;
+    const stream = handle.createReadStream({
+      autoClose: false,
+      highWaterMark: 1024 * 1024,
+      start: 0,
+    });
+    for await (const chunk of stream) {
+      bytes += chunk.length;
+      if (!Number.isSafeInteger(bytes)) {
+        throw new Error(
+          `streamed byte count exceeded the safe integer range: ${path}`
+        );
+      }
+      hash.update(chunk);
+    }
+
+    const after = await handle.stat({ bigint: true });
+    if (
+      metadataIdentity(before) !== metadataIdentity(after) ||
+      BigInt(bytes) !== before.size
+    ) {
+      throw new Error(`file changed while it was being hashed: ${path}`);
+    }
+    return { bytes, sha256: hash.digest('hex') };
+  } finally {
+    await handle.close();
+  }
+}
+
+export function streamCommandSha256(
+  command,
+  arguments_,
+  {
+    expectedBytes,
+    stderrLimit = maxStreamStderrBytes,
+    terminationGraceMs = 1000,
+    timeoutMs = defaultStreamTimeoutMs,
+  }
+) {
+  if (typeof command !== 'string' || command.length === 0) {
+    throw new Error('stream command must be a non-empty string');
+  }
+  if (
+    !Array.isArray(arguments_) ||
+    arguments_.some((value) => typeof value !== 'string')
+  ) {
+    throw new Error('stream command arguments must be strings');
+  }
+  requireNonNegativeInteger(expectedBytes, 'expected stream bytes');
+  requirePositiveInteger(stderrLimit, 'stderr limit');
+  requirePositiveInteger(terminationGraceMs, 'termination grace');
+  requirePositiveInteger(timeoutMs, 'stream timeout');
+
+  return new Promise((resolvePromise, rejectPromise) => {
+    const hash = createHash('sha256');
+    const stderrChunks = [];
+    let stderrBytes = 0;
+    let bytes = 0;
+    let abortReason = null;
+    let forceKillTimer = null;
+    let hardSettleTimer = null;
+    let settled = false;
+    let spawnError = null;
+
+    const child = spawn(command, arguments_, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const abort = (error) => {
+      if (abortReason !== null) return;
+      abortReason = error;
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.kill('SIGTERM');
+      forceKillTimer = setTimeout(
+        () => child.kill('SIGKILL'),
+        terminationGraceMs
+      );
+      hardSettleTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        child.unref();
+        rejectPromise(abortReason);
+      }, terminationGraceMs * 2);
+    };
+
+    const timer = setTimeout(() => {
+      abort(new Error(`stream command exceeded ${String(timeoutMs)} ms`));
+    }, timeoutMs);
+
+    child.on('error', (error) => {
+      spawnError = error;
+    });
+    child.stdout.on('error', (error) => {
+      abort(new Error(`stream command stdout failed: ${error.message}`));
+    });
+    child.stderr.on('error', (error) => {
+      abort(new Error(`stream command stderr failed: ${error.message}`));
+    });
+    child.stdout.on('data', (chunk) => {
+      if (abortReason !== null) return;
+      bytes += chunk.length;
+      if (!Number.isSafeInteger(bytes)) {
+        abort(
+          new Error('stream command byte count exceeded the safe integer range')
+        );
+        return;
+      }
+      if (bytes > expectedBytes) {
+        abort(
+          new Error(
+            `stream command exceeded the exact ${String(expectedBytes)}-byte boundary`
+          )
+        );
+        return;
+      }
+      hash.update(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      if (abortReason !== null) return;
+      stderrBytes += chunk.length;
+      if (stderrBytes > stderrLimit) {
+        abort(
+          new Error('stream command stderr exceeded its bounded capture limit')
+        );
+        return;
+      }
+      stderrChunks.push(chunk);
+    });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      if (forceKillTimer !== null) clearTimeout(forceKillTimer);
+      if (hardSettleTimer !== null) clearTimeout(hardSettleTimer);
+      if (settled) return;
+      settled = true;
+      if (spawnError !== null) {
+        rejectPromise(spawnError);
+        return;
+      }
+      if (abortReason !== null) {
+        rejectPromise(abortReason);
+        return;
+      }
+      const stderr = Buffer.concat(stderrChunks).toString('utf8').trim();
+      if (code !== 0 || signal !== null) {
+        rejectPromise(
+          new Error(
+            `stream command failed with code ${String(code)} signal ${String(signal)}${
+              stderr.length === 0 ? '' : `: ${stderr}`
+            }`
+          )
+        );
+        return;
+      }
+      if (bytes !== expectedBytes) {
+        rejectPromise(
+          new Error(
+            `stream command produced ${String(bytes)} bytes; expected exactly ${String(expectedBytes)}`
+          )
+        );
+        return;
+      }
+      resolvePromise({ bytes, sha256: hash.digest('hex') });
+    });
+  });
+}
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -51,21 +249,25 @@ function requireNonNegativeInteger(value, label) {
 export function extractUidStats(netstats) {
   const lines = netstats.replaceAll('\r\n', '\n').split('\n');
   const start = lines.findIndex((line) => line.trim() === 'UID stats:');
-  if (start < 0) throw new Error('netstats report is missing the UID stats section');
+  if (start < 0)
+    throw new Error('netstats report is missing the UID stats section');
   const end = lines.findIndex(
     (line, index) => index > start && line.trim() === 'UID tag stats:'
   );
-  if (end < 0) throw new Error('netstats report is missing the UID tag stats boundary');
+  if (end < 0)
+    throw new Error('netstats report is missing the UID tag stats boundary');
   return lines.slice(start + 1, end).join('\n');
 }
 
 export function uidNetworkEntries(netstats, uids) {
   const section = extractUidStats(netstats);
-  const uniqueUids = [...new Set(uids.map((uid) => requireNonNegativeInteger(uid, 'uid')))]
-    .sort((left, right) => left - right);
+  const uniqueUids = [
+    ...new Set(uids.map((uid) => requireNonNegativeInteger(uid, 'uid'))),
+  ].sort((left, right) => left - right);
   return uniqueUids.flatMap((uid) => {
     const pattern = new RegExp(`\\buid=${String(uid)}\\b`, 'u');
-    return section.split('\n')
+    return section
+      .split('\n')
       .filter((line) => pattern.test(line))
       .map((line) => ({ uid, line }));
   });
@@ -90,7 +292,11 @@ export function packageCrashEvidence(logcat, packageName) {
       continue;
     }
     if (/Fatal signal \d+/u.test(line)) {
-      if (lines.slice(index, index + 4).some((candidate) => candidate.includes(packageName))) {
+      if (
+        lines
+          .slice(index, index + 4)
+          .some((candidate) => candidate.includes(packageName))
+      ) {
         matches.push(index + 1);
       }
       continue;
@@ -98,15 +304,22 @@ export function packageCrashEvidence(logcat, packageName) {
     if (!line.includes('FATAL EXCEPTION')) continue;
     let end = Math.min(lines.length, index + 13);
     for (let candidate = index + 1; candidate < end; candidate += 1) {
-      if (/(?:FATAL EXCEPTION|Fatal signal \d+|ANR in )/u.test(lines[candidate])) {
+      if (
+        /(?:FATAL EXCEPTION|Fatal signal \d+|ANR in )/u.test(lines[candidate])
+      ) {
         end = candidate;
         break;
       }
     }
-    if (lines.slice(index, end).some((candidate) =>
-      candidate.includes(`Process: ${packageName},`) ||
-      candidate.includes(`>>> ${packageName} <<<`)
-    )) {
+    if (
+      lines
+        .slice(index, end)
+        .some(
+          (candidate) =>
+            candidate.includes(`Process: ${packageName},`) ||
+            candidate.includes(`>>> ${packageName} <<<`)
+        )
+    ) {
       matches.push(index + 1);
     }
   }
@@ -160,21 +373,29 @@ export function analyzeRuntimeSecurityEvidence({
     throw new Error('at least one observed UID is required');
   }
   if (!Array.isArray(secretValues) || secretValues.length === 0) {
-    throw new Error('at least one secret value is required for the runtime scan');
+    throw new Error(
+      'at least one secret value is required for the runtime scan'
+    );
   }
 
-  const uids = [...new Set(observedUids.map((uid) => requireNonNegativeInteger(uid, 'uid')))]
-    .sort((left, right) => left - right);
+  const uids = [
+    ...new Set(
+      observedUids.map((uid) => requireNonNegativeInteger(uid, 'uid'))
+    ),
+  ].sort((left, right) => left - right);
   const networkEntries = uidNetworkEntries(netstats, uids);
   const secretMatches = secretMatchCount(logcat, secretValues);
   const dropboxSecretMatches = secretMatchCount(dropbox, secretValues);
   const crashLines = packageCrashEvidence(logcat, packageName);
   const dropboxPackageMatches = dropbox.includes(packageName) ? 1 : 0;
-  const pcapSummary = pcap === null ? null : {
-    bytes: pcap.length,
-    packetCount: classicPcapPacketCount(pcap),
-    sha256: sha256(pcap),
-  };
+  const pcapSummary =
+    pcap === null
+      ? null
+      : {
+          bytes: pcap.length,
+          packetCount: classicPcapPacketCount(pcap),
+          sha256: sha256(pcap),
+        };
   const checks = {
     airplaneMode: airplaneMode === true,
     installedApkMatchesLocal: apk.localSha256 === apk.installedSha256,
@@ -215,18 +436,20 @@ function checkLabel(passed) {
 }
 
 export function renderRuntimeSecurityReport(evidence) {
-  const packetDescription = evidence.pcap === null
-    ? 'not supplied'
-    : evidence.pcap.packetCount === null
-      ? 'unknown (not a complete classic PCAP file)'
-      : String(evidence.pcap.packetCount);
-  const pcapLines = evidence.pcap === null ? [
-    '- Device-wide packet capture: not supplied',
-  ] : [
-    `- Device-wide packet capture bytes: ${String(evidence.pcap.bytes)}`,
-    `- Device-wide packet count: ${packetDescription}`,
-    `- Device-wide packet capture SHA-256: \`${evidence.pcap.sha256}\``,
-  ];
+  const packetDescription =
+    evidence.pcap === null
+      ? 'not supplied'
+      : evidence.pcap.packetCount === null
+        ? 'unknown (not a complete classic PCAP file)'
+        : String(evidence.pcap.packetCount);
+  const pcapLines =
+    evidence.pcap === null
+      ? ['- Device-wide packet capture: not supplied']
+      : [
+          `- Device-wide packet capture bytes: ${String(evidence.pcap.bytes)}`,
+          `- Device-wide packet count: ${packetDescription}`,
+          `- Device-wide packet capture SHA-256: \`${evidence.pcap.sha256}\``,
+        ];
   return `# Android runtime security evidence
 
 Generated at ${evidence.timestamp} by the repository evidence collector.
@@ -298,7 +521,13 @@ function findAdb() {
   const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
   const candidates = [
     process.env.ADB,
-    sdk ? join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb') : null,
+    sdk
+      ? join(
+          sdk,
+          'platform-tools',
+          process.platform === 'win32' ? 'adb.exe' : 'adb'
+        )
+      : null,
     process.platform === 'win32' ? 'adb.exe' : 'adb',
   ].filter(Boolean);
   for (const candidate of candidates) {
@@ -310,35 +539,48 @@ function findAdb() {
       // Try the next configured location.
     }
   }
-  throw new Error('adb was not found; set ADB, ANDROID_HOME, or ANDROID_SDK_ROOT');
+  throw new Error(
+    'adb was not found; set ADB, ANDROID_HOME, or ANDROID_SDK_ROOT'
+  );
 }
 
 function run(adb, serial, arguments_, { allowFailure = false } = {}) {
-  const result = spawnSync(adb, serial ? ['-s', serial, ...arguments_] : arguments_, {
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-  });
+  const result = spawnSync(
+    adb,
+    serial ? ['-s', serial, ...arguments_] : arguments_,
+    {
+      encoding: 'utf8',
+      maxBuffer: 128 * 1024 * 1024,
+    }
+  );
   if (result.error) throw result.error;
   if (result.status !== 0 && !allowFailure) {
-    throw new Error(`adb ${arguments_.join(' ')} failed with status ${String(result.status)}: ${result.stderr.trim()}`);
+    throw new Error(
+      `adb ${arguments_.join(' ')} failed with status ${String(result.status)}: ${result.stderr.trim()}`
+    );
   }
   return result.status === 0 ? result.stdout : '';
 }
 
 function selectDevice(adb, requestedSerial) {
   const output = run(adb, null, ['devices']);
-  const devices = output.split(/\r?\n/u)
+  const devices = output
+    .split(/\r?\n/u)
     .map((line) => line.split(/\s+/u))
     .filter((columns) => columns.length >= 2 && columns[1] === 'device')
     .map(([serial]) => serial);
   if (requestedSerial) {
     if (!devices.includes(requestedSerial)) {
-      throw new Error(`requested Android device is not connected: ${requestedSerial}`);
+      throw new Error(
+        `requested Android device is not connected: ${requestedSerial}`
+      );
     }
     return requestedSerial;
   }
   if (devices.length !== 1) {
-    throw new Error(`expected exactly one connected Android device, found ${String(devices.length)}; pass --serial`);
+    throw new Error(
+      `expected exactly one connected Android device, found ${String(devices.length)}; pass --serial`
+    );
   }
   return devices[0];
 }
@@ -354,9 +596,15 @@ function packageUid(adb, serial, packageName) {
     const match = line.match(/^package:([^ ]+)\s+uid:(\d+)$/u);
     if (match?.[1] === packageName) return Number(match[2]);
   }
-  const packageDump = run(adb, serial, ['shell', 'dumpsys', 'package', packageName]);
+  const packageDump = run(adb, serial, [
+    'shell',
+    'dumpsys',
+    'package',
+    packageName,
+  ]);
   const fallback = packageDump.match(/^\s*userId=(\d+)\s*$/mu);
-  if (!fallback) throw new Error(`could not resolve Android UID for ${packageName}`);
+  if (!fallback)
+    throw new Error(`could not resolve Android UID for ${packageName}`);
   return Number(fallback[1]);
 }
 
@@ -375,12 +623,9 @@ function observedProcessUids(adb, serial, packageName, baseUid) {
     const name = columns.slice(2).join(' ');
     if (name !== packageName && !name.startsWith(`${packageName}:`)) continue;
     if (!/^\d+$/u.test(pid)) continue;
-    const status = run(
-      adb,
-      serial,
-      ['shell', 'cat', `/proc/${pid}/status`],
-      { allowFailure: true }
-    );
+    const status = run(adb, serial, ['shell', 'cat', `/proc/${pid}/status`], {
+      allowFailure: true,
+    });
     const match = status.match(/^Uid:\s+(\d+)\s+/mu);
     if (match) uids.add(Number(match[1]));
   }
@@ -390,7 +635,9 @@ function observedProcessUids(adb, serial, packageName, baseUid) {
 function readSecretFile(path) {
   const metadata = statSync(path);
   if ((metadata.mode & 0o077) !== 0) {
-    throw new Error('secret file must not be readable or writable by group/other users (mode 0600 recommended)');
+    throw new Error(
+      'secret file must not be readable or writable by group/other users (mode 0600 recommended)'
+    );
   }
   const secrets = readFileSync(path, 'utf8')
     .split(/\r?\n/u)
@@ -433,30 +680,60 @@ function usage() {
   [--pcap <capture.pcap>] [--output <report.md>]`;
 }
 
-function installedApkEvidence(adb, serial, packageName, localApkPath) {
-  const localApk = readFileSync(localApkPath);
+export async function installedApkEvidence(
+  adb,
+  serial,
+  packageName,
+  localApkPath
+) {
+  const localBefore = await hashFileSnapshot(localApkPath);
   const packagePaths = run(adb, serial, ['shell', 'pm', 'path', packageName])
     .split(/\r?\n/u)
     .filter((line) => line.startsWith('package:'))
     .map((line) => line.slice('package:'.length));
-  const basePath = packagePaths.find((path) => path.endsWith('/base.apk')) ?? packagePaths[0];
-  if (!basePath) throw new Error(`Android returned no installed APK path for ${packageName}`);
-  const installedResult = spawnSync(
+  const basePath =
+    packagePaths.find((path) => path.endsWith('/base.apk')) ?? packagePaths[0];
+  if (!basePath)
+    throw new Error(
+      `Android returned no installed APK path for ${packageName}`
+    );
+  if (
+    !basePath.endsWith('/base.apk') ||
+    !/^\/[A-Za-z0-9._/+%=@~-]+$/u.test(basePath) ||
+    basePath.split('/').includes('..')
+  ) {
+    throw new Error('Android returned an unsafe installed base APK path');
+  }
+  const installed = await streamCommandSha256(
     adb,
     ['-s', serial, 'exec-out', 'cat', basePath],
-    { encoding: null, maxBuffer: 256 * 1024 * 1024 }
+    { expectedBytes: localBefore.bytes }
   );
-  if (installedResult.error) throw installedResult.error;
-  if (installedResult.status !== 0) {
-    throw new Error(`could not read installed base APK: ${installedResult.stderr.toString('utf8').trim()}`);
+  const localAfter = await hashFileSnapshot(localApkPath);
+  if (
+    localAfter.bytes !== localBefore.bytes ||
+    localAfter.sha256 !== localBefore.sha256
+  ) {
+    throw new Error(
+      'local APK identity changed during installed APK collection'
+    );
   }
-  const packageDump = run(adb, serial, ['shell', 'dumpsys', 'package', packageName]);
-  const versionCode = packageDump.match(/^\s*versionCode=(\d+)/mu)?.[1] ?? 'unknown';
-  const versionName = packageDump.match(/^\s*versionName=(\S+)/mu)?.[1] ?? 'unknown';
+  const packageDump = run(adb, serial, [
+    'shell',
+    'dumpsys',
+    'package',
+    packageName,
+  ]);
+  const versionCode =
+    packageDump.match(/^\s*versionCode=(\d+)/mu)?.[1] ?? 'unknown';
+  const versionName =
+    packageDump.match(/^\s*versionName=(\S+)/mu)?.[1] ?? 'unknown';
   return {
-    bytes: localApk.length,
-    installedSha256: sha256(installedResult.stdout),
-    localSha256: sha256(localApk),
+    bytes: localBefore.bytes,
+    installedBytes: installed.bytes,
+    installedSha256: installed.sha256,
+    localSha256: localBefore.sha256,
+    transport: 'adb-exec-out-streamed-sha256',
     versionCode,
     versionName,
   };
@@ -464,21 +741,27 @@ function installedApkEvidence(adb, serial, packageName, localApkPath) {
 
 function androidCrashDropbox(adb, serial) {
   return ['data_app_crash', 'data_app_anr', 'SYSTEM_TOMBSTONE']
-    .map((tag) => `${tag}\n${run(adb, serial, ['shell', 'dumpsys', 'dropbox', '--print', tag])}`)
+    .map(
+      (tag) =>
+        `${tag}\n${run(adb, serial, ['shell', 'dumpsys', 'dropbox', '--print', tag])}`
+    )
     .join('\n');
 }
 
-export function collectFromAndroidDevice(options) {
+export async function collectFromAndroidDevice(options) {
   const adb = findAdb();
   const serial = selectDevice(adb, options.serial);
   const packageName = options.packageName;
   const baseUid = packageUid(adb, serial, packageName);
   const observedUids = observedProcessUids(adb, serial, packageName, baseUid);
-  const airplaneMode = run(
-    adb,
-    serial,
-    ['shell', 'settings', 'get', 'global', 'airplane_mode_on']
-  ).trim() === '1';
+  const airplaneMode =
+    run(adb, serial, [
+      'shell',
+      'settings',
+      'get',
+      'global',
+      'airplane_mode_on',
+    ]).trim() === '1';
 
   run(adb, serial, ['shell', 'dumpsys', 'netstats', '--poll']);
   const netstats = run(adb, serial, ['shell', 'dumpsys', 'netstats', 'detail']);
@@ -486,11 +769,23 @@ export function collectFromAndroidDevice(options) {
   const pcap = options.pcap === null ? null : readFileSync(options.pcap);
   const secretValues = readSecretFile(options.secretFile);
   return analyzeRuntimeSecurityEvidence({
-    apk: installedApkEvidence(adb, serial, packageName, options.apk),
+    apk: await installedApkEvidence(adb, serial, packageName, options.apk),
     airplaneMode,
-    apiLevel: run(adb, serial, ['shell', 'getprop', 'ro.build.version.sdk']).trim(),
-    buildFingerprint: run(adb, serial, ['shell', 'getprop', 'ro.build.fingerprint']).trim(),
-    deviceModel: run(adb, serial, ['shell', 'getprop', 'ro.product.model']).trim(),
+    apiLevel: run(adb, serial, [
+      'shell',
+      'getprop',
+      'ro.build.version.sdk',
+    ]).trim(),
+    buildFingerprint: run(adb, serial, [
+      'shell',
+      'getprop',
+      'ro.build.fingerprint',
+    ]).trim(),
+    deviceModel: run(adb, serial, [
+      'shell',
+      'getprop',
+      'ro.product.model',
+    ]).trim(),
     dropbox: androidCrashDropbox(adb, serial),
     logcat,
     netstats,
@@ -503,27 +798,29 @@ export function collectFromAndroidDevice(options) {
   });
 }
 
-function main() {
+async function main() {
   const options = parseArguments(process.argv.slice(2));
   if (options.help) {
     process.stdout.write(`${usage()}\n`);
     return;
   }
-  const evidence = collectFromAndroidDevice(options);
+  const evidence = await collectFromAndroidDevice(options);
   const report = renderRuntimeSecurityReport(evidence);
   mkdirSync(dirname(options.output), { recursive: true });
   writeFileSync(options.output, report, { mode: 0o600 });
   process.stdout.write(`Wrote ${options.output}\n`);
-  process.stdout.write(`${evidence.passed ? 'PASS' : 'FAIL'}: Android runtime security evidence\n`);
+  process.stdout.write(
+    `${evidence.passed ? 'PASS' : 'FAIL'}: Android runtime security evidence\n`
+  );
   if (!evidence.passed) process.exitCode = 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
-  try {
-    main();
-  } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  main().catch((error) => {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`
+    );
     process.stderr.write(`${usage()}\n`);
     process.exitCode = 1;
-  }
+  });
 }

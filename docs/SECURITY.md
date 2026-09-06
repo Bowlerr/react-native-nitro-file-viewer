@@ -94,11 +94,13 @@ Every source file, filename, MIME hint, embedded object, relationship, formula, 
   permission. The example retains Internet only in Debug for Metro; its Release
   overlay removes it, and CI inspects the final merged Release manifest
 - A repository collector binds an observed Android run to the installed Release
-  APK, requires airplane mode, checks Android's per-UID network history for the
-  host and active isolated renderer processes, hashes an optional device-wide
-  PCAP, and scans Logcat for caller-supplied secret sentinels and
-  package-attributed fatal/ANR markers. It deliberately does not claim that a
-  device-wide PCAP can attribute background traffic; see
+  APK without buffering the complete artifact, requires airplane mode, checks
+  Android's per-UID network history for the host and active isolated renderer
+  processes, hashes an optional device-wide PCAP, and scans Logcat for
+  caller-supplied secret sentinels and package-attributed fatal/ANR markers.
+  Installed APK bytes are streamed through an exact byte-count boundary and
+  the local input is hashed before and after that stream. It deliberately does
+  not claim that a device-wide PCAP can attribute background traffic; see
   [Android runtime security evidence](ANDROID_RUNTIME_SECURITY_EVIDENCE.md)
 - A separate fail-closed iOS collector compares SHA-256-bound before/after
   `devicectl systemCrashLogs` snapshots from one explicit physical device,

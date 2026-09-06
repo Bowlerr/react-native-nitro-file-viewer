@@ -14,25 +14,30 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 
 | Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
 | ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| npm package, 354 files          |     521,535 | `a3c1dfb4ecc285977c7e1886903891ab09ae24d3c4ddf940bb932af9c10e9ddb` | Frozen `Bowlerr` identity; two byte-identical packs                         |
-| Core CycloneDX SBOM             |      10,844 | `fbf60c8d55a39ab6c512d7361fce4ed952b163fb3f85b6974c31f39f91fc5cb1` | Frozen and package-bound                                                    |
+| npm package, 354 files          |     524,099 | `833cac4b8236852fddaaad8564e0af87dae7d3335c481a458d054d4fe1201d38` | Frozen `Bowlerr` identity; 189 bytes below 512 KiB                          |
+| Core CycloneDX SBOM             |      10,844 | `302b5487e87306b0f177ead4c1a5a9e2cefc759f74328efed57187d7dd9038b2` | Frozen and package-bound                                                    |
 | Android LibreOffice AAR         | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` | `io.github.bowlerr`; four ABIs; API 24; NDK 27.1.12297006                   |
 | Android Pdfium AAR              |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only                                                         |
 | Android exact-file runtime SBOM |   2,303,474 | `9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c` | Four-ABI runtime-bound                                                      |
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest M is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260906-m`. Its 9,621-byte
-manifest is `e636df3311eb89b8143851485376f74e045242ff084855878135aa92b7073184`;
-it binds 19 artifacts and adds the exact-current physical Pixel API-36 55/55
-result to immutable Manifest L. Manifest L remains unchanged at `f1a33500…`
-and retains the completed exact-current RN 0.82/0.87 npm/Yarn Android/iOS
-build-only matrix. Manifest M grants no release, signing, upload, or
-publication authority.
+The current additive HOLD Manifest N is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260906-n`. It binds package B,
+its SBOM and clean npm/Yarn installs, immutable Manifest M, unchanged native
+artifacts, retained build consumers, and the focused Pixel runtime-security
+packet. Manifest M remains unchanged at `e636df33…`; it retains the exact
+physical Pixel API-36 55/55 result and immutable Manifest L's RN 0.82/0.87
+npm/Yarn Android/iOS build-only matrix. Manifest N grants no release, signing,
+upload, or publication authority.
 
 ## Completed current-candidate evidence
 
+- Package `833cac4b…` and SBOM `302b5487…` are frozen. Clean npm and Yarn
+  installs each match all 354 archive files with zero mismatches. Compared with
+  predecessor package `a3c1dfb4…`, exactly three documents and the Android
+  runtime-security collector changed; no runtime implementation or native
+  engine identity changed, so no native rebuild was triggered.
 - Fresh RN 0.87 Android build-only consumer: all 354 `Bowlerr` package files
   match before build; unsigned Release AAB `caa2759f…` and APK `fe29e42e…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
@@ -71,6 +76,15 @@ publication authority.
   helper APK `980a155c…` before and after execution. The sealed outer result is
   `a4dbc894…`, the inner result is `db6a095e…`, and cleanup restored USB-only
   mode with no isolated ADB listener or retained lock.
+- Focused physical Pixel/API-36 runtime-security runs pass for the built-in,
+  isolated-PDF, and LibreOffice renderer families using TXT, encrypted PDF,
+  and encrypted DOCX. All three match installed APK `185f4ae4…`, run in
+  airplane mode, show zero matching netstats entries for observed UIDs, no
+  supplied-password sentinel in Logcat or DropBox, and no package crash/ANR
+  markers. The stock Pixel supplied no usable capture binary, so this is not
+  represented as device-wide zero-packet or every-format proof. Package B's
+  proven four-file non-runtime delta carries this evidence forward without
+  relabelling the original package-A run.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -99,9 +113,9 @@ publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–L and every sealed failure remain immutable historical evidence.
-  Manifest M is the additive current exact-Pixel HOLD record; later
-  proof, if justified, is additive only.
+- Manifests A–M and every sealed failure remain immutable historical evidence.
+  Manifest N is the additive current package-B HOLD record; later proof, if
+  justified, is additive only.
 
 ## Remaining release blockers
 

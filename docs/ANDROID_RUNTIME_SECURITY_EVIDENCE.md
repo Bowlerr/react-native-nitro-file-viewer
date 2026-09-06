@@ -33,8 +33,10 @@ The default report is written to
 collector:
 
 - resolves the installed package UID dynamically;
-- hashes Android's installed `base.apk` and fails unless it exactly matches the
-  local Release APK supplied to the collector;
+- streams Android's installed `base.apk` into SHA-256 through an exact local
+  byte-count boundary, re-hashes the local input after the stream, and fails
+  unless both identities match without buffering or retaining the installed
+  APK;
 - discovers UIDs of currently running package and isolated processes;
 - requires airplane mode;
 - forces Android netstats to poll and fails if the `UID stats:` section has an
@@ -114,3 +116,39 @@ is app-UID accounting and log/crash evidence rather than packet-capture proof.
 It covers one ordinary DOCX interaction and does not prove hostile active
 content, every Office/ODF format, iOS, or true permission isolation; the Office
 worker deliberately shares the host UID.
+
+## Exact-current API 36 physical renderer-family evidence
+
+On 2026-09-06, the exact-current fixture-bearing RN 0.87 Release APK was
+reinstalled and exercised on the physical Pixel 7a running Android API 36.
+The device stayed in airplane mode for three focused flows representing every
+Android renderer boundary:
+
+- built-in TXT opened and reached `Ready · TXT`;
+- encrypted AES-256 PDF first rejected a wrong password, then rendered with
+  the documented fixture password while isolated renderer UID `99037` remained
+  active; and
+- encrypted DOCX first rejected a wrong password, then rendered and returned
+  the expected native LibreOffice search result.
+
+All three JUnit flows and all three runtime-security reports passed. The local
+and installed APK matched at 398,545,623 bytes with SHA-256
+`185f4ae481a299470fdb85cb2dfc37e11487b6471f069af33ac03d22a0b52400`
+in every report. Android recorded zero network-history entries for every
+observed host/process UID. Both supplied public test-password sentinels were
+absent from Logcat and retained crash/ANR/tombstone entries, and no
+package-attributed fatal, native-signal, or ANR marker was found.
+
+The sealed evidence is retained under
+`.artifacts/runtime-network/android-runtime-security-exact-current-pixel7a-api36-20260906-a`.
+Its result SHA-256 is
+`89ac3b343bacd7e243b850aa87fee010432f72b21f338bba1ebd6695be48d3d9`
+and its 16-file ledger SHA-256 is
+`399967803b11c8736295879ac70caba43941ca18bbc9141b2adb2c4ad82b4d05`.
+
+The stock Pixel did not expose a usable device-side packet-capture binary, so
+no PCAP was supplied. This is exact-app UID/log/crash evidence for three
+representative renderer-family flows, not zero-packet proof and not a repeat
+of every format in the separate passing 55-flow correctness matrix. The full
+hostile-document, cancellation, simultaneous-viewer, and physical packet-
+capture matrices therefore remain release gates.
