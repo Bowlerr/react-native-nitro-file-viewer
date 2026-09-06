@@ -252,7 +252,7 @@ if (command.join(' ') === 'shell am get-current-user') {
   }
 });
 
-test('restarts only the owned isolated ADB server and revalidates the exact USB device', () => {
+test('recovers a selected ADB command failure on only the owned isolated server', () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-maestro-adb-restart-'));
   const artifactRoot = join(
     projectRoot,
@@ -262,6 +262,7 @@ test('restarts only the owned isolated ADB server and revalidates the exact USB 
   const adbLogPath = join(temporaryRoot, 'adb.log');
   const serverStatePath = join(temporaryRoot, 'server-state.txt');
   const forwardStatePath = join(temporaryRoot, 'forward-state.txt');
+  const forceStopFailurePath = join(temporaryRoot, 'force-stop-failed.txt');
   const fakeMaestro = join(temporaryRoot, 'maestro');
   const fakeAdb = join(temporaryRoot, 'adb');
 
@@ -307,6 +308,7 @@ if (args[0] !== '-P' || args[1] !== '5041') {
 const command = args.slice(2);
 const serverStatePath = process.env.NFV_FAKE_ADB_SERVER_STATE;
 const forwardStatePath = process.env.NFV_FAKE_ADB_FORWARD_STATE;
+const forceStopFailurePath = process.env.NFV_FAKE_ADB_FORCE_STOP_FAILURE;
 if (command.join(' ') === 'kill-server') {
   rmSync(serverStatePath, { force: true });
   rmSync(forwardStatePath, { force: true });
@@ -346,6 +348,12 @@ if (selected.join(' ') === 'shell am get-current-user') {
   writeFileSync(forwardStatePath, 'present\n');
 } else if (selected.join(' ') === 'forward --remove tcp:56001') {
   rmSync(forwardStatePath, { force: true });
+} else if (
+  selected.join(' ') === 'shell am force-stop --user 0 dev.mobile.maestro' &&
+  !existsSync(forceStopFailurePath)
+) {
+  writeFileSync(forceStopFailurePath, 'failed-once\n');
+  process.exit(1);
 }
 `,
     'utf8'
@@ -353,6 +361,7 @@ if (selected.join(' ') === 'shell am get-current-user') {
   chmodSync(fakeMaestro, 0o755);
   chmodSync(fakeAdb, 0o755);
   mkdirSync(dirname(artifactRoot), { recursive: true });
+  writeFileSync(serverStatePath, 'running\n');
 
   try {
     const result = spawnSync(
@@ -368,6 +377,7 @@ if (selected.join(' ') === 'shell am get-current-user') {
           MAESTRO_BIN: fakeMaestro,
           NFV_ADB_SERVER_PORT: '5041',
           NFV_FAKE_ADB_FORWARD_STATE: forwardStatePath,
+          NFV_FAKE_ADB_FORCE_STOP_FAILURE: forceStopFailurePath,
           NFV_FAKE_ADB_LOG: adbLogPath,
           NFV_FAKE_ADB_SERVER_STATE: serverStatePath,
           NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '1',
@@ -387,11 +397,21 @@ if (selected.join(' ') === 'shell am get-current-user') {
       result.stdout,
       /Restarting the owned isolated ADB server on port 5041/u
     );
+    assert.match(
+      result.stderr,
+      /Selected Android transport command failed: Could not reset Maestro/u
+    );
     assert.match(result.stdout, /Maestro matrix passed \d+ flows/u);
     const adbLog = readFileSync(adbLogPath, 'utf8');
     assert.match(adbLog, /^-P 5041 kill-server$/mu);
     assert.match(adbLog, /^-P 5041 start-server$/mu);
     assert.match(adbLog, /^-P 5041 devices -l$/mu);
+    assert.ok(
+      adbLog.indexOf(
+        '-P 5041 -s physical-test-device shell am force-stop --user 0 dev.mobile.maestro'
+      ) < adbLog.indexOf('-P 5041 kill-server'),
+      adbLog
+    );
     assert.match(
       adbLog,
       /^-P 5041 -s physical-test-device shell getprop ro[.]serialno$/mu

@@ -149,6 +149,7 @@ if (androidScope && !dryRun) {
 }
 
 let physicalAndroidForwardCreated = false;
+class SelectedAndroidTransportError extends Error {}
 process.once('exit', () => {
   cleanupPhysicalAndroidForward();
 });
@@ -549,7 +550,7 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
   const maximumAttempts = 5;
   for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
     try {
-      refreshPhysicalAndroidForward();
+      refreshPhysicalAndroidForwardWithRecovery();
     } catch (error) {
       if (attempt === maximumAttempts) throw error;
       process.stderr.write(
@@ -611,6 +612,24 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
   pause(2_000);
 }
 
+function refreshPhysicalAndroidForwardWithRecovery() {
+  try {
+    refreshPhysicalAndroidForward();
+  } catch (error) {
+    if (
+      !allowIsolatedAdbRestart ||
+      !(error instanceof SelectedAndroidTransportError)
+    ) {
+      throw error;
+    }
+    process.stderr.write(
+      `Selected Android transport command failed: ${error.message}\n`
+    );
+    restartOwnedPhysicalAndroidAdbServer();
+    refreshPhysicalAndroidForward();
+  }
+}
+
 function refreshPhysicalAndroidForward() {
   if (
     !androidScope ||
@@ -621,29 +640,22 @@ function refreshPhysicalAndroidForward() {
     return;
   }
 
-  let waitResult = runSelectedAdb(['wait-for-device'], {
+  const waitResult = runSelectedAdb(['wait-for-device'], {
     timeout: 30_000,
   });
-  if (
-    allowIsolatedAdbRestart &&
-    (waitResult.error?.code === 'ETIMEDOUT' ||
-      waitResult.error ||
-      waitResult.status !== 0)
-  ) {
-    restartOwnedPhysicalAndroidAdbServer();
-    waitResult = runSelectedAdb(['wait-for-device'], {
-      timeout: 30_000,
-    });
-  }
   if (waitResult.error?.code === 'ETIMEDOUT') {
-    throw new Error('The selected physical Android device did not reconnect.');
+    throw new SelectedAndroidTransportError(
+      'The selected physical Android device did not reconnect.'
+    );
   }
   if (waitResult.error) throw waitResult.error;
   if (waitResult.status !== 0) {
     process.stderr.write(
       `${waitResult.stdout ?? ''}\n${waitResult.stderr ?? ''}`
     );
-    throw new Error('Could not wait for the selected physical Android device.');
+    throw new SelectedAndroidTransportError(
+      'Could not wait for the selected physical Android device.'
+    );
   }
   assertPhysicalAndroidUserZero();
   const tcpPortResult = runSelectedAdb([
@@ -652,10 +664,17 @@ function refreshPhysicalAndroidForward() {
     'service.adb.tcp.port',
   ]);
   if (tcpPortResult.error) throw tcpPortResult.error;
+  if (tcpPortResult.status !== 0) {
+    process.stderr.write(
+      `${tcpPortResult.stdout ?? ''}\n${tcpPortResult.stderr ?? ''}`
+    );
+    throw new SelectedAndroidTransportError(
+      'Could not read the selected physical Android device TCP mode.'
+    );
+  }
   const devicePort = (tcpPortResult.stdout ?? '').trim();
   const parsedDevicePort = Number.parseInt(devicePort, 10);
   if (
-    tcpPortResult.status !== 0 ||
     !/^[1-9][0-9]{0,4}$/u.test(devicePort) ||
     parsedDevicePort > 65_535
   ) {
@@ -675,7 +694,7 @@ function refreshPhysicalAndroidForward() {
     process.stderr.write(
       `${forwardListResult.stdout ?? ''}\n${forwardListResult.stderr ?? ''}`
     );
-    throw new Error(
+    throw new SelectedAndroidTransportError(
       'Could not inspect the isolated Android ADB forward table.'
     );
   }
@@ -713,7 +732,7 @@ function refreshPhysicalAndroidForward() {
       process.stderr.write(
         `${forwardResult.stdout ?? ''}\n${forwardResult.stderr ?? ''}`
       );
-      throw new Error(
+      throw new SelectedAndroidTransportError(
         'Could not create the selected physical Android device localhost forward.'
       );
     }
@@ -734,7 +753,7 @@ function refreshPhysicalAndroidForward() {
       process.stderr.write(
         `${stopDriverResult.stdout ?? ''}\n${stopDriverResult.stderr ?? ''}`
       );
-      throw new Error(
+      throw new SelectedAndroidTransportError(
         'Could not reset Maestro on the selected physical Android device.'
       );
     }
@@ -1129,7 +1148,13 @@ function assertPhysicalAndroidUserZero() {
   const result = runSelectedAdb(['shell', 'am', 'get-current-user']);
   if (result.error) throw result.error;
   const activeUser = (result.stdout ?? '').trim();
-  if (result.status !== 0 || activeUser !== '0') {
+  if (result.status !== 0) {
+    process.stderr.write(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+    throw new SelectedAndroidTransportError(
+      'Could not read the selected physical Android active user.'
+    );
+  }
+  if (activeUser !== '0') {
     process.stderr.write(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
     throw new Error(
       'The selected physical Android device must remain on active user 0.'
