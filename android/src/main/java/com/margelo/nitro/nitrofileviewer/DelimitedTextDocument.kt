@@ -1,6 +1,7 @@
 package com.margelo.nitro.nitrofileviewer
 
 import java.io.Closeable
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
@@ -26,6 +27,11 @@ internal class DelimitedTextException(
 ) : Exception(message) {
   enum class Kind { CORRUPTED, LIMIT, CELL_LIMIT, CANCELLED, TIMEOUT }
 }
+
+internal data class DelimitedTextSearchResult(
+  val hits: List<Pair<Int, Int>>,
+  val total: Long
+)
 
 /**
  * Disk-backed CSV/TSV model. Parsing is streaming; only row offsets remain in
@@ -56,6 +62,39 @@ internal class DelimitedTextDocument private constructor(
         bytes.toString(Charsets.UTF_8)
       }
     }
+  }
+
+  /**
+   * Searches the private row store in one buffered, sequential pass. This
+   * avoids a seek and a row-list allocation for every row in large files.
+   */
+  fun search(
+    query: String,
+    maximumStoredResults: Int = 10_000,
+    isCancelled: () -> Boolean = { false }
+  ): DelimitedTextSearchResult? {
+    require(query.isNotEmpty()) { "Search query must not be empty." }
+    require(maximumStoredResults >= 0) { "Result limit must not be negative." }
+
+    val hits = ArrayList<Pair<Int, Int>>(minOf(128, maximumStoredResults))
+    var total = 0L
+    backingFile.inputStream().buffered().let(::DataInputStream).use { input ->
+      repeat(rowCount) { row ->
+        if (isCancelled()) return null
+        val fieldCount = input.readInt()
+        if (fieldCount < 0) throw EOFException("Negative field count.")
+        repeat(fieldCount) { column ->
+          val byteCount = input.readInt()
+          if (byteCount < 0) throw EOFException("Negative field length.")
+          val value = ByteArray(byteCount).also(input::readFully).toString(Charsets.UTF_8)
+          if (value.contains(query, ignoreCase = true)) {
+            total += 1
+            if (hits.size < maximumStoredResults) hits += row to column
+          }
+        }
+      }
+    }
+    return DelimitedTextSearchResult(hits, total)
   }
 
   override fun close() {

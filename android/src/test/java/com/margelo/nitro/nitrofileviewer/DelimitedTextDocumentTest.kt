@@ -114,6 +114,38 @@ class DelimitedTextDocumentTest {
     }
   }
 
+  @Test
+  fun `search streams every row while bounding retained results`() = withWorkspace {
+    val source = resolve("search.csv").apply {
+      writeText("name,note\nAlpha,first\nbeta,ALPHA\nAlpha,alpha\n")
+    }
+    val document = open(source)
+    try {
+      val result = document.search("alpha", maximumStoredResults = 2)
+
+      assertEquals(4L, result?.total)
+      assertEquals(listOf(1 to 0, 2 to 1), result?.hits)
+    } finally {
+      document.close()
+    }
+  }
+
+  @Test
+  fun `search can be cancelled between rows`() = withWorkspace {
+    val source = resolve("cancel-search.csv").apply {
+      writeText("name\nAlpha\nBeta\n")
+    }
+    val document = open(source)
+    try {
+      var checks = 0
+      val result = document.search("alpha") { checks++ > 0 }
+
+      assertEquals(null, result)
+    } finally {
+      document.close()
+    }
+  }
+
   private val limits
     get() = DelimitedTextLimits(
       maxRows = 100,

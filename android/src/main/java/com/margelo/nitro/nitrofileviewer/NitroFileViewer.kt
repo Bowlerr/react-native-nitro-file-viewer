@@ -1913,17 +1913,11 @@ class HybridNitroFileViewer(
       return
     }
     loader.execute {
-      val results = ArrayList<Pair<Int, Int>>()
-      var total = 0L
-      for (row in 0 until document.rowCount) {
-        if (!generation.isCurrent(expectedGeneration)) return@execute
-        document.readRow(row).forEachIndexed { column, value ->
-          if (value.contains(query, ignoreCase = true)) {
-            total += 1
-            if (results.size < 10_000) results += row to column
-          }
-        }
-      }
+      val searchResult = document.search(query) {
+        !generation.isCurrent(expectedGeneration)
+      } ?: return@execute
+      val results = searchResult.hits
+      val total = searchResult.total
       main.post {
         if (
           !generation.isCurrent(expectedGeneration) ||
