@@ -14,7 +14,7 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 
 | Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
 | ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| npm package, 354 files          |     522,579 | `fddb660a7aa932e6abcd0bbc6b1cd02c514fc636924af3c91643c1c76ca4e641` | Frozen `Bowlerr` identity; 1,709 bytes below 512 KiB locally                |
+| npm package, 354 files          |     522,579 | `fddb660a7aa932e6abcd0bbc6b1cd02c514fc636924af3c91643c1c76ca4e641` | Frozen `Bowlerr` identity; 1,709 bytes local and 863 bytes Ubuntu headroom  |
 | Core CycloneDX SBOM             |      10,844 | `c1991de096619ee32768e668799223e763a389a635c7474e098506048087894f` | Frozen and package-bound                                                    |
 | Android LibreOffice AAR         | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` | `io.github.bowlerr`; four ABIs; API 24; NDK 27.1.12297006                   |
 | Android Pdfium AAR              |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only                                                         |
@@ -40,7 +40,8 @@ grants no release, signing, upload, or publication authority.
   identity changed, so no native rebuild was triggered. Package B remains
   sealed after Ubuntu measured it at 524,835 bytes, 547 over the ceiling;
   package C removes only historical evidence prose and is 522,579 bytes on the
-  local packer.
+  local packer. Private Ubuntu package verification measures 523,425 bytes,
+  863 bytes below the same 512 KiB ceiling.
 - Fresh RN 0.87 Android build-only consumer: all 354 `Bowlerr` package files
   match before build; unsigned Release AAB `caa2759f…` and APK `fe29e42e…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
@@ -102,9 +103,9 @@ grants no release, signing, upload, or publication authority.
   `d0b1c579…`/`0d219e74…`; every publication root contains zero signatures.
 - The latest full local `corepack yarn verify` batch passes, including all 57
   isolated unit-test files and the exact 354-file package boundary. Private
-  GitHub Actions run `34051294607` also passes Android, iOS, package/fixture,
-  and lint/typecheck jobs at commit
-  `19dc1d465526781e9ae2e00baf4a7a69e6e67546`.
+  GitHub Actions run `34061779561` also passes Android, iOS, package/fixture,
+  and lint/typecheck jobs at package-C commit
+  `42dda00d02776d7ac2d635f6b1932fd531319eab`.
 
 ## Immutable historical boundary
 
