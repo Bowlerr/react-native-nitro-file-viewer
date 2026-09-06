@@ -599,7 +599,9 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
       diagnostics.includes('dadb.AdbStreamClosed') ||
       diagnostics.includes('Not able to reach the gRPC server') ||
       diagnostics.includes('CommandFailed: UNAVAILABLE') ||
-      diagnostics.includes('java.net.SocketException: Broken pipe');
+      diagnostics.includes('java.net.SocketException: Broken pipe') ||
+      (diagnostics.includes('java.io.EOFException') &&
+        diagnostics.includes('dadb.AdbShellStream.read'));
     if (!transientFailure || attempt === maximumAttempts) {
       throw new Error(`Maestro flow failed: ${reportName}`);
     }

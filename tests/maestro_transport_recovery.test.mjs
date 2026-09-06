@@ -75,7 +75,7 @@ test('keeps physical ADB on 5041 while permitting an isolated emulator port', ()
   );
 });
 
-test('retries a Maestro gRPC outage reported only in the debug log', () => {
+test('retries a Maestro dadb EOF reported only in the debug log', () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-maestro-recovery-'));
   const artifactRoot = join(
     projectRoot,
@@ -110,7 +110,8 @@ mkdirSync(debugOutput, { recursive: true });
 if (count === 0) {
   writeFileSync(
     join(debugOutput, 'maestro.log'),
-    'Not able to reach the gRPC server\nCommandFailed: UNAVAILABLE\n'
+    'java.io.EOFException\n' +
+      '\tat dadb.AdbShellStream.read(AdbShell.kt:62)\n'
   );
   writeFileSync(output, '<testsuite tests="1" failures="1"/>\n');
   process.stdout.write('[Failed] synthetic transport failure\n');
