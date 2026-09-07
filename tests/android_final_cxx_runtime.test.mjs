@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -47,9 +48,10 @@ function createZip(entries) {
   let localOffset = 0;
   for (const entry of entries) {
     const name = Buffer.from(entry.name, 'utf8');
+    const localName = Buffer.from(entry.localName ?? entry.name, 'utf8');
     const contents = Buffer.from(entry.contents || 'fixture');
     const compressed = entry.deflate ? deflateRawSync(contents) : contents;
-    const method = entry.deflate ? 8 : 0;
+    const method = entry.compressionMethod ?? (entry.deflate ? 8 : 0);
     const checksum = crc32(contents);
     const flags = 0x0800;
     const local = Buffer.alloc(30);
@@ -60,8 +62,8 @@ function createZip(entries) {
     local.writeUInt32LE(checksum, 14);
     local.writeUInt32LE(compressed.length, 18);
     local.writeUInt32LE(contents.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    localParts.push(local, name, compressed);
+    local.writeUInt16LE(localName.length, 26);
+    localParts.push(local, localName, compressed);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
@@ -71,9 +73,15 @@ function createZip(entries) {
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(flags, 8);
     central.writeUInt16LE(method, 10);
-    central.writeUInt32LE(checksum, 16);
-    central.writeUInt32LE(compressed.length, 20);
-    central.writeUInt32LE(contents.length, 24);
+    central.writeUInt32LE(entry.centralCrc32 ?? checksum, 16);
+    central.writeUInt32LE(
+      entry.centralCompressedBytes ?? compressed.length,
+      20
+    );
+    central.writeUInt32LE(
+      entry.centralUncompressedBytes ?? contents.length,
+      24
+    );
     central.writeUInt16LE(name.length, 28);
     const externalAttributes =
       entry.externalAttributes === undefined
@@ -84,7 +92,7 @@ function createZip(entries) {
     central.writeUInt32LE(externalAttributes, 38);
     central.writeUInt32LE(localOffset, 42);
     centralParts.push(central, name);
-    localOffset += local.length + name.length + compressed.length;
+    localOffset += local.length + localName.length + compressed.length;
   }
   const centralDirectory = Buffer.concat(centralParts);
   const end = Buffer.alloc(22);
@@ -106,6 +114,19 @@ function fakeReadobjProgram() {
     return;
   }
   const input = arguments_.at(-1);
+  const extractionRoot = path.dirname(path.dirname(input));
+  const extractedPaths = fs.readdirSync(extractionRoot).flatMap((directory) =>
+    fs.readdirSync(path.join(extractionRoot, directory)).map((file) => {
+      const relative = `${directory}/${file}`;
+      const metadata = fs.lstatSync(path.join(extractionRoot, relative));
+      if (!metadata.isFile() || metadata.isSymbolicLink()) process.exit(3);
+      return relative;
+    })
+  );
+  fs.appendFileSync(
+    path.join(path.dirname(process.argv[1]), 'extraction-observations.jsonl'),
+    `${JSON.stringify(extractedPaths.sort())}\n`
+  );
   const [abi, library, release, buildNumber] = fs
     .readFileSync(input, 'utf8')
     .trim()
@@ -244,6 +265,7 @@ function finalArtifactEntries({
   abis = ABIS,
   deflate = true,
   identities = {},
+  kind = 'aab',
   marker = 'normal',
   omit,
 } = {}) {
@@ -258,7 +280,7 @@ function finalArtifactEntries({
       entries.push({
         contents: `${abi}|${library}|${identity.release}|${identity.buildNumber}|${marker}`,
         deflate,
-        name: `base/lib/${abi}/${library}`,
+        name: `${kind === 'aab' ? 'base/' : ''}lib/${abi}/${library}`,
       });
     }
   }
@@ -305,6 +327,13 @@ test('strict final AAB gate verifies four independent ABI boundaries determinist
   assert.equal(first.policy.matchedNdkCompatibilityProfile, null);
   assert.equal(first.policy.mixedNdkIdentities, false);
   assert.equal(first.policy.exactlyOneSelectedStlPerAbi, true);
+  assert.equal(
+    first.policy.archiveEntryNames.name,
+    'strict-case-unicode-collisions'
+  );
+  assert.deepEqual(first.policy.archiveEntryNames.acceptedCollisionGroups, []);
+  assert.equal(first.policy.archiveEntryNames.allowedShape, undefined);
+  assert.equal(first.policy.archiveEntryNames.designReference, undefined);
   assert.equal(first.artifact.sha256, archive.sha256);
   assert.deepEqual(Object.keys(first.abis), ABIS);
   for (const abi of ABIS) {
@@ -614,6 +643,361 @@ test('ZIP inspection rejects traversal, symlinks, and normalized collisions', (c
     const archive = writeArchive(harness.root, entries, name);
     assert.throws(() => inspectZipCentralDirectory(archive.path), message);
   }
+});
+
+const RESOURCE_CASE_PAIR = [{ name: 'res/Ab.png' }, { name: 'res/ab.png' }];
+
+test('APK gate reports every allowed resource group and extracts only selected natives', async (context) => {
+  const harness = createHarness(context);
+  const resourceNames = [
+    'res/z-123.xml',
+    'res/AA.png',
+    'res/a_.9.png',
+    'res/0a.JPG',
+    'res/aA.png',
+    'res/A_.9.png',
+    'res/Z-123.xml',
+    'res/Aa.png',
+    'res/0A.JPG',
+  ];
+  const resources = resourceNames.map((name, index) => ({
+    name,
+    contents: 'This is not a native library or a valid PNG.',
+    // Accepted naming does not verify resource payloads. Deliberately invalid
+    // CRC/size and an unsupported compression method must never be extracted.
+    centralCrc32: 0,
+    centralUncompressedBytes: 123456,
+    compressionMethod: 99,
+    ...(index % 2 === 0 ? { madeBySystem: 0, externalAttributes: 0 } : {}),
+  }));
+  const entries = [...resources, ...finalArtifactEntries({ kind: 'apk' })];
+  const archive = writeArchive(harness.root, entries, 'resources.apk');
+  assert.throws(
+    () => inspectZipCentralDirectory(archive.path),
+    /normalized path collision/u
+  );
+  const report = await verifyHarnessArtifact(harness, archive);
+  assert.equal(report.status, 'passed');
+  assert.equal(report.artifact.kind, 'apk');
+  assert.equal(report.artifact.entryCount, 21);
+  assert.equal(report.artifact.sha256, archive.sha256);
+  assert.equal(
+    report.policy.archiveEntryNames.name,
+    'apk-flat-ascii-resource-stem-case'
+  );
+  assert.equal(
+    report.policy.archiveEntryNames.allowedShape,
+    /^res\/([A-Za-z0-9_-]{2,3}(?:[1-9][0-9]*)?)(\.(?:9\.)?[A-Za-z0-9]+)$/u
+      .source
+  );
+  assert.deepEqual(report.policy.archiveEntryNames.designReference, {
+    url: 'https://android.googlesource.com/platform/frameworks/base/+/e4e2fbe1e38c/tools/aapt2/optimize/ResourcePathShortener.cpp',
+    revision: 'e4e2fbe1e38c',
+    scope:
+      'Design reference for the bounded naming policy only; it does not establish the producer or provenance of this artifact.',
+  });
+  assert.deepEqual(report.policy.archiveEntryNames.acceptedCollisionGroups, [
+    { normalizedPath: 'res/0a.jpg', entries: ['res/0A.JPG', 'res/0a.JPG'] },
+    {
+      normalizedPath: 'res/a_.9.png',
+      entries: ['res/A_.9.png', 'res/a_.9.png'],
+    },
+    {
+      normalizedPath: 'res/aa.png',
+      entries: ['res/AA.png', 'res/Aa.png', 'res/aA.png'],
+    },
+    {
+      normalizedPath: 'res/z-123.xml',
+      entries: ['res/Z-123.xml', 'res/z-123.xml'],
+    },
+  ]);
+  assert.match(report.policy.archiveEntryNames.scope, /not proof of AAPT2/u);
+  assert.match(
+    report.policy.archiveEntryNames.payloadIntegrityScope,
+    /Resource payloads are not extracted or verified/u
+  );
+  const expectedExtracted = ABIS.flatMap((abi) =>
+    Object.values(LIBRARIES).map((library) => `${abi}/${library}`)
+  ).sort();
+  const observations = readFileSync(
+    join(harness.root, 'extraction-observations.jsonl'),
+    'utf8'
+  )
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.equal(observations.length, 12);
+  assert.deepEqual([...new Set(observations.flat())].sort(), expectedExtracted);
+  for (const observation of observations) {
+    assert.ok(observation.every((path) => expectedExtracted.includes(path)));
+  }
+  assert.ok(
+    readdirSync(harness.root).every(
+      (name) => !name.startsWith('nitro-final-cxx-runtime-')
+    ),
+    'private native extraction root was removed'
+  );
+  const reordered = writeArchive(
+    harness.root,
+    [...entries].reverse(),
+    'reordered.apk'
+  );
+  assert.deepEqual(
+    (await verifyHarnessArtifact(harness, reordered)).policy.archiveEntryNames,
+    report.policy.archiveEntryNames
+  );
+});
+
+test('resource case policy is unavailable to generic inspection, AABs, or kind overrides', async (context) => {
+  const harness = createHarness(context);
+  for (const [filename, overrides] of [
+    ['strict.aab', {}],
+    ['declared-apk.aab', { artifactKind: 'apk' }],
+    ['declared-aab.apk', { artifactKind: 'aab' }],
+    ['unnamed.zip', { artifactKind: 'apk' }],
+  ]) {
+    const archive = writeArchive(harness.root, RESOURCE_CASE_PAIR, filename);
+    assert.throws(
+      () => inspectZipCentralDirectory(archive.path),
+      /normalized path collision/u
+    );
+    await assert.rejects(
+      () => verifyHarnessArtifact(harness, archive, overrides),
+      /normalized path collision/u,
+      filename
+    );
+  }
+  for (const argument of [
+    '--archive-entry-name-policy',
+    '--allow-resource-case-collisions',
+  ]) {
+    assert.throws(
+      () => parseArguments([argument, 'unknown']),
+      /Unknown argument/u
+    );
+  }
+});
+
+test('APK resource policy rejects every out-of-scope normalized collision', async (context) => {
+  const harness = createHarness(context);
+  const cases = [
+    [
+      'native',
+      ['lib/arm64-v8a/libc++_shared.so', 'lib/arm64-v8a/LIBC++_shared.so'],
+    ],
+    ['assets', ['assets/Ab.png', 'assets/ab.png']],
+    ['prefix', ['Res/Ab.png', 'res/ab.png']],
+    ['nested', ['res/drawable/Ab.png', 'res/drawable/ab.png']],
+    ['extension-case', ['res/Ab.PNG', 'res/ab.png']],
+    ['nine-patch-extension-case', ['res/Ab.9.PNG', 'res/ab.9.png']],
+    ['short-stem', ['res/A.png', 'res/a.png']],
+    ['long-stem', ['res/Abcd.png', 'res/abcd.png']],
+    ['leading-zero-suffix', ['res/Abc01.png', 'res/abc01.png']],
+    ['non-base64-stem', ['res/A+.png', 'res/a+.png']],
+    ['non-ascii-extension', ['res/Ab.pñg', 'res/ab.pñg']],
+    ['extra-extension', ['res/Ab.tar.gz', 'res/ab.tar.gz']],
+    ['no-extension', ['res/Ab', 'res/ab']],
+    ['unicode-nfc', ['res/éA.png', 'res/e\u0301A.png']],
+    ['unicode-case', ['res/ÉA.png', 'res/éa.png']],
+    ['directory-path', ['res/Ab.png/', 'res/ab.png/']],
+  ];
+  for (const [label, names] of cases) {
+    const archive = writeArchive(
+      harness.root,
+      names.map((name) => ({ name })),
+      `${label}.apk`
+    );
+    await assert.rejects(
+      () => verifyHarnessArtifact(harness, archive),
+      /normalized path collision/u,
+      label
+    );
+  }
+  // Validate all members, independent of order: Kelvin-sign NFC aliases K.
+  for (const names of [
+    ['res/KK.png', 'res/Kk.png', 'res/KK.png'],
+    ['res/KK.png', 'res/KK.png', 'res/Kk.png'],
+  ]) {
+    const archive = writeArchive(
+      harness.root,
+      names.map((name) => ({ name })),
+      'third-unicode.apk'
+    );
+    await assert.rejects(
+      () => verifyHarnessArtifact(harness, archive),
+      /normalized path collision/u
+    );
+  }
+  const duplicate = writeArchive(
+    harness.root,
+    [RESOURCE_CASE_PAIR[0], RESOURCE_CASE_PAIR[0]],
+    'duplicate-resource.apk'
+  );
+  await assert.rejects(
+    () => verifyHarnessArtifact(harness, duplicate),
+    /repeats entry/u
+  );
+});
+
+test('APK resource collisions require unambiguous regular-file metadata for every member', async (context) => {
+  const harness = createHarness(context);
+  const metadataCases = [
+    ['unix-directory', { mode: 0o040755 }],
+    ['unix-unspecified', { mode: 0o644 }],
+    ['unix-fifo', { mode: 0o010644 }],
+    [
+      'unix-dos-directory',
+      { externalAttributes: ((0o100644 << 16) | 0x10) >>> 0 },
+    ],
+    ['fat-directory', { madeBySystem: 0, externalAttributes: 0x10 }],
+    [
+      'fat-ambiguous',
+      { madeBySystem: 0, externalAttributes: (0o100644 << 16) >>> 0 },
+    ],
+    ['unknown-system', { madeBySystem: 7, externalAttributes: 0 }],
+  ];
+  for (const [label, metadata] of metadataCases) {
+    for (const badIndex of [0, 2]) {
+      const entries = ['res/AB.png', 'res/Ab.png', 'res/ab.png'].map(
+        (name, index) => ({
+          name,
+          ...(index === badIndex ? metadata : {}),
+        })
+      );
+      const archive = writeArchive(
+        harness.root,
+        entries,
+        `${label}-${badIndex}.apk`
+      );
+      await assert.rejects(
+        () => verifyHarnessArtifact(harness, archive),
+        /normalized path collision/u,
+        label
+      );
+    }
+  }
+});
+
+test('accepted APK resource names do not relax path, symlink, local-header, or overlap checks', async (context) => {
+  const harness = createHarness(context);
+  for (const [label, entries, expected] of [
+    [
+      'traversal',
+      [...RESOURCE_CASE_PAIR, { name: 'res/../escape' }],
+      /unsafe path/u,
+    ],
+    [
+      'symlink',
+      [{ ...RESOURCE_CASE_PAIR[0], mode: 0o120777 }, RESOURCE_CASE_PAIR[1]],
+      /contains a symlink/u,
+    ],
+    [
+      'local-name',
+      [
+        { ...RESOURCE_CASE_PAIR[0], localName: 'res/AB.png' },
+        RESOURCE_CASE_PAIR[1],
+      ],
+      /local.*name|names disagree/u,
+    ],
+    [
+      'overlap',
+      [
+        { ...RESOURCE_CASE_PAIR[0], centralCompressedBytes: 8 },
+        RESOURCE_CASE_PAIR[1],
+      ],
+      /local entries overlap/u,
+    ],
+  ]) {
+    const archive = writeArchive(harness.root, entries, `${label}.apk`);
+    await assert.rejects(
+      () => verifyHarnessArtifact(harness, archive),
+      expected,
+      label
+    );
+  }
+});
+
+test('accepted APK resource groups do not relax native CRC, size, uniqueness, ELF, or symbols', async (context) => {
+  const harness = createHarness(context);
+  for (const [label, mutate, expected] of [
+    [
+      'crc',
+      (entries) => {
+        entries[0].centralCrc32 = 0;
+      },
+      /CRC-32 mismatch/u,
+    ],
+    [
+      'size',
+      (entries) => {
+        entries[0].centralUncompressedBytes =
+          Buffer.byteLength(entries[0].contents) + 1;
+      },
+      /size mismatch/u,
+    ],
+    [
+      'duplicate',
+      (entries) => {
+        entries.push({ ...entries[0] });
+      },
+      /repeats entry/u,
+    ],
+    [
+      'elf',
+      (entries) => {
+        entries[0].contents = entries[0].contents.replace('arm64-v8a|', 'x86|');
+      },
+      /machine mismatch/u,
+    ],
+    [
+      'symbol',
+      (entries) => {
+        entries[0].contents = entries[0].contents.replace(
+          '|normal',
+          '|missing'
+        );
+      },
+      /future_runtime_symbol.*LIBCXX_2\.0/u,
+    ],
+  ]) {
+    const entries = finalArtifactEntries({ kind: 'apk' });
+    mutate(entries);
+    const archive = writeArchive(
+      harness.root,
+      [...RESOURCE_CASE_PAIR, ...entries],
+      `${label}.apk`
+    );
+    await assert.rejects(
+      () => verifyHarnessArtifact(harness, archive),
+      expected,
+      label
+    );
+  }
+  const mixed = writeArchive(
+    harness.root,
+    [
+      ...RESOURCE_CASE_PAIR,
+      ...finalArtifactEntries({
+        kind: 'apk',
+        identities: { bridge: { release: 'r28c', buildNumber: '13676358' } },
+      }),
+    ],
+    'mixed-resource.apk'
+  );
+  await assert.rejects(
+    () =>
+      verifyHarnessArtifact(harness, mixed, {
+        expectedBridgeNdk: 'r28c',
+      }).catch((error) => {
+        assert.equal(
+          error.report.policy.archiveEntryNames.acceptedCollisionGroups.length,
+          1
+        );
+        assert.equal(error.report.status, 'failed');
+        throw error;
+      }),
+    /NDK_IDENTITY_MISMATCH/u
+  );
 });
 
 test('symbol parser preserves ELF versions and avoids nested-std false positives', () => {

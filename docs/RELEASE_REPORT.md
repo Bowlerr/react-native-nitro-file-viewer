@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 blockers)**
 
-Last reconciled: 2026-09-07
+Last reconciled: 2026-09-08
 
 This report summarizes the current candidate. The authoritative gate register
 is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
@@ -41,8 +41,10 @@ publication authority.
 
 - The current-gate audit distinguishes historical Package D passes from
   exact-current Package E requirements. COR-01 remains PARTIAL for unexplained
-  launch timeouts; CI-01 remains PARTIAL for the hidden Swift fuzz-step failure
-  described below. DIST-09 remains
+  launch timeouts; corrected hosted core CI now passes at commit `3ae880ea…`.
+  CI-01 remains PARTIAL: the subsequent excluded APK-resource verifier batch
+  passes local verification; hosted verification of its new source commit
+  remains pending. DIST-09 remains
   PASS using the sealed Package E cached-offline Android and iOS consumers.
   No historical artifact or result has been changed.
 - Package E full Android matrix attempts D/E are sealed transport failures,
@@ -74,11 +76,23 @@ publication authority.
   composite checks. No device or signing identity was used.
   The RN 0.87/AGP 9.2.1 consumer used
   `android.enableResourceOptimizations=false`; R8 remained enabled. Default
-  resource-optimization compatibility is unverified. Consumer comments attribute
-  the workaround to path-normalization collisions, but inspected retained
-  failures do not identify the conflicting inputs. This is not a confirmed
-  engine defect, an established SSD-path-only workaround, or default-install
-  completion.
+  resource-optimization verification now has a concrete follow-up: optimization
+  executes in 17 seconds, then unsigned APK packaging passes in 37 seconds with
+  optimization enabled. APK `3903251e…` is 1,388,109,556 bytes and all 354 package
+  files remain unchanged. Manifest, R8/JNI, fixture-sentinel and 16 KiB checks
+  pass. The original strict verifier rejects ten case-only shortened `res/`
+  pairs before ELF checks. All 112 native libraries, 1,979 assets and the DEX
+  payload match the accepted prior APK. The shortening map identifies ordinary
+  AppCompat/React Native resources, not conflicting LibreOffice payloads.
+  Sealed packets `.artifacts/default-resource-optimization-package-e-20260907-b`
+  and `-c` retain the successful tasks and original rejection. A bounded
+  APK-resource naming correction now passes 18 targeted tests and independent
+  review. Replay of the same APK passes strict r27b verification and explicitly
+  reports all ten permitted groups. Generic ZIP/AAB inspection and native
+  extraction protections remain strict; resource payloads are not verified by
+  the C++ checker. The new replay is retained separately at
+  `.artifacts/default-resource-cxx-replay-package-e-20260908-a`. Fresh default
+  installation, AAB/default configuration and runtime proof remain outstanding.
 - Fresh exact Package E RN 0.87 Android lifecycle host APK `af79b7fe…` is
   arm64-only, test-only, non-debuggable, has no network permission, includes
   the six performance fixtures, and passes package binding, manifest,
@@ -262,10 +276,22 @@ publication authority.
   `unbound variable` failure and no finalized passing campaign. A local Bash
   3.2 reproduction confirms that the old EXIT handler can mask this failure.
   The audit is retained at `.artifacts/core-ci-package-e-20260907-b`.
-  CI-01 stays PARTIAL pending corrected driver verification and fresh hosted
-  proof. Its Android/iOS builds are Lite checks, not controlled frozen-engine
+  That historical run is not accepted as a complete core-CI pass. Its
+  Android/iOS builds are Lite checks, not controlled frozen-engine
   reproduction. The exact npm/Ubuntu size measurement is independently useful;
   the run does not establish the frozen SBOM hash or full device coverage.
+- Corrected private run `34167359986` at commit `3ae880ea…` passes all four
+  jobs. The sealed audit `.artifacts/core-ci-package-e-20260907-d` replays 18
+  files with ledger `c90aa474…`. Full verification passes 63 test files:
+  538 tests pass, none fail, and the Bash-3.2-specific case is skipped on Ubuntu.
+  Exact Package E SHA, 354 files and 523,975 packed bytes are directly logged.
+  Both Android and corrected iOS short detector campaigns execute 2,000 cases,
+  finalize evidence and verify PASS. This is core CI, not controlled engine
+  reproduction, release-duration sanitizer coverage, public resolution or
+  independent downloaded-artifact replay. The subsequent excluded verifier
+  compatibility batch passes local verification: 63 test files and 545 tests,
+  with zero failures or skips. Hosted verification of its new source commit
+  remains pending. Subsequent report reconciliation is documentation-only.
 
 ## Immutable historical boundary
 
@@ -284,8 +310,9 @@ publication authority.
 
 ## Remaining release blockers
 
-- unmodified default Android resource-optimization compatibility; the retained
-  RN 0.87 consumer currently depends on the documented Gradle workaround;
+- complete default Android resource-optimization acceptance: optimized APK
+  packaging and corrected strict r27b replay pass; fresh default installation,
+  AAB/default configuration and runtime proof remain distinct requirements;
 - exact Package E run F has 55 final passes, but its two unexplained DOCX launch
   timeouts still prevent clean-matrix acceptance. Diagnose the retained failures
   before a justified narrow follow-up; do not blindly repeat all 55 flows.
@@ -296,8 +323,9 @@ publication authority.
 - exact Package E iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
-- exact Package E hosted core CI and controlled-runner native reproduction of
-  the frozen native binaries;
+- hosted source binding for the new excluded verifier batch; corrected core CI
+  at `3ae880ea…` already passes;
+- controlled-runner reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
 - production signatures and verifiable release provenance;
 - detached-signed release-owner size acceptance;

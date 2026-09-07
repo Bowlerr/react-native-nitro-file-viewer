@@ -71,6 +71,10 @@ const MAXIMUM_ARCHIVE_ENTRIES = 100000;
 const MAXIMUM_TOOL_OUTPUT_BYTES = 64 * 1024 * 1024;
 const TOOL_TIMEOUT_MILLISECONDS = 120000;
 const MAXIMUM_REQUIRED_NATIVE_LIBRARY_BYTES = 512 * 1024 * 1024;
+const STRICT_ENTRY_NAME_POLICY = 'strict-case-unicode-collisions';
+const APK_RESOURCE_ENTRY_NAME_POLICY = 'apk-flat-ascii-resource-stem-case';
+const APK_SHORT_RESOURCE_PATH =
+  /^res\/([A-Za-z0-9_-]{2,3}(?:[1-9][0-9]*)?)(\.(?:9\.)?[A-Za-z0-9]+)$/u;
 const SYSTEM_CXX_RUNTIME_SYMBOLS = new Map([
   ['__cxa_atexit', new Set(['LIBC'])],
   ['__cxa_finalize', new Set(['LIBC'])],
@@ -215,7 +219,85 @@ function validateLocalHeader(descriptor, entry, centralDirectoryOffset) {
   return dataOffset;
 }
 
+function inspectEntryNameCollisions(entries, policy) {
+  invariant(
+    policy === STRICT_ENTRY_NAME_POLICY ||
+      policy === APK_RESOURCE_ENTRY_NAME_POLICY,
+    'Unknown ZIP entry-name collision policy'
+  );
+  const groups = new Map();
+  for (const entry of entries) {
+    const key = entry.name.normalize('NFC').toLocaleLowerCase('en-US');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
+  }
+  const acceptedCollisionGroups = [];
+  for (const [normalizedPath, group] of groups) {
+    if (group.length < 2) continue;
+    // This recognizes a bounded shortened-resource naming shape, not AAPT2
+    // provenance. These entries are never extracted by the native verifier.
+    // Validate the complete group: a third Unicode/metadata alias must not be
+    // hidden by an otherwise acceptable ASCII pair.
+    const matches = group.map((entry) =>
+      entry.nameBytes.every((byte) => byte < 0x80) &&
+      entry.regularFileEncoding !== null &&
+      (entry.externalAttributes & 0xffff) === 0
+        ? entry.name.match(APK_SHORT_RESOURCE_PATH)
+        : null
+    );
+    invariant(
+      policy === APK_RESOURCE_ENTRY_NAME_POLICY &&
+        matches.every(
+          (match) =>
+            match !== null &&
+            match[1].toLowerCase() === matches[0]?.[1].toLowerCase() &&
+            match[2] === matches[0]?.[2]
+        ),
+      `ZIP archive contains a case/Unicode-normalized path collision: ${group.map((entry) => entry.name).join(', ')}`
+    );
+    acceptedCollisionGroups.push({
+      normalizedPath,
+      entries: group.map((entry) => entry.name).sort(),
+    });
+  }
+  acceptedCollisionGroups.sort((left, right) =>
+    left.normalizedPath < right.normalizedPath
+      ? -1
+      : left.normalizedPath > right.normalizedPath
+        ? 1
+        : 0
+  );
+  return {
+    name: policy,
+    acceptedCollisionGroups,
+    ...(policy === APK_RESOURCE_ENTRY_NAME_POLICY
+      ? {
+          allowedShape: APK_SHORT_RESOURCE_PATH.source,
+          designReference: {
+            url: 'https://android.googlesource.com/platform/frameworks/base/+/e4e2fbe1e38c/tools/aapt2/optimize/ResourcePathShortener.cpp',
+            revision: 'e4e2fbe1e38c',
+            scope:
+              'Design reference for the bounded naming policy only; it does not establish the producer or provenance of this artifact.',
+          },
+        }
+      : {}),
+    scope:
+      'Only .apk artifacts interpreted as APK may accept flat ASCII res/ names differing solely in shortened-stem case with byte-identical extensions. This is an allowed naming shape, not proof of AAPT2 provenance or case-insensitive whole-archive extraction safety.',
+    payloadIntegrityScope:
+      'Only selected required native libraries are extracted and checked for CRC-32, uncompressed size, ELF, NDK identity, and C++ runtime symbols. Resource payloads are not extracted or verified.',
+  };
+}
+
+// Public generic inspection remains strict; there is no caller/CLI policy
+// override. Only the final-artifact verifier selects the private APK policy.
 export function inspectZipCentralDirectory(archivePath) {
+  return inspectZipCentralDirectoryWithPolicy(
+    archivePath,
+    STRICT_ENTRY_NAME_POLICY
+  );
+}
+
+function inspectZipCentralDirectoryWithPolicy(archivePath, policy) {
   const absolutePath = resolve(archivePath);
   const metadata = lstatSync(absolutePath);
   invariant(
@@ -278,7 +360,6 @@ export function inspectZipCentralDirectory(archivePath) {
     );
     const entries = [];
     const names = new Set();
-    const normalizedNames = new Set();
     let offset = 0;
     while (offset < central.length) {
       invariant(
@@ -323,12 +404,6 @@ export function inspectZipCentralDirectory(archivePath) {
       const nameIdentity = nameBytes.toString('hex');
       invariant(!names.has(nameIdentity), `ZIP archive repeats entry: ${name}`);
       names.add(nameIdentity);
-      const normalizedName = name.normalize('NFC').toLocaleLowerCase('en-US');
-      invariant(
-        !normalizedNames.has(normalizedName),
-        `ZIP archive contains a case/Unicode-normalized path collision: ${name}`
-      );
-      normalizedNames.add(normalizedName);
       const madeBySystem = versionMadeBy >>> 8;
       const unixMode = madeBySystem === 3 ? externalAttributes >>> 16 : null;
       invariant(
@@ -368,6 +443,7 @@ export function inspectZipCentralDirectory(archivePath) {
       entries.length === entryCount && offset === central.length,
       'ZIP central-directory entry count is inconsistent'
     );
+    const entryNamePolicy = inspectEntryNameCollisions(entries, policy);
     for (const entry of entries) {
       entry.dataOffset = validateLocalHeader(
         descriptor,
@@ -394,6 +470,7 @@ export function inspectZipCentralDirectory(archivePath) {
       centralDirectoryBytes,
       entries,
       entryCount,
+      entryNamePolicy,
     };
   } finally {
     closeSync(descriptor);
@@ -1020,6 +1097,7 @@ function createReport({
     expectedAbis: abis,
     policy: {
       ...ndkPolicy,
+      archiveEntryNames: archive.entryNamePolicy,
       exactlyOneSelectedStlPerAbi: true,
       noUnresolvedStrongCxxRuntimeRequirements: true,
       requiredLibraries: { ...LIBRARIES },
@@ -1034,8 +1112,13 @@ function createReport({
 
 export async function verifyFinalCxxRuntimeCompatibility(options) {
   invariant(options && options.artifact, 'A final APK or AAB path is required');
-  const archive = inspectZipCentralDirectory(options.artifact);
-  const kind = artifactKind(archive.archivePath, options.artifactKind);
+  const kind = artifactKind(options.artifact, options.artifactKind);
+  const archive = inspectZipCentralDirectoryWithPolicy(
+    options.artifact,
+    kind === 'apk' && extname(options.artifact).toLowerCase() === '.apk'
+      ? APK_RESOURCE_ENTRY_NAME_POLICY
+      : STRICT_ENTRY_NAME_POLICY
+  );
   const abis = expectedAbis(options.expectedAbis);
   const actualSha256 = await sha256File(archive.archivePath);
   if (options.expectedSha256 !== undefined) {
