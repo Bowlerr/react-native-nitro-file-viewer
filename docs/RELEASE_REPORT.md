@@ -22,18 +22,19 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest X `9d453c42…` is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-x`. It preserves
-immutable Manifest W and its Package D, SBOM, clean-consumer, hosted-CI,
+The current additive HOLD Manifest Y `5aad1986…` is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-y`. It preserves
+immutable Manifest X and its Package D, SBOM, clean-consumer, hosted-CI,
 Maven/AAR/source/provenance, Android AAB/APK, offline iOS build-only, Pixel
 latency, Pixel 55/55 correctness, and focused runtime-security bindings, then
 retains exact Package D six-fixture, 50-cycle lifecycle evidence `5ac96b59…`
 and adds six-renderer rapid-search/background-pressure resilience result
 `00eda1fa…`, six built-in TXT/CSV/PDF cancellation-cleanup passes, and three
 built-in forced process-death recovery passes `3b8368d9…`, plus four simultaneous
-two-viewer pairs `0e0c278c…`. Manifests through W
+two-viewer pairs `0e0c278c…`, six Office cancellation-cleanup passes, and three
+Office forced process-death recoveries `02c4e861…`. Manifests through X
 and every failed attempt remain immutable history; Candidate P is not
-relabelled as the fresh r27b runtime. Manifest X grants no release, signing,
+relabelled as the fresh r27b runtime. Manifest Y grants no release, signing,
 upload, or publication authority.
 
 ## Completed current-candidate evidence
@@ -144,8 +145,8 @@ upload, or publication authority.
   restages, and final render/search recoveries with zero crash/ANR markers.
   Result `3b8368d9…` and its 22-entry ledger `9d31b1f3…` replay cleanly. Failed
   run B is preserved separately as a pre-scenario Android 16 command-flag
-  compatibility failure. Cancellation/recovery remains PARTIAL because Office,
-  retained-memory-slope, and externally observable cache-pressure coverage are
+  compatibility failure. Cancellation/recovery remains PARTIAL because
+  retained-memory-slope and externally observable cache-pressure coverage are
   absent.
 - Exact Package D simultaneous-viewer run E passes 4/4 pairs on the physical
   Pixel/API-36: TXT+CSV, PDF+PDF, DOCX+XLSX, and PPTX+ODT. All 8/8 viewers become
@@ -156,6 +157,17 @@ upload, or publication authority.
   device ledger `ae466c25…` replay cleanly. The exact fixture APK `245e4987…`
   is restored and stopped with device settings unchanged. Four earlier
   test-host-control failures and their successful cleanup remain immutable.
+- Exact Package D physical Pixel/API-36 Office cancellation/recovery run B
+  passes DOCX, XLSX, and PPTX twice each: 6/6 expected `CANCELLED` results, six
+  temporary-data clears, and six worker-cleanup observations. The maximum
+  observed worker teardown is 2,157 ms within the bounded 180-second window.
+  Forced process-death recovery then passes DOCX, XLSX, and PPTX 3/3 with old
+  process death, new process identity, exact-source restage, and final
+  render/search recovery. Build result `75f2427e…`, device result `02c4e861…`,
+  and 52-entry device ledger `e3c87148…` replay cleanly with zero crash/ANR
+  markers. The exact fixture APK `245e4987…` is restored and stopped, device
+  settings are unchanged, and the earlier build-wrapper failures plus the
+  initial two-second observation failure remain immutable.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -183,8 +195,8 @@ upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifests Q through W, and every sealed failure remain
-  immutable historical evidence. Manifest X is the additive current Package D
+- Manifests A–O, Manifests Q through X, and every sealed failure remain
+  immutable historical evidence. Manifest Y is the additive current Package D
   HOLD record; no Manifest P was created, and later proof, if justified, is
   additive only.
 
@@ -192,8 +204,8 @@ upload, or publication authority.
 
 - exact Package D Android device-wide packet capture, complete-format runtime
   security, broader accessibility, thresholded performance, memory retention,
-  Office cancellation/recovery, retained-memory slope, observable cache-pressure
-  targets, and compatibility matrices;
+  retained-memory slope, observable cache-pressure targets, and compatibility
+  matrices;
 - exact Package D iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
