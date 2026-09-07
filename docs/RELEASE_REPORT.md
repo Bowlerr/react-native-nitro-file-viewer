@@ -22,14 +22,15 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest T is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-t`. It preserves
-immutable Manifest S and its Package D, SBOM, clean-consumer, hosted-CI,
+The current additive HOLD Manifest U `f0216e95…` is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-u`. It preserves
+immutable Manifest T and its Package D, SBOM, clean-consumer, hosted-CI,
 Maven/AAR/source/provenance, Android AAB/APK, offline iOS build-only, Pixel
-latency, and Pixel 55/55 correctness bindings, then directly adds the exact
-Package D focused Pixel runtime-security proof. Manifests through S remain
-immutable history; Candidate P is not relabelled as the fresh r27b runtime.
-Manifest T grants no release, signing, upload, or publication authority.
+latency, Pixel 55/55 correctness, and focused runtime-security bindings, then
+adds exact Package D six-fixture, 50-cycle lifecycle evidence `5ac96b59…`.
+Manifests through T remain immutable history; Candidate P is not relabelled as
+the fresh r27b runtime. Manifest U grants no release, signing, upload, or
+publication authority.
 
 ## Completed current-candidate evidence
 
@@ -112,6 +113,16 @@ Manifest T grants no release, signing, upload, or publication authority.
   median versus Package C's 1,749.94 ms median, a 14.3× improvement, and every
   sample below one second. The performance gate remains PARTIAL because memory,
   frame, complex-PDF, broader-format, and lower-end-device evidence is absent.
+- Exact Package D physical Pixel/API-36 lifecycle evidence passes TXT, CSV,
+  PDF, Writer, Calc, and Impress at 50 cycles each: 300/300 ready, clear,
+  unmount, fixture-cleanup, and cache-zero acknowledgements, stable main-process
+  identity, expected renderer observation, and zero lifecycle errors, cleanup
+  failures, crash/ANR markers, surviving workers, or app-specific teardown
+  residue. Evidence `5ac96b59…`, its 44-entry ledger `086faa84…`, runner ledger
+  `7b6a4bff…`, and coordinator ledger `0fe47a70…` replay cleanly. Candidate P and
+  the original radio/power baseline were restored. Deterministic durations,
+  including 3,243,482 ms for the 100-slide PPTX cycle set, are observations only;
+  performance thresholds are explicitly `NOT_EVALUATED`.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -139,16 +150,16 @@ Manifest T grants no release, signing, upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifests Q through S, and every sealed failure remain
-  immutable historical evidence. Manifest T is the additive current Package D
+- Manifests A–O, Manifests Q through T, and every sealed failure remain
+  immutable historical evidence. Manifest U is the additive current Package D
   HOLD record; no Manifest P was created, and later proof, if justified, is
   additive only.
 
 ## Remaining release blockers
 
 - exact Package D Android device-wide packet capture, complete-format runtime
-  security, broader accessibility, performance, lifecycle, and compatibility
-  matrices;
+  security, broader accessibility, thresholded performance, memory retention,
+  cancellation, concurrency, pressure/recovery, and compatibility matrices;
 - exact Package D iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
