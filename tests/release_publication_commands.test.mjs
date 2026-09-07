@@ -117,14 +117,21 @@ test('GitHub draft command includes the complete exact iOS review set', () => {
 test('repository-only RC notes remain package-excluded and fail closed', () => {
   for (const text of [
     'Draft — do not publish.',
-    '8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)',
-    'a3c1dfb4ecc285977c7e1886903891ab09ae24d3c4ddf940bb932af9c10e9ddb',
-    'fbf60c8d55a39ab6c512d7361fce4ed952b163fb3f85b6974c31f39f91fc5cb1',
+    '6 PASS / 32 PARTIAL / 4 OPEN (36 blockers)',
+    'Frozen Package E npm package: 523,975 bytes, 354 files',
+    '81d6359e11970a172dc68ca4cb582727c0ac2377a68fc7404547bc86860c3682',
+    '28208a42a4264fb39d075f4a209e491ab68ac2e24b53f8e7a31410f477811ed2',
     'ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c',
     '24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625',
     '32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c',
     'zero signatures',
     'Exact-current device security, accessibility, performance, lifecycle',
+    '55/55 final passing flows',
+    'seven retries',
+    'Five retries have attributable transport evidence',
+    'two DOCX 180-second launch timeouts remain unclassified',
+    'acceptance is pending and COR-01 remains PARTIAL',
+    'These timeouts are not relabelled as transport failures',
     'Refresh this repository-only note from the final exact evidence',
   ]) {
     assert.ok(RELEASE_NOTES.includes(text), `missing RC-note guard: ${text}`);
@@ -153,7 +160,8 @@ test('Maven, CocoaPods, npm, and stable-version commands remain represented', ()
     'gh workflow run publish-npm.yml',
     '-f dist_tag=next',
     'npm publish --provenance',
-    'The stable `1.0.0` sequence repeats the entire artifact build',
+    'The stable `1.0.0` sequence requires a new version-bound package identity',
+    'Reuse unchanged native engines with explicit identity binding',
   ]) {
     assert.ok(
       NORMALIZED_PUBLICATION.includes(text),

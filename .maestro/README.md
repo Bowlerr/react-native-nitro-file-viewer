@@ -11,6 +11,7 @@ Set an explicit project-owned device ID and a URI root containing copies of
 NFV_MAESTRO_DEVICE_ID=<udid-or-serial> \
 NFV_MAESTRO_FIXTURE_URI_ROOT=file:///absolute/device-visible/fixture/path \
 NFV_MAESTRO_SCOPE=all \
+NFV_MAESTRO_ARTIFACT_ROOT=.artifacts/maestro-<fresh-run-id> \
 yarn e2e:maestro
 ```
 
@@ -22,8 +23,18 @@ spreadsheet navigation, presentation mode, theme changes, reload, and cleanup.
 Use `ios-builtin` for PDF, RTF, TXT, Markdown, CSV, and TSV on an engine-free
 iOS build. Use `android-builtin` for PDF, TXT, Markdown, CSV, and TSV on an
 engine-free Android build. Each run writes JUnit reports under
-`.artifacts/maestro` and always targets the exact ID supplied through
-`NFV_MAESTRO_DEVICE_ID`.
+the supplied `NFV_MAESTRO_ARTIFACT_ROOT` (default `.artifacts/maestro`) and always
+targets the exact ID supplied through `NFV_MAESTRO_DEVICE_ID`. Use a fresh
+artifact root for each real run; existing canonical evidence is not overwritten.
+For physical Android release evidence, use the guarded USB coordinator below,
+which owns its unique evidence directory and verifies the approved device.
+
+Transport retries preserve independent attempt logs, reports, and screenshots
+under `debug/<flow>/attempt-*`. Only validated successful reports/screenshots
+are promoted to canonical paths. Assertions, device-identity/ownership failures,
+and unexplained app-launch failures or timeouts are not silently retried as
+transport faults. A terminal failure remains failed even if cleanup succeeds;
+retained diagnostics are not evidence that a flow passed.
 
 Use `ios-office-documents` or `android-office-documents` for the dedicated DOC
 and DOCX suite. Each platform scope opens the unencrypted DOC and DOCX fixtures,
@@ -110,7 +121,7 @@ and frozen npm archive are all pinned explicitly before any ADB action:
 ```sh
 NFV_E2E_EXPECTED_APP_APK_SHA256=<verified-test-harness-sha256> \
 NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256=<verified-helper-sha256> \
-NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256=d028d1216794ac8b99716a9acb7f85698059a2e989a0d17fa6164982faa0b22e \
+NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256=<verified-frozen-npm-sha256> \
 ADB_BIN=/absolute/path/to/adb \
 MAESTRO_BIN=/absolute/path/to/maestro \
 bash scripts/e2e/run-physical-android-office-documents-e2e.sh \

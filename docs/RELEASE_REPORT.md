@@ -2,7 +2,7 @@
 
 Status: **HOLD — unpublished, unsigned, and not approved**
 
-Gate summary: **8 PASS / 30 PARTIAL / 4 OPEN (34 blockers)**
+Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 blockers)**
 
 Last reconciled: 2026-09-07
 
@@ -39,6 +39,27 @@ publication authority.
 
 ## Completed current and inherited evidence
 
+- The current-gate audit distinguishes historical Package D passes from
+  exact-current Package E requirements. COR-01 and CI-01 are PARTIAL until
+  complete current correctness and hosted-CI evidence exist. DIST-09 remains
+  PASS using the sealed Package E cached-offline Android and iOS consumers.
+  No historical artifact or result has been changed.
+- Package E full Android matrix attempts D/E are sealed transport failures,
+  with 26/55 and 34/55 completed XML passes respectively. Both preserve passing
+  input pre/post checks, cleanup and lock release; neither is a complete matrix
+  pass. Attempt F is now sealed with 55 final passing flows: 46 Maestro and nine
+  direct Unicode-password instrumentation cases, 32 canonical screenshots, and
+  87 flow-evidence files. Outer, inner and flow ledgers replay 26, 187 and 87
+  entries respectively; exact inputs, cleanup and lock release pass. Seven
+  retries include two DOCX launch timeouts without a fresh transport diagnosis.
+  No concrete assertion mismatch was found, but these two failures remain
+  unexplained: COR-01 stays PARTIAL. Outer result `5c65f8bc…` and ledger
+  `856917c0…` bind the packet. MTP/data mode is no longer the blocker.
+- F pins the inner shell runner, not the matrix JavaScript source. A concurrent
+  retained baseline and independent post-run equality check establish a
+  supplemental source observation (`bd4e8cc7…`), not a hash recorded by F.
+  Subsequent excluded transport-tooling fixes are tested separately and are
+  not represented as the code exercised by F.
 - Package E `81d6359e…` and SBOM `28208a42…` are frozen. Two local packs are
   byte-identical, all 354 files bind exactly, and the 523,975-byte archive has
   313 bytes of local 512 KiB headroom. Package E hosted-Ubuntu size evidence and
@@ -49,6 +70,13 @@ publication authority.
   and APK `d5aad7b9…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   composite checks. No device or signing identity was used.
+  The RN 0.87/AGP 9.2.1 consumer used
+  `android.enableResourceOptimizations=false`; R8 remained enabled. Default
+  resource-optimization compatibility is unverified. Consumer comments attribute
+  the workaround to path-normalization collisions, but inspected retained
+  failures do not identify the conflicting inputs. This is not a confirmed
+  engine defect, an established SSD-path-only workaround, or default-install
+  completion.
 - Fresh exact Package E RN 0.87 Android lifecycle host APK `af79b7fe…` is
   arm64-only, test-only, non-debuggable, has no network permission, includes
   the six performance fixtures, and passes package binding, manifest,
@@ -245,15 +273,20 @@ publication authority.
 
 ## Remaining release blockers
 
-- the prepared exact Package E Pixel 7a 55-flow matrix requires a data-capable
-  USB connection; remaining Android device-wide packet capture,
+- unmodified default Android resource-optimization compatibility; the retained
+  RN 0.87 consumer currently depends on the documented Gradle workaround;
+- exact Package E run F has 55 final passes, but its two unexplained DOCX launch
+  timeouts still prevent clean-matrix acceptance. Diagnose the retained failures
+  before a justified narrow follow-up; do not blindly repeat all 55 flows.
+  Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
   Writer/Calc and built-in cache-pressure coverage, and compatibility matrices;
 - exact Package E iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
-- controlled-runner native reproduction of the frozen native binaries;
+- exact Package E hosted core CI and controlled-runner native reproduction of
+  the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
 - production signatures and verifiable release provenance;
 - detached-signed release-owner size acceptance;
@@ -502,9 +535,13 @@ invokes `npm publish --provenance`. Dispatching the workflow and approving its
 protected environment are external writes and are not authorized by this
 report.
 
-The stable `1.0.0` sequence repeats the entire artifact build, manifest,
-consumer, fixture, device, and approval process with version `1.0.0`; it must
-not merely retag RC bytes.
+The stable `1.0.0` sequence requires a new version-bound package identity,
+manifest, consumer, fixture, device, and approval evidence; it must not merely
+retag RC bytes. Define the RC-to-stable validation plan before staging. Reuse
+unchanged native engines with explicit identity binding; rebuild only when
+engine, patch, packaging, toolchain, NDK, or native identity changes. The
+separate controlled native reproduction gate remains blocked until its
+required evidence or an explicit verification-build exception exists.
 
 Repository-only test `tests/release_publication_commands.test.mjs` checks the
 approval boundaries, exact iOS create/reopen commands, signed asset list,

@@ -6,8 +6,10 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -21,6 +23,7 @@ import {
   parseAndroidUnicodeAccessibilityEvidence,
 } from './android-unicode-accessibility-evidence.mjs';
 import { encodeMaestroUriPathComponent } from './maestro-uri.mjs';
+import { classifyMaestroFailure } from './maestro-transport-policy.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptDirectory, '../..');
@@ -85,13 +88,9 @@ const allowIsolatedAdbRestart =
   process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART === '1';
 if (
   process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART !== undefined &&
-  !['0', '1'].includes(
-    process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART
-  )
+  !['0', '1'].includes(process.env.NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART)
 ) {
-  throw new Error(
-    'NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART must be 0 or 1.'
-  );
+  throw new Error('NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART must be 0 or 1.');
 }
 let adbBinary;
 let adbServerPort;
@@ -510,7 +509,9 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
   const debugOutput = join(artifactRoot, 'debug', reportName);
   const testOutput = join(artifactRoot, 'screenshots', reportName);
   mkdirSync(debugOutput, { recursive: true });
-  mkdirSync(testOutput, { recursive: true });
+  if (!dryRun && (existsSync(output) || existsSync(testOutput))) {
+    throw new Error(`Canonical flow evidence already exists: ${reportName}`);
+  }
   const arguments_ = [
     ...(directAndroidEndpoint
       ? [
@@ -552,7 +553,12 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
     try {
       refreshPhysicalAndroidForwardWithRecovery();
     } catch (error) {
-      if (attempt === maximumAttempts) throw error;
+      if (
+        !(error instanceof SelectedAndroidTransportError) ||
+        attempt === maximumAttempts
+      ) {
+        throw error;
+      }
       process.stderr.write(
         `Selected Android transport refresh failed: ${error instanceof Error ? error.message : String(error)}\n`
       );
@@ -565,17 +571,45 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
     process.stdout.write(
       `Running ${reportName}${attempt === 1 ? '' : ` (attempt ${attempt})`}…\n`
     );
-    const result = spawnSync(process.env.MAESTRO_BIN ?? 'maestro', arguments_, {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      stdio: ['inherit', 'pipe', 'pipe'],
-      timeout: 180_000,
-    });
+    // Keep every attempt independent, including failures before Maestro writes logs.
+    // Archive failed diagnostics separately from the root-level canonical XML.
+    const attemptRoot = mkdtempSync(join(debugOutput, `attempt-${attempt}-`));
+    const attemptOutput = join(attemptRoot, 'result.xml');
+    const attemptTestOutput = join(attemptRoot, 'test-output');
+    mkdirSync(attemptTestOutput);
+    const attemptArguments = [...arguments_];
+    for (const [flag, value] of [
+      ['--debug-output', attemptRoot],
+      ['--test-output-dir', attemptTestOutput],
+      ['--output', attemptOutput],
+    ]) {
+      attemptArguments[attemptArguments.indexOf(flag) + 1] = value;
+    }
+    const result = spawnSync(
+      process.env.MAESTRO_BIN ?? 'maestro',
+      attemptArguments,
+      {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        stdio: ['inherit', 'pipe', 'pipe'],
+        timeout: 180_000,
+      }
+    );
     process.stdout.write(result.stdout ?? '');
     process.stderr.write(result.stderr ?? '');
     const timedOut = result.error?.code === 'ETIMEDOUT';
     if (result.error && !timedOut) throw result.error;
     if (result.status === 0) {
+      validateFlowEvidence(
+        reportName,
+        attemptOutput,
+        attemptTestOutput,
+        expectedScreenshotsForMaestroFlow(flow)
+      );
+      // Publish only the successful attempt at the existing evidence locations.
+      mkdirSync(dirname(testOutput), { recursive: true });
+      renameSync(attemptOutput, output);
+      renameSync(attemptTestOutput, testOutput);
       validateAndRecordFlowEvidence(
         reportName,
         output,
@@ -585,29 +619,33 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
       break;
     }
 
-    const report = existsSync(output) ? readFileSync(output, 'utf8') : '';
-    const maestroLogPath = join(debugOutput, 'maestro.log');
+    const failedAttemptOutput = join(attemptRoot, 'result.junit');
+    if (existsSync(attemptOutput)) {
+      renameSync(attemptOutput, failedAttemptOutput);
+    }
+    const report = existsSync(failedAttemptOutput)
+      ? readFileSync(failedAttemptOutput, 'utf8')
+      : '';
+    const maestroLogPath = join(attemptRoot, 'maestro.log');
     const maestroLog = existsSync(maestroLogPath)
       ? readFileSync(maestroLogPath, 'utf8')
       : '';
     const diagnostics = `${result.stdout ?? ''}\n${result.stderr ?? ''}\n${String(result.error ?? '')}\n${report}\n${maestroLog}`;
-    const transientFailure =
-      timedOut ||
-      diagnostics.includes('Unable to launch app') ||
-      diagnostics.includes('Maestro Android driver did not start up in time') ||
-      diagnostics.includes('io.grpc.StatusRuntimeException: UNAVAILABLE') ||
-      diagnostics.includes('dadb.AdbStreamClosed') ||
-      diagnostics.includes('Not able to reach the gRPC server') ||
-      diagnostics.includes('CommandFailed: UNAVAILABLE') ||
-      diagnostics.includes('java.net.SocketException: Broken pipe') ||
-      (diagnostics.includes('java.io.EOFException') &&
-        diagnostics.includes('dadb.AdbShellStream.read'));
-    if (!transientFailure || attempt === maximumAttempts) {
+    const failurePolicy = classifyMaestroFailure({ diagnostics, timedOut });
+    if (!failurePolicy.retry || attempt === maximumAttempts) {
       throw new Error(`Maestro flow failed: ${reportName}`);
     }
     process.stdout.write(
       `Retrying ${reportName} after a transient Maestro transport failure…\n`
     );
+    if (
+      allowIsolatedAdbRestart &&
+      directAndroidEndpoint &&
+      failurePolicy.restartAdb
+    ) {
+      // Restart identity/contract failures are fatal; a later refresh cannot revalidate them.
+      restartOwnedPhysicalAndroidAdbServer();
+    }
     pause(5_000);
   }
   if (countAsFlow) passed += 1;
@@ -676,10 +714,7 @@ function refreshPhysicalAndroidForward() {
   }
   const devicePort = (tcpPortResult.stdout ?? '').trim();
   const parsedDevicePort = Number.parseInt(devicePort, 10);
-  if (
-    !/^[1-9][0-9]{0,4}$/u.test(devicePort) ||
-    parsedDevicePort > 65_535
-  ) {
+  if (!/^[1-9][0-9]{0,4}$/u.test(devicePort) || parsedDevicePort > 65_535) {
     process.stderr.write(
       `${tcpPortResult.stdout ?? ''}\n${tcpPortResult.stderr ?? ''}`
     );
@@ -786,6 +821,12 @@ function restartOwnedPhysicalAndroidAdbServer() {
     throw new Error('The owned isolated Android ADB server did not stop.');
   }
   if (stopResult.error) throw stopResult.error;
+  if (stopResult.status !== 0) {
+    process.stderr.write(
+      `${stopResult.stdout ?? ''}\n${stopResult.stderr ?? ''}`
+    );
+    throw new Error('Could not stop the owned isolated Android ADB server.');
+  }
 
   const startResult = runIsolatedAdbGlobal(['start-server'], {
     timeout: 30_000,
@@ -979,9 +1020,11 @@ function runAndroidUnicodePasswordFlow(reportName, environment) {
 
 function expectedScreenshotsForMaestroFlow(flow) {
   const yaml = readFileSync(join(maestroRoot, flow), 'utf8');
-  return [...yaml.matchAll(/^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)['"]?\s*$/gmu)].map(
-    (match) => `${match[1]}.png`
-  );
+  return [
+    ...yaml.matchAll(
+      /^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)['"]?\s*$/gmu
+    ),
+  ].map((match) => `${match[1]}.png`);
 }
 
 function listRegularFilesRecursively(root) {
@@ -1020,7 +1063,9 @@ function validateJunitReport(path, reportName) {
   const suites = [...xml.matchAll(/<testsuite\b([^>]*)>/gu)];
   const testCases = [...xml.matchAll(/<testcase\b/gu)];
   if (suites.length !== 1 || testCases.length !== 1) {
-    throw new Error(`JUnit evidence must contain exactly one suite and testcase: ${reportName}`);
+    throw new Error(
+      `JUnit evidence must contain exactly one suite and testcase: ${reportName}`
+    );
   }
   const attributes = suites[0][1];
   const errors = junitAttribute(attributes, 'errors');
@@ -1031,7 +1076,9 @@ function validateJunitReport(path, reportName) {
     (errors !== undefined && errors !== '0') ||
     /<(?:failure|error)\b/u.test(xml)
   ) {
-    throw new Error(`JUnit evidence does not prove a one-test pass: ${reportName}`);
+    throw new Error(
+      `JUnit evidence does not prove a one-test pass: ${reportName}`
+    );
   }
 }
 
@@ -1047,13 +1094,11 @@ function recordFlowEvidenceFile(path, kind, reportName) {
   ) {
     throw new Error(`Flow evidence escaped the artifact root: ${path}`);
   }
-  const sha256 = createHash('sha256')
-    .update(readFileSync(path))
-    .digest('hex');
+  const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
   flowEvidenceRecords.push({ kind, reportName, relativePath, sha256 });
 }
 
-function validateAndRecordFlowEvidence(
+function validateFlowEvidence(
   reportName,
   junitPath,
   screenshotRoot,
@@ -1073,6 +1118,24 @@ function validateAndRecordFlowEvidence(
       `Screenshot evidence inventory mismatch for ${reportName}: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual)}`
     );
   }
+  for (const screenshot of screenshotFiles) {
+    requireRegularNonemptyFile(screenshot);
+  }
+  return screenshotFiles;
+}
+
+function validateAndRecordFlowEvidence(
+  reportName,
+  junitPath,
+  screenshotRoot,
+  expectedScreenshotNames
+) {
+  const screenshotFiles = validateFlowEvidence(
+    reportName,
+    junitPath,
+    screenshotRoot,
+    expectedScreenshotNames
+  );
   validatedFlowNames.add(reportName);
   recordFlowEvidenceFile(junitPath, 'JUNIT', reportName);
   for (const screenshot of screenshotFiles.sort()) {
