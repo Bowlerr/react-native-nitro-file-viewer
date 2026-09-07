@@ -22,15 +22,16 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest U `f0216e95…` is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-u`. It preserves
-immutable Manifest T and its Package D, SBOM, clean-consumer, hosted-CI,
+The current additive HOLD Manifest V `f188b057…` is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-v`. It preserves
+immutable Manifest U and its Package D, SBOM, clean-consumer, hosted-CI,
 Maven/AAR/source/provenance, Android AAB/APK, offline iOS build-only, Pixel
 latency, Pixel 55/55 correctness, and focused runtime-security bindings, then
-adds exact Package D six-fixture, 50-cycle lifecycle evidence `5ac96b59…`.
-Manifests through T remain immutable history; Candidate P is not relabelled as
-the fresh r27b runtime. Manifest U grants no release, signing, upload, or
-publication authority.
+retains exact Package D six-fixture, 50-cycle lifecycle evidence `5ac96b59…`
+and adds six-renderer rapid-search/background-pressure resilience result
+`00eda1fa…`. Manifests through U remain immutable history; Candidate P is not
+relabelled as the fresh r27b runtime. Manifest V grants no release, signing,
+upload, or publication authority.
 
 ## Completed current-candidate evidence
 
@@ -123,6 +124,15 @@ publication authority.
   the original radio/power baseline were restored. Deterministic durations,
   including 3,243,482 ms for the 100-slide PPTX cycle set, are observations only;
   performance thresholds are explicitly `NOT_EVALUATED`.
+- Exact Package D physical Pixel/API-36 resilience evidence passes TXT, CSV,
+  PDF, Writer, Calc, and Impress. It completes 60 rapid-search requests and six
+  background plus `RUNNING_LOW` recoveries with the same foreground process and
+  viewer state preserved in all six scenarios, zero crash/ANR markers, and the
+  installed fixture APK unchanged. Result `00eda1fa…`, its 58-entry ledger
+  `d7911daf…`, and the one-file runner ledger `a1e5041a…` replay cleanly. This
+  remains PARTIAL: simultaneous viewers, forced process-death restoration,
+  cancellation cleanup, retained-memory slope, and an externally observable
+  cache-pressure target are not yet proved.
 - Historical installable-static and physical-device packets remain retained
   without being promoted to the `Bowlerr` exact-current identity.
 - Source-bound 60-minute Android detector, iOS ASan detector, and UBSan bridge
@@ -150,8 +160,8 @@ publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifests Q through T, and every sealed failure remain
-  immutable historical evidence. Manifest U is the additive current Package D
+- Manifests A–O, Manifests Q through U, and every sealed failure remain
+  immutable historical evidence. Manifest V is the additive current Package D
   HOLD record; no Manifest P was created, and later proof, if justified, is
   additive only.
 
@@ -159,7 +169,9 @@ publication authority.
 
 - exact Package D Android device-wide packet capture, complete-format runtime
   security, broader accessibility, thresholded performance, memory retention,
-  cancellation, concurrency, pressure/recovery, and compatibility matrices;
+  cancellation cleanup, simultaneous-viewer operation, forced process-death
+  restoration, retained-memory slope, observable cache-pressure targets, and
+  compatibility matrices;
 - exact Package D iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
