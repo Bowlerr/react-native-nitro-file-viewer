@@ -4,11 +4,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibreOfficeCloseExecutorTest {
+  @Test
+  fun `close timeout preserves a worker shared with a newer session`() {
+    assertFalse(shouldTerminateLibreOfficeWorkerOnTimeout(LibreOfficeWorkerProtocol.CLOSE))
+    assertTrue(shouldTerminateLibreOfficeWorkerOnTimeout(LibreOfficeWorkerProtocol.OPEN))
+    assertTrue(shouldTerminateLibreOfficeWorkerOnTimeout(LibreOfficeWorkerProtocol.RENDER_TILE))
+  }
+
   @Test
   fun `bounds retained close operations`() {
     val executor = createLibreOfficeCloseExecutor()

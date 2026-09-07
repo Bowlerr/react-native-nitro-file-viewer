@@ -81,6 +81,10 @@ test('Android bounds close retention and batches part metadata over Binder', () 
     /ArrayBlockingQueue\(LIBREOFFICE_CLOSE_QUEUE_CAPACITY\)/u
   );
   assert.match(remote, /sendCloseWithoutWaiting\(closingSession\)/u);
+  assert.match(
+    remote,
+    /operation != LibreOfficeWorkerProtocol\.CLOSE[\s\S]*?if \(shouldTerminateLibreOfficeWorkerOnTimeout\(operation\)\) terminateWorker\(\)/u
+  );
   assert.match(protocol, /const val PART_DESCRIPTORS = 17/u);
   assert.match(protocol, /MAXIMUM_NAMED_PART_METADATA_BATCH = 32/u);
   assert.match(protocol, /MAXIMUM_UNNAMED_PART_METADATA_BATCH = 1_024/u);

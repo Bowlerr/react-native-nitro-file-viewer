@@ -32,6 +32,9 @@ internal const val LIBREOFFICE_CLOSE_WORKERS = 1
 internal const val LIBREOFFICE_CLOSE_QUEUE_CAPACITY =
   LibreOfficeWorkerProtocol.MAXIMUM_SESSIONS * 2
 
+internal fun shouldTerminateLibreOfficeWorkerOnTimeout(operation: Int): Boolean =
+  operation != LibreOfficeWorkerProtocol.CLOSE
+
 internal fun createLibreOfficeCloseExecutor(): ThreadPoolExecutor = ThreadPoolExecutor(
   LIBREOFFICE_CLOSE_WORKERS,
   LIBREOFFICE_CLOSE_WORKERS,
@@ -407,7 +410,13 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
       if (!result.getBoolean(LibreOfficeWorkerProtocol.SUCCESS)) throw decodeError(result)
       return result
     } catch (error: TimeoutException) {
-      terminateWorker()
+      // CLOSE is best-effort and can be queued behind an in-flight render. A
+      // newer viewer may already share this worker by the time its short close
+      // deadline expires, so killing the process here would destroy that
+      // unrelated active session. Releasing this binding lets Android stop the
+      // worker when it is truly the final client; operational timeouts still
+      // fail closed by terminating the worker.
+      if (shouldTerminateLibreOfficeWorkerOnTimeout(operation)) terminateWorker()
       throw LibreOfficeWorkerTimeoutException("The Office worker operation timed out.")
     } catch (error: ExecutionException) {
       val cause = error.cause
