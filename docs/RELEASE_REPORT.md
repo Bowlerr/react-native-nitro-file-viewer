@@ -14,7 +14,7 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 
 | Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
 | ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| npm package, 354 files          |     522,895 | `3b6e6f1d1a6a69576174c03c476aebdbcd2db70032411a2db33050bc9e098103` | Frozen Package D; 1,393 bytes local and 548 bytes Ubuntu headroom          |
+| npm package, 354 files          |     522,895 | `3b6e6f1d1a6a69576174c03c476aebdbcd2db70032411a2db33050bc9e098103` | Frozen Package D; 1,393 bytes local and 548 bytes Ubuntu headroom           |
 | Core CycloneDX SBOM             |      10,844 | `b84dffdebae671a49a79c89e291c258d3ed7c42d94d5059b156144531aeb3f84` | Frozen and package-bound                                                    |
 | Android LibreOffice AAR         | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` | `io.github.bowlerr`; four ABIs; API 24; NDK 27.1.12297006                   |
 | Android Pdfium AAR              |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` | Locally staged only                                                         |
@@ -22,15 +22,14 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest R is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-r`. It binds immutable
-Manifest Q, Package D and its SBOM, clean npm/Yarn installation, hosted CI,
-unchanged native artifacts, fresh RN 0.87 Android AAB/APK and offline iOS
-build-only proof, and exact Package D Pixel latency evidence. Manifest O
-remains immutable Package C history. Manifest M remains unchanged at
-`e636df33…`; its physical Pixel API-36 55/55 result and focused security
-successors are predecessor evidence, not direct Package D execution. Manifest
-R grants no release, signing, upload, or publication authority.
+The current additive HOLD Manifest S is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-s`. It directly binds
+immutable Manifest R, Package D and its SBOM, clean npm/Yarn installation,
+hosted CI, unchanged Maven/AAR/source/provenance inputs, fresh RN 0.87 Android
+AAB/APKs and offline iOS build-only proof, exact Package D Pixel latency, and
+the exact Package D Pixel 55/55 correctness run. Manifests through R remain
+immutable history; Candidate P is not relabelled as the fresh r27b runtime.
+Manifest S grants no release, signing, upload, or publication authority.
 
 ## Completed current-candidate evidence
 
@@ -44,6 +43,22 @@ R grants no release, signing, upload, or publication authority.
   and APK `5a4b0b1e…`
   pass offline manifest, R8/JNI, fixture exclusion, 16 KiB, and strict r27b
   composite checks. No device or signing identity was used.
+- Fresh exact Package D RN 0.87 arm64 fixture APK `245e4987…` is test-only,
+  non-debuggable, has no network permission, includes and verifies all 41
+  fixture assets, passes 28/28 16 KiB native-library checks, strict r27b C++
+  verification, R8/JNI retention, and a 2,402-entry credential-content scan.
+  Its helper APK is `ad3b9bcf…`; both are test-signed, not production-signed,
+  and no native engine was rebuilt.
+- Exact Package D physical Android run F passes all 55/55 Release flows on a
+  Pixel 7a running API 36/arm64-v8a. It retains 55 reports, 32 screenshots, and
+  87 flow-evidence files and covers 17 ordinary formats; standard and Unicode
+  passwords across documents, spreadsheets, and presentations; DOC/DOCX
+  render/search; navigation; hidden content; PDF capabilities; source
+  replacement/integrity; and theme/reload/cleanup. Package/APK/helper inputs
+  match before and after execution. Outer result `05024f24…`, inner result
+  `dc81d5c6…`, and their 26/187/87-file ledgers replay with zero failures;
+  cleanup restored USB-only mode, TCP port `0`, no forward, and no retained
+  lock.
 - Fresh exact Package D RN 0.87 offline iOS build-only proof passes all four
   Release/Debug generic `iphoneos` and Simulator configurations. CocoaPods
   installs 89 pods for 90 declared dependencies with prebuilt React Native
@@ -121,15 +136,17 @@ R grants no release, signing, upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifest Q, and every sealed failure remain immutable
-  historical evidence. Manifest R is the additive current Package D HOLD
+- Manifests A–O, Manifests Q and R, and every sealed failure remain immutable
+  historical evidence. Manifest S is the additive current Package D HOLD
   record; no Manifest P was created, and later proof, if justified, is additive
   only.
 
 ## Remaining release blockers
 
-- exact Package D Android/iOS correctness, security, accessibility,
-  performance, lifecycle, and compatibility device matrices;
+- exact Package D Android focused security, broader accessibility,
+  performance, lifecycle, and compatibility matrices;
+- exact Package D iOS correctness, security, accessibility, performance,
+  lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
 - controlled-runner native reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
