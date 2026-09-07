@@ -37,6 +37,10 @@ if [[ "$static_only" != 0 && "$static_only" != 1 ]]; then
   echo "NFV_E2E_STATIC_ONLY must be 0 or 1" >&2
   exit 64
 fi
+if [[ "$static_only" == 0 && "${NFV_E2E_TOOLING_EDIT_FREEZE:-}" != 1 ]]; then
+  echo "NFV_E2E_TOOLING_EDIT_FREEZE=1 must confirm an edit freeze through post-run source verification" >&2
+  exit 64
+fi
 if [[ "$preinstalled_exact" != 0 && "$preinstalled_exact" != 1 ]]; then
   echo "NFV_E2E_PREINSTALLED_EXACT must be 0 or 1" >&2
   exit 64
@@ -346,17 +350,46 @@ printf '%s\n' \
   > "$evidence_root/release-security.env"
 printf '%s\n' "$apk_permissions" > "$evidence_root/apk-permissions.txt"
 e2e_complete=0
+tooling_source_capture_complete=0
+tooling_source_checked=0
+tooling_source_check_status=65
+tooling_source_pre_sha256=
+tooling_source_verifier=
+tooling_source_sealer="$script_dir/seal-evidence-tree.mjs"
+verify_tooling_sources() {
+  if (( tooling_source_checked == 1 )); then
+    return "$tooling_source_check_status"
+  fi
+  tooling_source_checked=1
+  if (( tooling_source_capture_complete == 0 )); then
+    printf '%s\n' 'TOOLING_SOURCE_RESULT=INCOMPLETE' >> "$result_file"
+    return 65
+  fi
+  if node "$tooling_source_verifier" verify "$repository_root" "$evidence_root" "$tooling_source_pre_sha256" \
+      >> "$result_file" 2> "$evidence_root/tooling-source-verify.log"; then
+    tooling_source_check_status=0
+  else
+    tooling_source_check_status=65
+    if [[ ! -s "$evidence_root/tooling-source/result.env" ]]; then
+      printf '%s\n' 'TOOLING_SOURCE_RESULT=INCOMPLETE' >> "$result_file"
+    fi
+  fi
+  return "$tooling_source_check_status"
+}
 finish_evidence() {
   local original_status=$?
   local seal_status=0
   if (( e2e_complete == 0 )); then
     trap - EXIT
     set +e
+    if ! verify_tooling_sources && (( original_status == 0 )); then
+      original_status=65
+    fi
     printf '%s\n' \
       'RESULT=FAILED_OR_INTERRUPTED' \
       "FINISHED_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       >> "$result_file"
-    node "$script_dir/seal-evidence-tree.mjs" "$evidence_root"
+    node "$tooling_source_sealer" "$evidence_root"
     seal_status=$?
     if (( seal_status != 0 && original_status == 0 )); then
       original_status=65
@@ -365,6 +398,17 @@ finish_evidence() {
   fi
 }
 trap finish_evidence EXIT
+
+tooling_source_pre_sha256=$(node "$script_dir/capture-office-tooling-source.mjs" capture \
+  "$repository_root" "$evidence_root" "$maestro_scope")
+if [[ ! "$tooling_source_pre_sha256" =~ ^[0-9a-f]{64}$ ]]; then
+  echo 'Invalid tooling-source capture digest.' >&2
+  exit 65
+fi
+printf '%s\n' "TOOLING_SOURCE_CAPTURE_SHA256=$tooling_source_pre_sha256" >> "$result_file"
+tooling_source_capture_complete=1
+tooling_source_verifier="$evidence_root/tooling-source/source/scripts/e2e/capture-office-tooling-source.mjs"
+tooling_source_sealer="$evidence_root/tooling-source/source/scripts/e2e/seal-evidence-tree.mjs"
 
 verify_installed_apk() {
   local package_name=$1
@@ -410,8 +454,18 @@ printf '%s\n' \
   >> "$result_file"
 "${adb_command[@]}" -s "$device_id" shell pm clear --user 0 nitrofileviewer.example >/dev/null
 "${adb_command[@]}" -s "$device_id" shell am force-stop --user 0 nitrofileviewer.example
-"${adb_command[@]}" -s "$device_id" shell am start --user 0 -W \
-  -n nitrofileviewer.example/.MainActivity >/dev/null
+initial_launch_status=0
+initial_launch_output=$("${adb_command[@]}" -s "$device_id" shell am start --user 0 -W \
+  -n nitrofileviewer.example/.MainActivity 2>&1) || initial_launch_status=$?
+printf '%s\n' 'SCHEMA_VERSION=1' "COMMAND_EXIT_STATUS=$initial_launch_status" \
+  'COVERAGE=INITIAL_FIXED_ACTIVITY_COMMAND_ONLY' > "$evidence_root/initial-launch.env"
+# Retain only fixed vocabulary and numeric timings, never intent/URI output.
+awk '/^Status: (ok|timeout)$/ { print "OBSERVED_STATUS=" $2 }
+     /^(ThisTime|TotalTime|WaitTime): [0-9]+$/ { sub(":", "", $1); print $1 "_MS=" $2 }
+     /^LaunchState: (COLD|WARM|HOT)$/ { print "OBSERVED_LAUNCH_STATE=" $2 }' \
+  <<<"$initial_launch_output" >> "$evidence_root/initial-launch.env"
+unset initial_launch_output
+if (( initial_launch_status != 0 )); then exit "$initial_launch_status"; fi
 
 NFV_MAESTRO_DEVICE_ID="$device_id" \
 NFV_MAESTRO_ANDROID_ENDPOINT="$maestro_android_endpoint" \
@@ -420,6 +474,7 @@ NFV_MAESTRO_SCOPE="$maestro_scope" \
 NFV_MAESTRO_EXPECTED_FLOW_COUNT="$expected_flow_count" \
 NFV_MAESTRO_ARTIFACT_ROOT="$evidence_root/maestro" \
 NFV_MAESTRO_PRESTARTED_DRIVER="$maestro_prestarted_driver" \
+NFV_MAESTRO_ATTEMPT_DIAGNOSTICS=1 \
 NFV_ANDROID_UNICODE_INPUT_INSTALLED=1 \
 ADB_BIN="$adb_bin" \
 NFV_ADB_SERVER_PORT="$adb_server_port" \
@@ -489,11 +544,20 @@ printf '%s\n' \
   "FLOW_EVIDENCE_MANIFEST_SHA256=$flow_evidence_manifest_sha256" \
   >> "$result_file"
 
+attempt_evidence_summary="$evidence_root/maestro/attempt-evidence.json"
+if [[ ! -s "$attempt_evidence_summary" || -L "$attempt_evidence_summary" ]]; then
+  echo 'Required Android attempt evidence is missing.' >&2
+  exit 65
+fi
+attempt_evidence_sha256=$(shasum -a 256 "$attempt_evidence_summary" | awk '{print $1}')
+node "$evidence_root/tooling-source/source/scripts/e2e/android-attempt-evidence.mjs" verify \
+  "$evidence_root/maestro" "$maestro_scope" "$attempt_evidence_sha256" >> "$result_file"
+verify_tooling_sources
 printf '%s\n' \
   'RESULT=PASSED' \
   "FINISHED_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   >> "$result_file"
-node "$script_dir/seal-evidence-tree.mjs" "$evidence_root"
+node "$tooling_source_sealer" "$evidence_root"
 e2e_complete=1
 trap - EXIT
 echo "Android $maestro_scope E2E preserved ${#required_fixtures[@]} source files byte-for-byte."

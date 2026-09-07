@@ -135,6 +135,7 @@ else if (command[0] === 'shell' && command[1] === 'getprop') {
       ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
       NFV_ADB_SERVER_PORT: '5041',
       NFV_E2E_EXPECTED_PHYSICAL_SERIAL: 'physical-test-device',
+      NFV_E2E_TOOLING_EDIT_FREEZE: '1',
       NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
       NFV_MAESTRO_PRESTARTED_DRIVER: '1',
       NFV_TEST_PROJECT_ROOT: projectRoot,
@@ -350,6 +351,33 @@ test('uses the exact helper and preserves the candidate in incomplete evidence',
     );
     assert.match(resultEnvironment, /^INITIAL_STATE=INCOMPLETE$/mu);
     assert.match(resultEnvironment, /^RESULT=FAILED_OR_INTERRUPTED$/mu);
+    assert.match(resultEnvironment, /^TOOLING_SOURCE_RESULT=PASS$/mu);
+    assert.match(
+      resultEnvironment,
+      /^TOOLING_SOURCE_CAPTURE_SHA256=[0-9a-f]{64}$/mu
+    );
+    assert.match(
+      resultEnvironment,
+      /^TOOLING_SOURCE_PRE_SHA256=[0-9a-f]{64}$/mu
+    );
+    assert.match(
+      resultEnvironment,
+      /^TOOLING_SOURCE_POST_SHA256=[0-9a-f]{64}$/mu
+    );
+    const toolingPost = JSON.parse(
+      readFileSync(join(evidenceRoot, 'tooling-source/post.json'), 'utf8')
+    );
+    assert.equal(toolingPost.result, 'PASS');
+    assert.ok(
+      toolingPost.files.some(
+        ({ path }) => path === 'scripts/e2e/run-maestro-matrix.mjs'
+      )
+    );
+    assert.ok(
+      toolingPost.files.some(
+        ({ path }) => path === '.maestro/subflows/open-local-document.yaml'
+      )
+    );
     assert.doesNotMatch(resultEnvironment, /^RESULT=PASSED$/mu);
     assert.match(transportEnvironment, /^ADB_SERVER_PORT=5041$/mu);
     assert.match(

@@ -24,6 +24,8 @@ import {
 } from './android-unicode-accessibility-evidence.mjs';
 import { encodeMaestroUriPathComponent } from './maestro-uri.mjs';
 import { classifyMaestroFailure } from './maestro-transport-policy.mjs';
+import { captureAndroidAttemptDiagnostics } from './android-attempt-diagnostics.mjs';
+import { writeAndroidAttemptEvidence } from './android-attempt-evidence.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptDirectory, '../..');
@@ -74,6 +76,23 @@ const officeDocumentScope = scope.endsWith('-office-documents');
 const officeAllScope = scope.endsWith('-office-all');
 const androidReleaseAllScope = scope === 'android-release-all';
 const androidScope = scope.startsWith('android-');
+const attemptDiagnostics = process.env.NFV_MAESTRO_ATTEMPT_DIAGNOSTICS === '1';
+if (
+  process.env.NFV_MAESTRO_ATTEMPT_DIAGNOSTICS !== undefined &&
+  !['0', '1'].includes(process.env.NFV_MAESTRO_ATTEMPT_DIAGNOSTICS)
+) {
+  throw new Error('NFV_MAESTRO_ATTEMPT_DIAGNOSTICS must be 0 or 1.');
+}
+if (
+  attemptDiagnostics &&
+  ![
+    'android-office-documents',
+    'android-office-all',
+    'android-release-all',
+  ].includes(scope)
+) {
+  throw new Error('Attempt diagnostics need an Android office matrix scope.');
+}
 const prestartedAndroidDriver =
   process.env.NFV_MAESTRO_PRESTARTED_DRIVER === '1';
 if (prestartedAndroidDriver && !androidScope) {
@@ -204,6 +223,7 @@ const openedFixtures = new Set();
 const pendingAndroidUnicodePasswordFlows = [];
 const validatedFlowNames = new Set();
 const flowEvidenceRecords = [];
+const androidAttemptRecords = [];
 
 mkdirSync(artifactRoot, { recursive: true });
 let passed = 0;
@@ -417,6 +437,8 @@ if (
 }
 
 if (!dryRun) {
+  if (attemptDiagnostics)
+    writeAndroidAttemptEvidence(artifactRoot, scope, androidAttemptRecords);
   writeFlowEvidenceManifest();
 }
 
@@ -550,9 +572,56 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
   }
   const maximumAttempts = 5;
   for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+    // Allocate before refresh so recovery failures cannot overwrite earlier attempts.
+    const attemptRoot = mkdtempSync(join(debugOutput, `attempt-${attempt}-`));
+    const snapshots = {};
+    function captureSnapshot(phase, key, options = {}) {
+      if (!attemptDiagnostics) return null;
+      let snapshot;
+      try {
+        snapshot = captureAndroidAttemptDiagnostics({
+          runSelectedAdb,
+          phase,
+          attempt,
+          ...options,
+        });
+      } catch {
+        snapshot = {
+          schemaVersion: 1,
+          phase,
+          attempt,
+          captureComplete: false,
+          collectorStatus: 'FAILED',
+        };
+      }
+      const path = join(attemptRoot, `nfv-${phase}.json`);
+      writeFileSync(path, `${JSON.stringify(snapshot, null, 2)}\n`, {
+        flag: 'wx',
+      });
+      snapshots[key] = relative(artifactRoot, path);
+      return snapshot;
+    }
+    function recordAttempt(outcome, maestro = null) {
+      if (!attemptDiagnostics) return;
+      const path = join(attemptRoot, 'nfv-attempt-outcome.json');
+      writeFileSync(
+        path,
+        `${JSON.stringify({ schemaVersion: 1, flowName: reportName, attempt, outcome, maestro }, null, 2)}\n`,
+        { flag: 'wx' }
+      );
+      androidAttemptRecords.push({
+        flowName: reportName,
+        attempt,
+        outcome,
+        snapshots: { ...snapshots },
+        outcomePath: relative(artifactRoot, path),
+      });
+    }
+    captureSnapshot('before-refresh', 'beforeRefresh');
     try {
       refreshPhysicalAndroidForwardWithRecovery();
     } catch (error) {
+      recordAttempt('refresh-failed');
       if (
         !(error instanceof SelectedAndroidTransportError) ||
         attempt === maximumAttempts
@@ -573,7 +642,6 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
     );
     // Keep every attempt independent, including failures before Maestro writes logs.
     // Archive failed diagnostics separately from the root-level canonical XML.
-    const attemptRoot = mkdtempSync(join(debugOutput, `attempt-${attempt}-`));
     const attemptOutput = join(attemptRoot, 'result.xml');
     const attemptTestOutput = join(attemptRoot, 'test-output');
     mkdirSync(attemptTestOutput);
@@ -585,6 +653,8 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
     ]) {
       attemptArguments[attemptArguments.indexOf(flag) + 1] = value;
     }
+    const beforeSnapshot = captureSnapshot('before-maestro', 'beforeMaestro');
+    const maestroStarted = Date.now();
     const result = spawnSync(
       process.env.MAESTRO_BIN ?? 'maestro',
       attemptArguments,
@@ -595,11 +665,28 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
         timeout: 180_000,
       }
     );
+    const afterSnapshot = captureSnapshot('after-maestro', 'afterMaestro', {
+      previousSnapshot: beforeSnapshot,
+      maestroResult: { ...result, durationMs: Date.now() - maestroStarted },
+    });
+    // Retain observations before retries, driver resets, or canonical promotion.
+    recordAttempt(
+      result.status === 0 ? 'passed' : 'maestro-failed',
+      afterSnapshot?.maestro ?? null
+    );
     process.stdout.write(result.stdout ?? '');
     process.stderr.write(result.stderr ?? '');
     const timedOut = result.error?.code === 'ETIMEDOUT';
     if (result.error && !timedOut) throw result.error;
     if (result.status === 0) {
+      if (
+        attemptDiagnostics &&
+        (!beforeSnapshot?.captureComplete || !afterSnapshot?.captureComplete)
+      ) {
+        throw new Error(
+          `Required attempt diagnostics incomplete: ${reportName}`
+        );
+      }
       validateFlowEvidence(
         reportName,
         attemptOutput,

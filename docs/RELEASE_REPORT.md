@@ -40,8 +40,9 @@ publication authority.
 ## Completed current and inherited evidence
 
 - The current-gate audit distinguishes historical Package D passes from
-  exact-current Package E requirements. COR-01 and CI-01 are PARTIAL until
-  complete current correctness and hosted-CI evidence exist. DIST-09 remains
+  exact-current Package E requirements. COR-01 remains PARTIAL for unexplained
+  launch timeouts; CI-01 remains PARTIAL for the hidden Swift fuzz-step failure
+  described below. DIST-09 remains
   PASS using the sealed Package E cached-offline Android and iOS consumers.
   No historical artifact or result has been changed.
 - Package E full Android matrix attempts D/E are sealed transport failures,
@@ -62,8 +63,9 @@ publication authority.
   not represented as the code exercised by F.
 - Package E `81d6359e…` and SBOM `28208a42…` are frozen. Two local packs are
   byte-identical, all 354 files bind exactly, and the 523,975-byte archive has
-  313 bytes of local 512 KiB headroom. Package E hosted-Ubuntu size evidence and
-  detached-signed owner acceptance remain pending. Package D and Package B
+  313 bytes of local 512 KiB headroom. Private Ubuntu run `34164931261` records
+  the exact same npm hash, 354 files, 523,975 packed bytes and 2,506,798 unpacked
+  bytes. Detached-signed owner acceptance remains pending. Package D and Package B
   remain immutable predecessors.
 - Fresh exact Package E RN 0.87 Android build-only consumer: all 354 `Bowlerr`
   package files match before and after build; unsigned Release AAB `177a15bc…`
@@ -255,6 +257,15 @@ publication authority.
   package/fixture, and lint/typecheck jobs at Package D commit
   `24ac06495cca2711c947c908e071fc5785c3903c`; Ubuntu verifies 354 files,
   523,740 packed bytes, 2,506,172 unpacked bytes, and 548 bytes of headroom.
+- Exact Package E private run `34164931261` at commit `9d589730…` reports four
+  successful jobs, but the Swift detector-fuzz log contains an empty-array
+  `unbound variable` failure and no finalized passing campaign. A local Bash
+  3.2 reproduction confirms that the old EXIT handler can mask this failure.
+  The audit is retained at `.artifacts/core-ci-package-e-20260907-b`.
+  CI-01 stays PARTIAL pending corrected driver verification and fresh hosted
+  proof. Its Android/iOS builds are Lite checks, not controlled frozen-engine
+  reproduction. The exact npm/Ubuntu size measurement is independently useful;
+  the run does not establish the frozen SBOM hash or full device coverage.
 
 ## Immutable historical boundary
 

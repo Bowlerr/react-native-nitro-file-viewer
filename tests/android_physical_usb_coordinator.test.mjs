@@ -94,6 +94,7 @@ function createHarness(options = {}) {
   const maestroBin = join(binRoot, 'maestro');
   const shasumBin = join(binRoot, 'shasum');
   const innerRunner = join(binRoot, 'inner-runner');
+  const proofHelper = join(binRoot, 'write-synthetic-proof.mjs');
   const adbLog = join(temporaryRoot, 'adb.log');
   const tcpState = join(temporaryRoot, 'tcp-state.txt');
   const forwardState = join(temporaryRoot, 'forward-state.txt');
@@ -295,6 +296,40 @@ process.exit(1);
   );
   writeExecutable(maestroBin, '#!/bin/sh\nexit 99\n');
   writeExecutable(
+    proofHelper,
+    `#!/usr/bin/env node
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { captureToolingSource, verifyToolingSource } from ${JSON.stringify(join(projectRoot, 'scripts/e2e/capture-office-tooling-source.mjs'))};
+import { writeAndroidAttemptEvidence } from ${JSON.stringify(join(projectRoot, 'scripts/e2e/android-attempt-evidence.mjs'))};
+const root = process.argv[2];
+const scope = 'android-office-documents';
+const captured = captureToolingSource(${JSON.stringify(projectRoot)}, root, scope, { editFreezeConfirmed: true });
+appendFileSync(join(root, 'result.env'), 'TOOLING_SOURCE_CAPTURE_SHA256=' + captured.preSha256 + '\\n');
+appendFileSync(join(root, 'result.env'), verifyToolingSource(${JSON.stringify(projectRoot)}, root, captured.preSha256).summary);
+const names = ['open-document.doc', 'open-document.docx', 'password-document-password.doc', 'password-document-password.docx', 'fixture-source-integrity'];
+const records = names.map((flowName) => {
+  const prefix = 'debug/' + flowName + '/attempt-1-synthetic';
+  mkdirSync(join(root, 'maestro', prefix), { recursive: true });
+  const snapshots = {};
+  for (const [key, phase] of [['beforeRefresh','before-refresh'],['beforeMaestro','before-maestro'],['afterMaestro','after-maestro']]) {
+    const path = prefix + '/nfv-' + phase + '.json';
+    writeFileSync(join(root, 'maestro', path), JSON.stringify({ schemaVersion:1, phase, attempt:1, captureComplete:true, ...(phase === 'after-maestro' ? {maestro:{exitStatus:0,signal:null,errorCode:null,durationMs:1,timedOut:false}} : {}) }) + '\\n');
+    snapshots[key] = path;
+  }
+  const outcomePath = prefix + '/nfv-attempt-outcome.json';
+  writeFileSync(join(root, 'maestro', outcomePath), JSON.stringify({ schemaVersion:1, flowName, attempt:1, outcome:'passed', maestro:{exitStatus:0,signal:null,errorCode:null,durationMs:1,timedOut:false} }) + '\\n');
+  return { flowName, attempt:1, outcome:'passed', snapshots, outcomePath };
+});
+const evidence = writeAndroidAttemptEvidence(join(root, 'maestro'), scope, records);
+appendFileSync(join(root, 'result.env'), evidence.summary);
+if (process.env.NFV_FAKE_PROOF_FAULT === 'source') writeFileSync(join(root, 'tooling-source/source/scripts/e2e/maestro-uri.mjs'), 'changed');
+if (process.env.NFV_FAKE_PROOF_FAULT === 'attempt') writeFileSync(join(root, 'maestro', records[0].snapshots.afterMaestro), '{}');
+if (process.env.NFV_FAKE_PROOF_FAULT === 'duplicate-result') appendFileSync(join(root, 'result.env'), 'RESULT=FAILED_OR_INTERRUPTED\\n');
+if (process.env.NFV_FAKE_PROOF_FAULT === 'duplicate-proof') appendFileSync(join(root, 'result.env'), 'TOOLING_SOURCE_RESULT=FAILED\\n');
+`
+  );
+  writeExecutable(
     shasumBin,
     String.raw`#!/usr/bin/env node
 const { createHash } = require('node:crypto');
@@ -418,6 +453,7 @@ if [[ "$status" == 0 ]]; then
   if [[ "\${NFV_FAKE_CORRUPT_FLOW_EVIDENCE:-0}" == 1 ]]; then
     rm "$inner_root/maestro/screenshots/open-document.doc/screenshots/word-rendered-and-searchable.png"
   fi
+  "$NFV_E2E_NODE_BIN" "$NFV_FAKE_PROOF_HELPER" "$inner_root"
   "$NFV_E2E_NODE_BIN" "$NFV_FAKE_SEALER" "$inner_root" >/dev/null
   printf 'Maestro matrix passed 7 flows on %s with scope android-office-documents.\n' "$device_serial"
 else
@@ -437,6 +473,7 @@ exit "$status"
     NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256: currentCandidateSha256,
     NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256: testHelperSha256,
     NFV_E2E_TEST_MODE: '1',
+    NFV_E2E_TOOLING_EDIT_FREEZE: '1',
     NFV_E2E_LOCK_ROOT: lockRoot,
     NFV_E2E_LSOF_BIN: lsofBin,
     NFV_E2E_NODE_BIN: process.execPath,
@@ -459,6 +496,7 @@ exit "$status"
     NFV_FAKE_MISSING_DRIVER: options.missingDriver ?? '',
     NFV_FAKE_NUMERIC_LOCK: options.numericLock ? '1' : '0',
     NFV_FAKE_PROJECT_ROOT: projectRoot,
+    NFV_FAKE_PROOF_HELPER: proofHelper,
     NFV_FAKE_POWER_PADDING_BYTES: String(options.powerPaddingBytes ?? 0),
     NFV_FAKE_QEMU: options.qemu ?? '0',
     NFV_FAKE_SEALER: sealer,
@@ -552,6 +590,48 @@ function assertOuterLedgerReplays(evidenceRoot) {
     { cwd: evidenceRoot, encoding: 'utf8' }
   );
   assert.equal(replay.status, 0, `${replay.stdout}\n${replay.stderr}`);
+}
+
+test('requires an explicit source edit freeze before starting any device session', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, { NFV_E2E_TOOLING_EDIT_FREEZE: undefined });
+    assert.equal(result.status, 64, result.stderr);
+    assert.match(result.stderr, /edit freeze|runner-source edits/u);
+    assert.equal(existsSync(harness.adbLog), false);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+for (const [fault, binding] of [
+  ['source', 'TOOLING_SOURCE_PROOF_FAILED'],
+  ['attempt', 'ATTEMPT_EVIDENCE_PROOF_FAILED'],
+  ['duplicate-result', 'RESULT_FAILED'],
+  ['duplicate-proof', 'PROOF_SUMMARY_MISMATCH'],
+]) {
+  test(`rejects sealed inner ${fault} proof faults without weakening cleanup`, () => {
+    const harness = createHarness();
+    try {
+      const result = run(harness, { NFV_FAKE_PROOF_FAULT: fault });
+      assert.notEqual(result.status, 0);
+      const environment = readFileSync(
+        join(harness.outerEvidence, 'result.env'),
+        'utf8'
+      );
+      assert.match(
+        environment,
+        new RegExp(`^INNER_BINDING_STATUS=${binding}$`, 'mu')
+      );
+      assert.match(environment, /^RESULT=FAILED$/mu);
+      assert.match(environment, /^TOOLING_SOURCE_RESULT=PASS$/mu);
+      assert.match(environment, /^CLEANUP_RESULT=PASS$/mu);
+      assert.match(environment, /^LOCKS_RELEASED=1$/mu);
+      assertOuterLedgerReplays(harness.outerEvidence);
+    } finally {
+      cleanupHarness(harness);
+    }
+  });
 }
 
 test('waits through a USB re-enumeration flap, accepts API-36 unlock proof, runs, and cleans up', () => {

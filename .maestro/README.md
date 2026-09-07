@@ -36,6 +36,27 @@ and unexplained app-launch failures or timeouts are not silently retried as
 transport faults. A terminal failure remains failed even if cleanup succeeds;
 retained diagnostics are not evidence that a flow passed.
 
+Android Office runs require `NFV_E2E_TOOLING_EDIT_FREEZE=1`: do not edit the
+runner, its local JavaScript dependencies, selected YAML flows/subflows, or
+fixture/native revision manifests until post-run source verification finishes.
+The physical coordinator captures that closure before starting its device
+session; the inner runner captures it before installation. Both retain source
+bytes and pinned pre/post hashes. Unsupported dependency syntax fails closed.
+Equal endpoint hashes do not prove that a transient edit/revert never occurred,
+so the no-edit discipline is mandatory. This is not a toolchain attestation.
+
+Guarded Android runs also require bounded, selected-device diagnostics before
+transport refresh and immediately before/after each Maestro invocation.
+`attempt-evidence.json`, `attempt-evidence-sha256.txt`, and `attempt-evidence.env`
+bind every attempt separately from the canonical flow manifest. Incomplete
+required snapshots on a successful attempt prevent acceptance. Process state,
+filtered activity state, PID-scoped crash-buffer observations, and package exit
+history are sanitized; raw device logs are not retained by this collector.
+Snapshot completeness does **not** prove a crash-free attempt, continuous hang
+coverage, or attribution of historical exit records. Direct Unicode
+instrumentation is outside this Maestro-only diagnostic scope. These additions
+do not retrospectively upgrade earlier sealed runs.
+
 Use `ios-office-documents` or `android-office-documents` for the dedicated DOC
 and DOCX suite. Each platform scope opens the unencrypted DOC and DOCX fixtures,
 waits for a successfully rasterized native LibreOffice tile, and searches for
@@ -87,6 +108,7 @@ For a prepared project-only Android emulator, validate the engine-bearing APK,
 install it, and run the dedicated local Maestro scope with:
 
 ```sh
+NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 bash scripts/e2e/run-office-document-e2e.sh \
   emulator-5556 \
   /absolute/path/to/office-runtime-release.apk \
@@ -105,6 +127,7 @@ For an explicitly connected physical Android device, pass its exact ADB serial
 as the first argument and `physical` as the third argument:
 
 ```sh
+NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 bash scripts/e2e/run-office-document-e2e.sh \
   <physical-adb-serial> \
   /absolute/path/to/office-runtime-release.apk \
@@ -122,6 +145,7 @@ and frozen npm archive are all pinned explicitly before any ADB action:
 NFV_E2E_EXPECTED_APP_APK_SHA256=<verified-test-harness-sha256> \
 NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256=<verified-helper-sha256> \
 NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256=<verified-frozen-npm-sha256> \
+NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 ADB_BIN=/absolute/path/to/adb \
 MAESTRO_BIN=/absolute/path/to/maestro \
 bash scripts/e2e/run-physical-android-office-documents-e2e.sh \
@@ -141,6 +165,7 @@ approval before even the read-only ADB 5041 discovery step.
 To build that attested APK and run it in one command:
 
 ```sh
+NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 bash scripts/e2e/build-and-run-android-office-document-e2e.sh \
   emulator-5556 \
   NitroFileViewer_E2E_API35_20260812_0150 \

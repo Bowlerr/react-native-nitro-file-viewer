@@ -57,6 +57,15 @@ case "$expected_abi" in
     ;;
 esac
 
+if [[ "${NFV_E2E_TOOLING_EDIT_FREEZE:-}" != 1 ]]; then
+  echo 'NFV_E2E_TOOLING_EDIT_FREEZE=1 must confirm no runner-source edits through post-run verification' >&2
+  exit 64
+fi
+if [[ -n ${NFV_MAESTRO_ATTEMPT_DIAGNOSTICS:-} && ${NFV_MAESTRO_ATTEMPT_DIAGNOSTICS} != 1 ]]; then
+  echo 'Guarded physical runs require NFV_MAESTRO_ATTEMPT_DIAGNOSTICS=1' >&2
+  exit 64
+fi
+
 for expected_hash_name in \
   NFV_E2E_EXPECTED_APP_APK_SHA256 \
   NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256 \
@@ -274,6 +283,25 @@ lock_release_result=NOT_RUN
 signal_name=
 input_pre_run_status=NOT_RUN
 input_post_run_status=NOT_RUN
+tooling_source_capture_complete=0
+tooling_source_pre_sha256=
+tooling_source_result=NOT_RUN
+tooling_source_verifier=
+
+verify_outer_tooling_sources() {
+  if (( tooling_source_capture_complete == 0 )); then
+    tooling_source_result=INCOMPLETE
+    return 65
+  fi
+  if "$node_bin" "$tooling_source_verifier" verify "$repository_root" "$outer_evidence_root" \
+      "$tooling_source_pre_sha256" > "$outer_evidence_root/tooling-source-verify.env" \
+      2> "$outer_evidence_root/tooling-source-verify.log"; then
+    tooling_source_result=PASS
+    return 0
+  fi
+  tooling_source_result=FAILED
+  return 65
+}
 
 log_event() {
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >> "$events_log"
@@ -338,6 +366,8 @@ write_outer_result() {
     "INNER_RESULT_SHA256=$inner_result_sha256" \
     "INPUT_PRE_RUN_STATUS=$input_pre_run_status" \
     "INPUT_POST_RUN_STATUS=$input_post_run_status" \
+    "TOOLING_SOURCE_RESULT=$tooling_source_result" \
+    "TOOLING_SOURCE_CAPTURE_SHA256=$tooling_source_pre_sha256" \
     "CLEANUP_RESULT=$cleanup_result" \
     "LOCKS_RELEASED=$locks_released" \
     "LOCK_RELEASE_RESULT=$lock_release_result" \
@@ -493,6 +523,10 @@ bind_inner_evidence() {
     return 1
   fi
   pass_count=$(grep -Ec '^RESULT=PASSED$' "$inner_evidence_root/result.env" || true)
+  if [[ $(grep -Ec '^RESULT=' "$inner_evidence_root/result.env" || true) != 1 ]]; then
+    inner_binding_status=RESULT_FAILED
+    return 1
+  fi
   if (( runner_status == 0 )); then
     if [[ "$pass_count" != 1 ]]; then
       inner_binding_status=RESULT_FAILED
@@ -523,6 +557,38 @@ bind_inner_evidence() {
         inner_binding_status=SEMANTIC_MISMATCH
         return 1
       fi
+    done
+    # Replay independent proof with the outer capture's verifier and pre-run pin.
+    # Do not write to a sealed inner tree or accept a reduced inner source inventory.
+    if [[ $(grep -Fxc "TOOLING_SOURCE_CAPTURE_SHA256=$tooling_source_pre_sha256" \
+          "$inner_evidence_root/result.env" || true) != 1 ]] ||
+       ! "$node_bin" "$tooling_source_verifier" retained "$inner_evidence_root" \
+          "$tooling_source_pre_sha256" > "$outer_evidence_root/inner-tooling-source-replay.env" \
+          2> "$outer_evidence_root/inner-tooling-source-replay.log"; then
+      inner_binding_status=TOOLING_SOURCE_PROOF_FAILED
+      return 1
+    fi
+    local attempt_digest
+    attempt_digest=$(sed -n 's/^ATTEMPT_EVIDENCE_SUMMARY_SHA256=//p' "$inner_evidence_root/result.env")
+    if [[ ! "$attempt_digest" =~ ^[0-9a-f]{64}$ ]] ||
+       ! "$node_bin" "$outer_evidence_root/tooling-source/source/scripts/e2e/android-attempt-evidence.mjs" verify \
+          "$inner_evidence_root/maestro" "$maestro_scope" "$attempt_digest" \
+          > "$outer_evidence_root/inner-attempt-evidence-replay.env" \
+          2> "$outer_evidence_root/inner-attempt-evidence-replay.log"; then
+      inner_binding_status=ATTEMPT_EVIDENCE_PROOF_FAILED
+      return 1
+    fi
+    local proof_file proof_key
+    for proof_file in inner-tooling-source-replay.env inner-attempt-evidence-replay.env; do
+      while IFS= read -r required_line; do
+        [[ -n "$required_line" ]] || continue
+        proof_key=${required_line%%=*}
+        if [[ $(grep -Ec "^${proof_key}=" "$inner_evidence_root/result.env" || true) != 1 ||
+              $(grep -Fxc "$required_line" "$inner_evidence_root/result.env" || true) != 1 ]]; then
+          inner_binding_status=PROOF_SUMMARY_MISMATCH
+          return 1
+        fi
+      done < "$outer_evidence_root/$proof_file"
     done
     if [[ ! -s "$inner_evidence_root/maestro/flow-evidence.env" ||
           -L "$inner_evidence_root/maestro/flow-evidence.env" ||
@@ -657,7 +723,10 @@ verify_pass_evidence_inventory() {
     inner-evidence-binding.env \
     inner-runner.log \
     input-pre-run.env \
-    input-post-run.env; do
+    input-post-run.env \
+    tooling-source/result.env \
+    inner-tooling-source-replay.env \
+    inner-attempt-evidence-replay.env; do
     if [[ ! -f "$outer_evidence_root/$required_file" ||
           -L "$outer_evidence_root/$required_file" ]]; then
       return 1
@@ -671,7 +740,10 @@ verify_pass_evidence_inventory() {
     'INNER_LEDGER_REPLAY=PASS:inner-evidence-binding.env' \
     'INNER_READONLY_SEAL=PASS:inner-evidence-binding.env' \
     'INPUT_PRE_RUN_STATUS=PASS:input-pre-run.env' \
-    'INPUT_POST_RUN_STATUS=PASS:input-post-run.env'; do
+    'INPUT_POST_RUN_STATUS=PASS:input-post-run.env' \
+    'TOOLING_SOURCE_RESULT=PASS:tooling-source/result.env' \
+    'TOOLING_SOURCE_RESULT=PASS:inner-tooling-source-replay.env' \
+    'ATTEMPT_EVIDENCE_RESULT=PASS:inner-attempt-evidence-replay.env'; do
     local expected=${required_line%%:*}
     local file=${required_line#*:}
     if [[ $(grep -Fxc "$expected" "$outer_evidence_root/$file" || true) != 1 ]]; then
@@ -889,6 +961,10 @@ finalize_coordinator() {
     binding_status=1
   fi
 
+  if ! verify_outer_tooling_sources; then
+    binding_status=1
+  fi
+
   if (( cleanup_status == 0 )); then
     log_event cleanup-proof-complete
     log_event locks-release
@@ -1095,6 +1171,20 @@ printf '%s\n' \
   "EXPECTED_CANDIDATE_TARBALL_SHA256=$expected_candidate_sha256" \
   > "$outer_evidence_root/coordinator-inputs.env"
 
+tooling_source_pre_sha256=$("$node_bin" "$script_dir/capture-office-tooling-source.mjs" capture \
+  "$repository_root" "$outer_evidence_root" "$maestro_scope")
+if [[ ! "$tooling_source_pre_sha256" =~ ^[0-9a-f]{64}$ ]]; then
+  echo 'Invalid outer tooling-source capture digest.' >&2
+  exit 65
+fi
+tooling_source_capture_complete=1
+tooling_source_verifier="$outer_evidence_root/tooling-source/source/scripts/e2e/capture-office-tooling-source.mjs"
+if [[ "$test_mode" == 0 || -z ${NFV_E2E_SEALER:-} ]]; then
+  sealer="$outer_evidence_root/tooling-source/source/scripts/e2e/seal-evidence-tree.mjs"
+fi
+printf '%s\n' "TOOLING_SOURCE_CAPTURE_SHA256=$tooling_source_pre_sha256" \
+  >> "$outer_evidence_root/coordinator-inputs.env"
+log_event tooling-source-captured-before-device-session
 log_event isolated-adb-start-server
 adb_global start-server > "$outer_evidence_root/adb-start-server.log" 2>&1
 assert_forward_port_unowned before-device
@@ -1263,11 +1353,13 @@ NFV_E2E_CANDIDATE_TARBALL="$candidate_tarball" \
 NFV_E2E_EXPECTED_ABI="$expected_abi" \
 NFV_E2E_EXPECTED_PHYSICAL_SERIAL="$physical_serial" \
 NFV_E2E_PREINSTALLED_EXACT=0 \
+NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 NFV_E2E_RUN_ID="$run_id" \
 NFV_E2E_UNICODE_INPUT_APK="$unicode_helper_apk" \
 NFV_MAESTRO_ANDROID_ENDPOINT="$required_maestro_endpoint" \
 NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART=1 \
 NFV_MAESTRO_PRESTARTED_DRIVER=1 \
+NFV_MAESTRO_ATTEMPT_DIAGNOSTICS=1 \
   "$inner_runner" "$physical_serial" "$app_apk" physical "$maestro_scope" \
   > "$outer_evidence_root/inner-runner.log" 2>&1 &
 if [[ "$test_launch_delay_seconds" != 0 ]]; then

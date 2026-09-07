@@ -9,13 +9,27 @@ mkdir -p "$artifact_directory" "$temporary_parent"
 build_dir="$(mktemp -d "$temporary_parent/ios-detector.XXXXXX")"
 cleanup_workspace=0
 cleanup() {
-  if (( cleanup_workspace == 1 )); then
+  local original_status=$?
+  local cleanup_status=0
+  trap - EXIT
+  set +e
+  if (( original_status == 0 && cleanup_workspace == 1 )); then
     case "$build_dir" in
-      "$temporary_parent"/ios-detector.*) rm -rf -- "$build_dir" ;;
+      "$temporary_parent"/ios-detector.*)
+        rm -rf -- "$build_dir"
+        cleanup_status=$?
+        ;;
+      *) cleanup_status=65 ;;
     esac
+    if (( cleanup_status != 0 )); then
+      original_status=$cleanup_status
+      echo "Could not remove completed iOS fuzz workspace at $build_dir" >&2
+    fi
   else
+    if (( original_status == 0 )); then original_status=65; fi
     echo "Retained failed iOS fuzz workspace at $build_dir" >&2
   fi
+  exit "$original_status"
 }
 trap cleanup EXIT
 
@@ -34,6 +48,7 @@ if (( duration_seconds >= 3600 )); then
   default_sanitizer=address
 fi
 sanitizer="${NITRO_FILE_VIEWER_IOS_FUZZ_SANITIZER:-$default_sanitizer}"
+# Guard optional expansions below: Bash 3.2 treats empty arrays as unset under -u.
 swift_sanitizer_flags=()
 clang_sanitizer_flags=()
 case "$sanitizer" in
@@ -259,7 +274,7 @@ xcrun --sdk macosx swiftc \
   -whole-module-optimization \
   -profile-generate \
   -profile-coverage-mapping \
-  "${swift_sanitizer_flags[@]}" \
+  ${swift_sanitizer_flags[@]+"${swift_sanitizer_flags[@]}"} \
   -emit-object \
   "$snapshot_production" \
   "$snapshot_harness/ios/tests/TestTypes.swift" \
@@ -271,7 +286,7 @@ xcrun --sdk macosx clang \
   -Wextra \
   -Werror \
   -fno-omit-frame-pointer \
-  "${clang_sanitizer_flags[@]}" \
+  ${clang_sanitizer_flags[@]+"${clang_sanitizer_flags[@]}"} \
   -c "$snapshot_harness/ios/tests/detector_fuzz_coverage.c" \
   -o "$build_dir/coverage.o"
 
@@ -279,14 +294,14 @@ xcrun --sdk macosx swiftc \
   -swift-version 5 \
   -module-cache-path "$module_cache" \
   -parse-as-library \
-  "${swift_sanitizer_flags[@]}" \
+  ${swift_sanitizer_flags[@]+"${swift_sanitizer_flags[@]}"} \
   "$snapshot_harness/ios/tests/detector_coverage_fuzz.swift" \
   -emit-object \
   -o "$build_dir/runner.o"
 
 xcrun --sdk macosx swiftc \
   -profile-generate \
-  "${swift_sanitizer_flags[@]}" \
+  ${swift_sanitizer_flags[@]+"${swift_sanitizer_flags[@]}"} \
   "$build_dir/runner.o" \
   "$build_dir/detector-target.o" \
   "$build_dir/coverage.o" \
