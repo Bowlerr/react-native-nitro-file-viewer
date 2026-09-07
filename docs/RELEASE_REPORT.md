@@ -22,14 +22,14 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest S is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-s`. It directly binds
-immutable Manifest R, Package D and its SBOM, clean npm/Yarn installation,
-hosted CI, unchanged Maven/AAR/source/provenance inputs, fresh RN 0.87 Android
-AAB/APKs and offline iOS build-only proof, exact Package D Pixel latency, and
-the exact Package D Pixel 55/55 correctness run. Manifests through R remain
+The current additive HOLD Manifest T is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-t`. It preserves
+immutable Manifest S and its Package D, SBOM, clean-consumer, hosted-CI,
+Maven/AAR/source/provenance, Android AAB/APK, offline iOS build-only, Pixel
+latency, and Pixel 55/55 correctness bindings, then directly adds the exact
+Package D focused Pixel runtime-security proof. Manifests through S remain
 immutable history; Candidate P is not relabelled as the fresh r27b runtime.
-Manifest S grants no release, signing, upload, or publication authority.
+Manifest T grants no release, signing, upload, or publication authority.
 
 ## Completed current-candidate evidence
 
@@ -97,14 +97,17 @@ Manifest S grants no release, signing, upload, or publication authority.
   `a4dbc894…`, the inner result is `db6a095e…`, and cleanup restored USB-only
   mode with no isolated ADB listener or retained lock. Package D changed
   Android runtime integration, so this is not direct Package D evidence.
-- Predecessor focused physical Pixel/API-36 runtime-security runs pass for the
-  built-in, isolated-PDF, and LibreOffice renderer families using TXT,
-  encrypted PDF, and encrypted DOCX. All three match installed APK `185f4ae4…`, run in
-  airplane mode, show zero matching netstats entries for observed UIDs, no
-  supplied-password sentinel in Logcat or DropBox, and no package crash/ANR
-  markers. The stock Pixel supplied no usable capture binary, so this is not
-  represented as device-wide zero-packet or every-format proof. The runs remain
-  sealed predecessor evidence and are not carried forward as Package D proof.
+- Direct exact Package D focused physical Pixel/API-36 runtime-security proof
+  passes 3/3 renderer families using TXT, encrypted PDF, and encrypted DOCX.
+  Every scenario streams and matches installed APK `245e4987…`, runs with
+  airplane mode and radios disabled, records zero matching netstats entries for
+  observed UIDs, finds neither supplied password sentinel in Logcat or DropBox,
+  and finds no package crash/ANR marker. The isolated PDF UID is observed, input
+  identities match before and after, and cleanup restores the original radios,
+  USB-only port `0`, no forward/listener, no sentinel file, and no retained
+  lock. Result `48be6db9…` and its 32-entry ledger `bc680838…` replay cleanly.
+  The stock Pixel supplied no usable capture binary, so this remains PARTIAL
+  rather than device-wide zero-packet or every-format proof.
 - Exact Package D Pixel 7a/API-36 CSV latency diagnostics pass with a 122.36 ms
   median versus Package C's 1,749.94 ms median, a 14.3× improvement, and every
   sample below one second. The performance gate remains PARTIAL because memory,
@@ -136,15 +139,16 @@ Manifest S grants no release, signing, upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifests Q and R, and every sealed failure remain immutable
-  historical evidence. Manifest S is the additive current Package D HOLD
-  record; no Manifest P was created, and later proof, if justified, is additive
-  only.
+- Manifests A–O, Manifests Q through S, and every sealed failure remain
+  immutable historical evidence. Manifest T is the additive current Package D
+  HOLD record; no Manifest P was created, and later proof, if justified, is
+  additive only.
 
 ## Remaining release blockers
 
-- exact Package D Android focused security, broader accessibility,
-  performance, lifecycle, and compatibility matrices;
+- exact Package D Android device-wide packet capture, complete-format runtime
+  security, broader accessibility, performance, lifecycle, and compatibility
+  matrices;
 - exact Package D iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
