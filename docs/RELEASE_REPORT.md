@@ -22,21 +22,20 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest AB `81bc50f0…` is retained at
-`.artifacts/release-evidence-bowlerr-identity-20260907-ab`. It preserves
-immutable Manifest AA `a32c41fc…` and Manifest Z `6eb1fced…`, which bind Package
-E, its SBOM, the unchanged Maven/AAR/source/provenance set, exact RN 0.87 Android
-AAB/APK, four unsigned iOS build-only configurations, the Android lifecycle
-host, the exact Package E Pixel 7a 50-cycle Impress retained-memory pass
-`1973e788…`, and the explicitly mixed Package D Writer/Calc plus Package E
-Impress 150-cycle additive result `4ab47a0b…`. Manifest AB adds the exact Package
-E Pixel Impress cache-pressure pass `5bde501b…`, its Host L ledger `ad33e848…`,
-and independent replay ledger `13fd3e24…`, while preserving all five rejected
-test-harness or measurement-assumption attempts. It never represents mixed
-Package D/E evidence as an exact Package E three-renderer matrix. All earlier
-manifests and failed attempts remain immutable history; Candidate P is not
-relabelled as the fresh r27b runtime. Manifest AB grants no release, signing,
-upload, or publication authority.
+The current additive HOLD Manifest AC `ebef589a…` is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260907-ac`. It preserves
+immutable Manifest AB `81bc50f0…`, Manifest AA `a32c41fc…`, and Manifest Z
+`6eb1fced…`, which bind Package E, its SBOM, the unchanged
+Maven/AAR/source/provenance set, exact RN 0.87 Android AAB/APK, four unsigned iOS
+build-only configurations, and all prior exact-current and historical evidence.
+Manifest AC adds the exact Package E 354-file arm64 fixture host APK `40de78f7…`,
+its 17-file ledger `7ff045b2…`, the Pixel 7a Writer/Calc 100-cycle result
+`5cc06a39…`, and the exact-single-package Writer/Calc/Impress 150-cycle additive
+result `9521852e…`. Its 23-artifact manifest ledger is `88cbd295…` and its root
+ledger is `8bdf1fdf…`. All earlier manifests, mixed-identity summaries, and
+failed attempts remain immutable history; Candidate P is not relabelled as the
+fresh r27b runtime. Manifest AC grants no release, signing, upload, or
+publication authority.
 
 ## Completed current and inherited evidence
 
@@ -55,6 +54,12 @@ upload, or publication authority.
   the six performance fixtures, and passes package binding, manifest,
   fixture-exclusion, R8/JNI, 16 KiB, strict r27b, and credential-content checks.
   No native engine was rebuilt.
+- Fresh exact Package E RN 0.87 arm64 fixture host APK `40de78f7…` binds all
+  354 package files after build and passes the 41-fixture Release static matrix,
+  R8/JNI retention, 28/28 16 KiB alignment, strict official r27b composite,
+  streamed credential-content scanning, and test-signing checks. Its ledger is
+  `7ff045b2…`; no native engine was rebuilt and the host is not a production
+  release artifact.
 - Fresh exact Package E RN 0.87 offline iOS build-only proof passes Release and
   Debug for generic `iphoneos` and Simulator: four of four builds pass, all 354
   package files match before and after, every app contains the expected runtime
@@ -76,11 +81,20 @@ upload, or publication authority.
   `0c7c80d8…` and independent replay ledger `13fd3e24…` replay cleanly. This is
   one current mid-range Impress run, so broader renderer/device and
   three-consecutive-run coverage remains pending.
-- The additive Office retained-memory summary `4ab47a0b…` combines immutable
-  Package D Writer/Calc passes with the Package E Impress pass for 150 total
-  cycles. Its mixed identities are explicit, the device fingerprint/model/API/
-  ABI match, and it is not an exact Package E three-renderer claim. Ledger
-  `ea36db1c…` replays cleanly.
+- Exact Package E physical Pixel/API-36 Writer and Calc retained-memory proof
+  passes 100/100 close-reopen cycles with 100 cache-zero acknowledgements, 100
+  fixture cleanups, zero lifecycle errors, zero cleanup failures, and zero
+  crash/ANR markers. Writer finishes with 9,463 KiB PSS growth and a 162.20
+  KiB/cycle fitted slope; Calc finishes with 19,691 KiB growth and a 198.46
+  KiB/cycle slope. Both remain within the 32 MiB and 1 MiB/cycle budgets, and
+  cleanup restores the exact baseline and device settings. Result `5cc06a39…`
+  and ledger `38c5810a…` replay cleanly.
+- The exact-single-package Office retained-memory summary `9521852e…` combines
+  the sealed Package E Writer/Calc packet with the sealed Package E Impress
+  packet for 150/150 total cycles on the same lifecycle APK and Pixel build
+  identity. It records 150 cache-zero and fixture-cleanup acknowledgements with
+  zero errors or crash/ANR markers. Ledger `250083b9…` replays cleanly. This is
+  additive evidence from two runs, not a three-consecutive-run benchmark.
 - The predecessor exact Package D RN 0.87 arm64 fixture APK `245e4987…` remains
   immutable historical evidence; it is not relabelled as Package E.
 - Exact Package D physical Android run F passes all 55/55 Release flows on a
@@ -174,8 +188,9 @@ upload, or publication authority.
   Result `3b8368d9…` and its 22-entry ledger `9d31b1f3…` replay cleanly. Failed
   run B is preserved separately as a pre-scenario Android 16 command-flag
   compatibility failure. Cancellation/recovery remains PARTIAL: exact Package
-  E now has targeted physical Impress retained-memory and externally observable
-  cache-pressure passes, while broader renderer/device repetition remains.
+  E now has exact physical Writer, Calc, and Impress retained-memory plus
+  externally observable Impress cache-pressure passes, while built-in,
+  lower-API, and multi-run repetition remains.
 - Exact Package D simultaneous-viewer run E passes 4/4 pairs on the physical
   Pixel/API-36: TXT+CSV, PDF+PDF, DOCX+XLSX, and PPTX+ODT. All 8/8 viewers become
   ready and all 8/8 known-hit searches pass while one main process is preserved.
@@ -223,17 +238,18 @@ upload, or publication authority.
 - Candidate K package
   `7a13f63402ebca745b44ca08222eb08246825b760508948b3a2c6a6ce8a5014f`
   retains the last physical iOS fixture/performance evidence.
-- Manifests A–O, Manifests Q through AB, and every sealed failure remain
-  immutable historical evidence. Manifest AB is the additive current Package E
+- Manifests A–O, Manifests Q through AC, and every sealed failure remain
+  immutable historical evidence. Manifest AC is the additive current Package E
   HOLD record; no Manifest P was created, and later proof, if justified, is
   additive only.
 
 ## Remaining release blockers
 
-- remaining exact Package E Android device-wide packet capture, complete-format
-  runtime security, broader accessibility, frame/complex-PDF and multi-run
-  thresholded performance, additional renderer/device cache-pressure coverage,
-  and compatibility matrices;
+- the prepared exact Package E Pixel 7a 55-flow matrix requires a data-capable
+  USB connection; remaining Android device-wide packet capture,
+  complete-format runtime security, broader accessibility, real
+  frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
+  Writer/Calc and built-in cache-pressure coverage, and compatibility matrices;
 - exact Package E iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
