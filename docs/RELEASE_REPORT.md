@@ -2,7 +2,7 @@
 
 Status: **HOLD — unpublished, unsigned, and not approved**
 
-Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 blockers)**
+Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
 
 Last reconciled: 2026-09-08
 
@@ -22,7 +22,7 @@ sets, and historical inventories remain under ignored `.artifacts/` paths.
 | iOS LibreOffice runtime archive | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` | `Bowlerr` bundle identity; arm64 engine; Simulator unavailable-engine stubs |
 | Corresponding-source archive    | 499,816,167 | `08fb22a423c2293540e7c3a05a934ff3e150d1d9bb838522d40ac7d1f2347b84` | Local, immutable source offer input                                         |
 
-The current additive HOLD Manifest AC `ebef589a…` is retained at
+The inherited HOLD Manifest AC `ebef589a…` is retained at
 `.artifacts/release-evidence-bowlerr-identity-20260907-ac`. It preserves
 immutable Manifest AB `81bc50f0…`, Manifest AA `a32c41fc…`, and Manifest Z
 `6eb1fced…`, which bind Package E, its SBOM, the unchanged
@@ -37,14 +37,24 @@ failed attempts remain immutable history; Candidate P is not relabelled as the
 fresh r27b runtime. Manifest AC grants no release, signing, upload, or
 publication authority.
 
+The current additive HOLD Manifest AD `46fa3d84…` is retained at
+`.artifacts/release-evidence-bowlerr-identity-20260908-ad`. It preserves AC and
+the inherited native/Maven/source/provenance references, adding cached AAB/APK
+proof C with default settings and exact-source core CI at `4ec7238e…`.
+Seventeen small references, the frozen npm/SBOM bytes and ten committed source
+files pass bounded verification; its six-file root ledger is `3c23a171…`.
+The new consumer outputs remain byte-identical to the explicitly reused static
+evidence. This is not a full predecessor binary replay or new device acceptance.
+AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
+
 ## Completed current and inherited evidence
 
 - The current-gate audit distinguishes historical Package D passes from
   exact-current Package E requirements. COR-01 remains PARTIAL for unexplained
-  launch timeouts; corrected hosted core CI now passes at commit `3ae880ea…`.
-  CI-01 remains PARTIAL: the subsequent excluded APK-resource verifier batch
-  passes local verification; hosted verification of its new source commit
-  remains pending. DIST-09 remains
+  launch timeouts. CI-01 is now PASS: private run `34169925460` verifies the
+  excluded APK-resource verifier source at commit `4ec7238e…`, including the
+  exact frozen Package E identity. This promotes only core hosted CI, not
+  controlled native reproduction or complete release readiness. DIST-09 remains
   PASS using the sealed Package E cached-offline Android and iOS consumers.
   No historical artifact or result has been changed.
 - Package E full Android matrix attempts D/E are sealed transport failures,
@@ -91,8 +101,25 @@ publication authority.
   reports all ten permitted groups. Generic ZIP/AAB inspection and native
   extraction protections remain strict; resource payloads are not verified by
   the C++ checker. The new replay is retained separately at
-  `.artifacts/default-resource-cxx-replay-package-e-20260908-a`. Fresh default
-  installation, AAB/default configuration and runtime proof remain outstanding.
+  `.artifacts/default-resource-cxx-replay-package-e-20260908-a`.
+  The later no-override attempt B failed in the AGP observer before packaging;
+  its failure and restored original configuration/outputs remain sealed.
+  A configuration-only diagnostic confirms actual AGP 9.2.1 and its true
+  default; B had compared a descriptive version label with a bare version.
+  New cached proof C removes the override and passes actual unsigned AAB and
+  APK packaging, observing default/effective=true and explicitlySet=false in
+  both commands. All 354 installed files remain unchanged. AAB `177a15bc…`,
+  APK `3903251e…` and R8 mapping `0a4336b0…` match prior verified identities,
+  so their static R8/JNI, unsigned, APK 16 KiB and strict r27b evidence is reused
+  explicitly, not described as a new verifier run. Additional checks inspect
+  the actual packaged AAB manifest and find zero matches for 43 declared fixture
+  names across 2,568 AAB and 2,561 APK entries. Name-only checks cannot exclude
+  renamed, shortened or embedded fixture content. C's 407-file packet
+  `.artifacts/default-resource-no-override-package-e-20260908-c` has ledger
+  `4fdde487…` and root verification `9dc06f72…`; original consumer configuration
+  is restored and prior outputs are preserved. No native engine was rebuilt
+  and no physical device was used. Fresh default installation, public resolution and runtime
+  acceptance remain outstanding; DIST-02 remains PARTIAL.
 - Fresh exact Package E RN 0.87 Android lifecycle host APK `af79b7fe…` is
   arm64-only, test-only, non-debuggable, has no network permission, includes
   the six performance fixtures, and passes package binding, manifest,
@@ -290,8 +317,23 @@ publication authority.
   reproduction, release-duration sanitizer coverage, public resolution or
   independent downloaded-artifact replay. The subsequent excluded verifier
   compatibility batch passes local verification: 63 test files and 545 tests,
-  with zero failures or skips. Hosted verification of its new source commit
-  remains pending. Subsequent report reconciliation is documentation-only.
+  with zero failures or skips. This local result remains separate from the
+  following hosted result.
+- Private run `34169925460` at commit `4ec7238e…` passes all four jobs for the
+  excluded APK-resource verifier source. The independently reviewed and replayed
+  23-file audit `.artifacts/core-ci-resource-verifier-20260908-a` has ledger
+  `cabbe59c…` and terminal result `645bd6ab…`. Hosted verification reports 63
+  test files and 545 total tests: 544 pass, one expected Bash-3.2-only case is
+  skipped on Ubuntu, and none fail. The 18-case C++ verifier suite executes;
+  replay of the exact optimized APK remains separate local evidence. The
+  exact Package E SHA, 354 files and 523,975 packed bytes remain unchanged.
+  Android and Swift detectors execute 2,000 mutations each, and the UBSan
+  bridge executes 5,000; all three short campaigns finalize and verify PASS.
+  This closes CI-01 only. Lite Android arm64 and unsigned generic iOS builds
+  do not establish controlled frozen-engine reproduction, full-runtime/device
+  coverage, release-duration sanitizer coverage, public resolution, independent
+  hosted-binary replay or release approval. Subsequent report reconciliation is
+  documentation-only and does not require a new code-CI run.
 
 ## Immutable historical boundary
 
@@ -323,8 +365,6 @@ publication authority.
 - exact Package E iOS correctness, security, accessibility, performance,
   lifecycle, and compatibility device matrices;
 - qualified legal and redistribution approval for the exact binaries;
-- hosted source binding for the new excluded verifier batch; corrected core CI
-  at `3ae880ea…` already passes;
 - controlled-runner reproduction of the frozen native binaries;
 - authentication-free public Maven and CocoaPods resolution;
 - production signatures and verifiable release provenance;
