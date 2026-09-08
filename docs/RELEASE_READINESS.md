@@ -74,6 +74,12 @@ r27b runtime.
 
 ## Current blockers
 
+- The newer 55-cycle Package E text retained-memory attempt failed its family
+  budget and trend checks. Separate instrumented ownership diagnostics are
+  not release acceptance evidence. See the retained-memory limitation in
+  [`RELEASE_REPORT.md`](RELEASE_REPORT.md#remaining-release-blockers) and the
+  primary checkpoint for sealed evidence and current recovery status. PERF-02
+  and LIFE-01 remain PARTIAL; no frozen package/native identity has changed.
 - exact Package E run F has 55 final passes but two unexplained DOCX launch
   timeouts; investigate those retained attempts before accepting a clean matrix.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no

@@ -352,6 +352,22 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 
 ## Remaining release blockers
 
+- The newer Package E text retained-memory acceptance attempt completed 55
+  cycles but failed the 24 MiB family budget and memory-trend criteria. Its
+  maximum PSS/RSS deltas were 33,716/38,368 KiB. The sealed 758-record group
+  remains historical failure evidence; lifecycle acknowledgements do not
+  establish memory-retention acceptance.
+  A separately instrumented diagnostic completed 55 cycles with 753 sealed
+  records and observed 55 detached, weakly reachable `NitroViewerLayout` and
+  `PagedTextView` instances each at the final close. Managed-GC requests did
+  not reduce those observed counts; this does not identify the retaining root
+  or establish that Hermes GC completed. The isolated ref-cleanup comparison
+  is diagnostic-only, not a replacement release candidate or a passing gate.
+  That comparison stopped after 34 samples without a final run seal; its
+  partial evidence is preserved separately and supplies no complete-run verdict.
+  Exact evidence paths, hashes, and current recovery status are recorded in
+  `.artifacts/repository-hygiene/current/RELEASE_STATE.json`. PERF-02 and
+  LIFE-01 remain PARTIAL; the frozen npm and native identities are unchanged.
 - complete default Android resource-optimization acceptance: optimized APK
   packaging and corrected strict r27b replay pass; fresh default installation,
   AAB/default configuration and runtime proof remain distinct requirements;
