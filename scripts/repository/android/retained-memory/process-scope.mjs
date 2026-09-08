@@ -6,7 +6,9 @@ export function parseScopeTable(raw) {
   requireValue(/^\s*PID\s+NAME\s*$/u.test(lines.shift() ?? ''), 'invalid process header');
   const seen = new Set();
   return lines.map(line => {
-    const m = /^\s*([1-9][0-9]*)\s+(\S+)\s*$/u.exec(line);
+    // Android ps can render kernel-thread names as bracketed, space-separated
+    // words. Keep ordinary app names single-token and preserve the full name.
+    const m = /^[ \t]*([1-9][0-9]*)[ \t]+([^\s[\]]+|\[[A-Za-z0-9_./:+,@-]+(?: +[A-Za-z0-9_./:+,@-]+)*\])[ \t]*$/u.exec(line);
     requireValue(m && Number.isSafeInteger(Number(m[1])) && !seen.has(Number(m[1])), 'invalid process row');
     const pid = Number(m[1]); seen.add(pid);
     return {pid, name:m[2]};

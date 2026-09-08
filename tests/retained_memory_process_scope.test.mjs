@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observeOpenScope, parseProcessIdentity, verifyObservedWorkersExited} from '../scripts/repository/android/retained-memory/process-scope.mjs';
+import {observeOpenScope, parseScopeTable, parseProcessIdentity, verifyObservedWorkersExited} from '../scripts/repository/android/retained-memory/process-scope.mjs';
 const name = 'nitrofileviewer.example.performance';
 const stat = (pid,start=123) => pid + ' (synthetic) S ' + Array(18).fill('0').join(' ') + ' ' + start;
 const status = (pid,uid=10001) => `Pid:\t${pid}\nUid:\t${uid}\t${uid}\t${uid}\t${uid}\n`;
@@ -19,6 +19,30 @@ function client({worker=true, uid=10001, unreadable=false, restart=false, unexpe
   }};
 }
 const main={pid:11,startTicks:123,uid:10001};
+test('bracketed kernel name with three words remains one process name',()=>{
+  const raw=`PID NAME\n7 [synthetic kernel worker]\n11 ${name}\n`;
+  assert.deepEqual(parseScopeTable(raw),[{pid:7,name:'[synthetic kernel worker]'},{pid:11,name}]);
+  assert.equal(verifyObservedWorkersExited(raw,{processes:[{pid:11,name}]}).observedWorkers,0);
+});
+test('single-token bracketed kernel punctuation remains supported',()=>{
+  assert.deepEqual(parseScopeTable('PID NAME\n7 [synthetic@worker]\n8 [synthetic,worker]\n'),
+    [{pid:7,name:'[synthetic@worker]'},{pid:8,name:'[synthetic,worker]'}]);
+});
+test('bracketed unrelated kernel process does not weaken renderer attribution',async()=>{
+  const original=client();
+  const wrapped={text:async args=>{
+    const value=await original.text(args);
+    return args[1]==='ps'?value+'7 [synthetic kernel worker]\n':value;
+  }};
+  assert.equal((await observeOpenScope(wrapped,'office',main)).processes.length,2);
+});
+for(const row of ['7 plain words','7 [missing close','7 missing]','7 [nested [name]]',
+  '7 []','7 [ leading]','7 [trailing ]','7 [tab\tname]','7 [bad;command]',
+  '7 [valid name] extra','0 [valid name]','9007199254740992 worker',
+  '7 [valid name]\n7 duplicate',`7 ${name} extra`])
+  test('rejects malformed process row '+JSON.stringify(row),()=>{
+    assert.throws(()=>parseScopeTable('PID NAME\n'+row+'\n'));
+  });
 test('observes same-UID Office worker and verifies subsequent absence',async()=>{
   const scope=await observeOpenScope(client(),'office',main);
   assert.equal(scope.processes.length,2);
