@@ -105,7 +105,7 @@ function decode(value) {
   );
   return decoded;
 }
-function nodesFromXml(raw) {
+export function nodesFromXml(raw) {
   requireValue(
     typeof raw === 'string' &&
       Buffer.byteLength(raw, 'utf8') <= 2 * 1024 * 1024,
