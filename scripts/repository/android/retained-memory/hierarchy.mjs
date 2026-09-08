@@ -67,6 +67,16 @@ function integer(value) {
   );
   return number;
 }
+// XML 1.0 permits tab/LF/CR in attribute text. Keep the existing narrower
+// DEL exclusion; this remains a bounded XML subset, not a general XML parser.
+function validXmlCodePoint(code) {
+  return code !== 0x7f && (code === 9 || code === 10 || code === 13 ||
+    code >= 0x20 && code <= 0xd7ff || code >= 0xe000 && code <= 0xfffd ||
+    code >= 0x10000 && code <= 0x10ffff);
+}
+function validXmlText(value) {
+  return Array.from(value).every(character => validXmlCodePoint(character.codePointAt(0)));
+}
 function decode(value) {
   const decoded = value.replace(/&([^;]*);/gu, (_, entity) => {
     const named = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
@@ -79,17 +89,13 @@ function decode(value) {
       ? Number.parseInt(entity.slice(2), 16)
       : Number(entity.slice(1));
     requireValue(
-      Number.isInteger(code) &&
-        code >= 32 &&
-        code <= 0x10ffff &&
-        !(code >= 0xd800 && code <= 0xdfff) &&
-        code !== 127,
+      Number.isInteger(code) && validXmlCodePoint(code),
       'invalid XML code point'
     );
     return String.fromCodePoint(code);
   });
   requireValue(
-    !/[\u0000-\u001f\u007f]/u.test(decoded),
+    validXmlText(decoded),
     'control character in XML attribute'
   );
   // Every original ampersand must belong to one recognized entity.
@@ -106,7 +112,7 @@ function nodesFromXml(raw) {
     'hierarchy is not bounded XML text'
   );
   requireValue(
-    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(raw),
+    validXmlText(raw),
     'control character in XML'
   );
   let text = raw.trim();
@@ -165,7 +171,8 @@ function nodesFromXml(raw) {
 }
 function fieldsFromLine(line, expected) {
   requireValue(
-    line.length <= 8192 && /^NFV_LIFECYCLE /u.test(line),
+    line.length <= 8192 && /^NFV_LIFECYCLE /u.test(line) &&
+      !/[^\x20-\x7e]/u.test(line),
     'malformed lifecycle line'
   );
   const tokens = line.split(' ');

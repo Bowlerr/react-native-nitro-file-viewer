@@ -334,6 +334,25 @@ test('XML nesting entities and duplicate attributes are validated', () => {
   ])
     assert.throws(() => parse(raw, expected));
 });
+for (const whitespace of ['&#10;', '&#9;', '&#13;', '&#xA;', '&#x9;', '&#xD;', '\n', '\t', '\r']) {
+  test('document attribute permits XML whitespace '+JSON.stringify(whitespace),()=>{
+    const raw=hierarchy().replace('</hierarchy>',`<node text="synthetic${whitespace}document"/></hierarchy>`);
+    assert.equal(parse(raw,expected).cycle,6);
+  });
+  test('protocol and ACK reject XML whitespace '+JSON.stringify(whitespace),()=>{
+    assert.throws(()=>parse(hierarchy().replaceAll('errors=0', 'errors=0'+whitespace),expected));
+    assert.throws(()=>parse(hierarchy().replaceAll('cycle=6', 'cycle='+whitespace+'6'),expected));
+    const ack=button().replace('closed_at_ms=11000','closed_at_ms=11000'+whitespace);
+    assert.throws(()=>parse(hierarchy(closed,ack),expected));
+  });
+}
+test('valid supplementary document characters preserve protocol parsing',()=>{
+  assert.equal(parse(hierarchy().replace('</hierarchy>','<node text="synthetic&#x1F600;😀"/></hierarchy>'),expected).cycle,6);
+});
+for(const invalid of ['&#0;','&#11;','&#31;','&#127;','&#xD800;','&#xDFFF;','&#xFFFE;','&#xFFFF;','&#x110000;', '\u0000','\u007f','\ud800','\udfff','\ufffe','\uffff'])
+  test('invalid XML subset character rejects '+JSON.stringify(invalid),()=>{
+    assert.throws(()=>parse(hierarchy().replace('</hierarchy>',`<node text="synthetic${invalid}document"/></hierarchy>`),expected));
+  });
 test('bounded XML refuses non-text oversized and truncated input', () => {
   for (const raw of [
     null,

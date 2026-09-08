@@ -194,13 +194,25 @@ test('collector records55 real adapter cycles, waits10seconds each and verifies5
     assert.ok(record.sampleStartedAtMs - record.observedAtMs >= 10_000);
   assert.equal(fixture.calls.filter((x) => x.args[1] === 'input').length, 111);
   assert.equal(fixture.records.filter(x=>/^open-\d/u.test(x.name)).length,55);
+  const observations = fixture.records.filter(x => x.name.startsWith('hierarchy-observation-'));
+  assert.equal(observations.length, 443);
+  assert.equal(observations.length, fixture.calls.filter(x => x.args[0] === 'exec-out').length);
+  for (const [index, observation] of observations.entries()) {
+    assert.equal(observation.name, 'hierarchy-observation-' + String(index + 1).padStart(6, '0'));
+    assert.match(observation.name, /^[A-Za-z0-9_-]{1,64}$/u);
+    assert.equal(observation.record.sequence, index + 1);
+    assert.equal(observation.record.rawUtf8Bytes, Buffer.byteLength(observation.record.raw, 'utf8'));
+    assert.ok(observation.record.observedAtMs >= observation.record.commandStartedAtMs);
+    if (index > 0) assert.ok(observation.record.observedAtMs >= observations[index - 1].record.observedAtMs);
+  }
 });
 
 test('baseline is captured before first open after its10second observation delay',async()=>{
   const f=fake();const result=await collectRetainedRun(f.options);
   const baseline=f.records.find(x=>x.name==='baseline').record;
   assert.ok(baseline.capturedAtMs-baseline.observedAtMs>=10000);
-  assert.equal(f.records[0].name,'baseline');
+  assert.equal(f.records[0].name,'hierarchy-observation-000001');
+  assert.equal(f.records[1].name,'baseline');
   assert.equal(result.familyBudgets.rssKiB.passed,true);
 });
 for(const flag of ['skipBaseline','delayBaselinePersistence'])
@@ -302,4 +314,83 @@ test('normalizes only the exact observed UIAutomator footer', () => {
     normalizeHierarchyOutput(xml + 'unrecognized diagnostic'),
     xml + 'unrecognized diagnostic'
   );
+});
+
+test('invalid XML after baseline release is persisted exactly before parsing fails with zero samples', async () => {
+  const f = fake(), text = f.options.client.text;
+  const invalid = '<hierarchy><node text="\u0000" /></hierarchy>UI hierchary dumped to: /dev/tty';
+  f.options.client.text = async args => {
+    const raw = await text(args);
+    return args[0] === 'exec-out' && f.records.some(record => record.name === 'baseline-release') ? invalid : raw;
+  };
+  await assert.rejects(collectRetainedRun(f.options));
+  const raw = f.records.find(record => record.name === 'hierarchy-observation-000003');
+  assert.equal(raw.record.raw, invalid);
+  assert.equal(raw.record.rawUtf8Bytes, Buffer.byteLength(invalid, 'utf8'));
+  assert.equal(f.records.at(-2), raw);
+  assert.equal(f.records.at(-1).name, 'failure');
+  assert.equal(f.records.at(-1).record.completedSamples, 0);
+  assert.equal(f.records.some(record => record.name.startsWith('sample-')), false);
+  assert.equal(f.records.some(record => record.name === 'final'), false);
+  assert.equal(f.calls.filter(call => call.args[1] === 'input').length, 1);
+  assert.equal(f.calls.filter(call => call.args[0] === 'exec-out').length, 3);
+});
+
+test('raw hierarchy persistence failure stops before parsing, further observations or acknowledgements', async () => {
+  const f = fake(), persist = f.options.persist;
+  const failure = new Error('synthetic raw hierarchy persistence failure');
+  const invalid = '<hierarchy><node text="\u0000" /></hierarchy>';
+  let attempts = 0;
+  const text = f.options.client.text;
+  f.options.client.text = async args => {await text(args); return invalid;};
+  f.options.persist = async (name, record) => {
+    if (name.startsWith('hierarchy-observation-')) {
+      attempts++;
+      assert.equal(record.raw, invalid);
+      throw failure;
+    }
+    return persist(name, record);
+  };
+  await assert.rejects(collectRetainedRun(f.options), error => error === failure);
+  assert.equal(attempts, 1);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.records.length, 1);
+  assert.equal(f.records[0].name, 'failure');
+  assert.equal(f.records[0].record.message, failure.message);
+  assert.equal(f.records[0].record.completedSamples, 0);
+});
+
+test('delayed raw hierarchy persistence remains inside the existing open deadline', async () => {
+  const f = fake(), persist = f.options.persist;
+  f.options.persist = async (name, record) => {
+    await persist(name, record);
+    if (name === 'hierarchy-observation-000003') await f.options.sleep(240_000);
+  };
+  await assert.rejects(collectRetainedRun(f.options), /open observation arrived after deadline/);
+  const observation = f.records.find(record => record.name === 'hierarchy-observation-000003');
+  assert.equal(observation.record.observedAtMs, 10_000);
+  assert.equal(f.calls.filter(call => call.args[1] === 'input').length, 1);
+  assert.equal(f.records.some(record => record.name === 'open-01'), false);
+});
+
+test('raw hierarchy evidence is bounded in UTF-8 bytes before persistence', async () => {
+  const f = fake(), text = f.options.client.text;
+  f.options.client.text = async args => {await text(args); return '\u{1F600}'.repeat(524_289);};
+  await assert.rejects(collectRetainedRun(f.options), /invalid bounded hierarchy output/);
+  assert.equal(f.records.length, 1);
+  assert.equal(f.records[0].name, 'failure');
+  assert.equal(f.calls.length, 1);
+});
+
+test('closed process state accepts space-containing kernel names through the shared strict parser', () => {
+  const withKernelThreads = 'PID NAME\n2 [kworker/u16:0 events_unbound]\n' +
+    '3 [irq/42-synthetic test]\n11 ' + packageName + '\n';
+  assert.deepEqual(parseClosedProcessState(withKernelThreads, stat, 11, 123),
+    {pid: 11, startTicks: 123, knownPackageWorkers: 0});
+  for (const bad of [
+    withKernelThreads + '11 duplicate\n',
+    withKernelThreads + '12 ' + packageName + ':unexpected\n',
+    withKernelThreads.replace('11 ' + packageName, '12 ' + packageName),
+    withKernelThreads + '4 unbracketed kernel words\n',
+  ]) assert.throws(() => parseClosedProcessState(bad, stat, 11, 123));
 });

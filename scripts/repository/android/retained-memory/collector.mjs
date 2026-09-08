@@ -5,7 +5,7 @@ import {
   evaluateRetainedMemoryTrend,
 } from '../retained-memory-protocol.mjs';
 import { parseRetainedHierarchy } from './hierarchy.mjs';
-import { observeOpenScope, verifyObservedWorkersExited } from './process-scope.mjs';
+import { parseScopeTable, observeOpenScope, verifyObservedWorkersExited } from './process-scope.mjs';
 import { evaluateRetainedBudget } from './budgets.mjs';
 
 const PACKAGE = 'nitrofileviewer.example.performance';
@@ -32,29 +32,9 @@ export function parseClosedProcessState(
   expectedPid,
   expectedStartTicks
 ) {
-  requireValue(
-    typeof table === 'string' && table.length <= 1024 * 1024,
-    'invalid process table'
+  const related = parseScopeTable(table).filter(
+    process => process.name === PACKAGE || process.name.startsWith(PACKAGE + ':')
   );
-  const lines = table.trim().split(/\r?\n/u);
-  requireValue(
-    /^\s*PID\s+NAME\s*$/u.test(lines.shift() ?? ''),
-    'unexpected process table header'
-  );
-  const seen = new Set();
-  const related = [];
-  for (const line of lines) {
-    const match = /^\s*([1-9][0-9]*)\s+(\S+)\s*$/u.exec(line);
-    requireValue(match !== null, 'malformed process table row');
-    const pid = Number(match[1]);
-    requireValue(
-      Number.isSafeInteger(pid) && !seen.has(pid),
-      'invalid or duplicate process PID'
-    );
-    seen.add(pid);
-    if (match[2] === PACKAGE || match[2].startsWith(PACKAGE + ':'))
-      related.push({ pid, name: match[2] });
-  }
   requireValue(
     related.length === 1 &&
       related[0].pid === expectedPid &&
@@ -168,13 +148,30 @@ export async function collectRetainedRun({
     lastClock = value;
     return value;
   };
+  let hierarchyObservationSequence = 0;
   const read = async () => {
+    const commandStartedAtMs = clock();
     const raw = await client.text([
       'exec-out',
       'uiautomator',
       'dump',
       '/dev/tty',
     ]);
+    const observedAtMs = clock();
+    requireValue(
+      typeof raw === 'string' && Buffer.byteLength(raw, 'utf8') <= 2 * 1024 * 1024,
+      'invalid bounded hierarchy output'
+    );
+    const sequence = ++hierarchyObservationSequence;
+    requireValue(Number.isSafeInteger(sequence), 'hierarchy observation sequence exhausted');
+    // Private evidence must retain the exact contemporaneous command output
+    // before normalization or XML/lifecycle parsing can reject it. Persistence
+    // is awaited and never retried; its latency remains inside existing bounds.
+    await persist('hierarchy-observation-' + String(sequence).padStart(6, '0'), {
+      sequence, commandStartedAtMs, observedAtMs,
+      rawUtf8Bytes: Buffer.byteLength(raw, 'utf8'), raw,
+      claim: 'RAW_UIAUTOMATOR_OBSERVATION_ONLY',
+    });
     return {
       raw,
       value: parseRetainedHierarchy(normalizeHierarchyOutput(raw), {
