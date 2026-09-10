@@ -67,6 +67,21 @@ r27b runtime.
   The isolated server was stopped and normal ADB stayed healthy. This is
   server-ownership infrastructure evidence, not a product result; packet
   `.artifacts/transport-smoke-20260910-9e3SCT` is recorded in the checkpoint.
+- The npm-excluded coordinator now supports an explicit normal-ADB-owner
+  bridge: normal ADB 5037 keeps USB ownership, exposes a bounded `56001`
+  forward, and isolated ADB 5041 uses `localhost:56001` for the runner. Local
+  regression coverage passes (21/21 coordinator, 27/27 transport recovery,
+  and 10/10 lifecycle tests), and the 7/39/55 dry-run scopes pass. The first
+  two exact-current bridge DOC/DOCX attempts stopped before flow execution
+  (one connect timeout and one forward-visibility failure); a manual endpoint
+  trace was interrupted during USB re-enumeration. After adding a bounded
+  normal-owner USB re-enumeration wait, attempt C stopped before flow
+  execution at the same forward race, and attempt E stopped during baseline
+  normalization because the phone had been left in temporary TCP mode and did
+  not re-enumerate USB within the guard window. These packets are
+  non-accepting diagnostics, not a repair of Package E run F. The latest
+  read-only probe found no Pixel in USB or normal ADB, so the bounded bridge
+  proof remains pending reconnection.
 - The primary checkpoint is
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
   candidates and sealed failures remain immutable.
@@ -132,8 +147,14 @@ r27b runtime.
   and LIFE-01 remain PARTIAL; no frozen package/native identity has changed.
 - exact Package E run F has 55 final passes but two unexplained DOCX launch
   timeouts; investigate those retained attempts before accepting a clean matrix.
-  The later exact-current `android-release-all` packets e/f/g are separately
-  sealed transport/tooling interruptions and do not repair or contradict F.
+  The later exact-current `android-release-all` packets e/f/g and the first two
+  normal-owner bridge attempts are separately sealed transport/tooling
+  interruptions and do not repair or contradict F. The bridge implementation
+  is committed in the npm-excluded runner, but the approved Pixel is currently
+  absent; reconnect it and complete the bounded DOC/DOCX bridge proof before
+  considering a 55-flow run. The re-enumeration wait is covered by 21/21
+  coordinator tests but has not yet produced a product assertion on the
+  physical device.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real

@@ -99,6 +99,19 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   server could not see the USB device while normal ADB owned it. The isolated
   server was stopped and normal ADB remained healthy. This confirms an ADB
   server-ownership/tooling blocker only; it does not change any release gate.
+- The npm-excluded coordinator now has an explicit normal-ADB-owner bridge:
+  normal ADB 5037 retains USB ownership, a bounded forward exposes the device
+  at `localhost:56001`, and isolated ADB 5041 runs the matrix through that
+  endpoint. Its local regressions pass (21/21 coordinator, 27/27 transport
+  recovery, 10/10 lifecycle, plus 7/39/55 dry-run scopes). The first two
+  exact-current bridge DOC/DOCX attempts stopped before flow execution
+  (connect timeout and forward visibility), while a manual endpoint trace was
+  interrupted during USB cleanup. After adding a bounded normal-owner USB
+  re-enumeration wait, attempt C stopped at the same forward race and attempt
+  E stopped during baseline normalization after the phone remained in
+  temporary TCP mode. They are diagnostics only and do not explain or replace
+  the two historical Package E DOCX timeouts. The latest read-only probe finds
+  no Pixel in USB or normal ADB, so the bounded bridge proof is still pending.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain
@@ -431,8 +444,12 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 - exact Package E run F has 55 final passes, but its two unexplained DOCX launch
   timeouts still prevent clean-matrix acceptance. Diagnose the retained failures
   before a justified narrow follow-up; do not blindly repeat all 55 flows. The
-  later exact-current `android-release-all` packets e/f/g are separately sealed
-  transport/tooling interruptions and do not repair or contradict F.
+  later exact-current `android-release-all` packets e/f/g and the first bridge
+  DOC/DOCX attempts are separately sealed transport/tooling interruptions and
+  do not repair or contradict F. The bridge runner is now implemented and
+  tested, including the bounded re-enumeration wait, but the approved Pixel is
+  currently absent; reconnect it and complete the bounded bridge DOC/DOCX proof
+  before considering a 55-flow run.
   Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,

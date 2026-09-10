@@ -1484,6 +1484,13 @@ session_started=1
 if [[ "$normal_owner_bridge" == 1 ]]; then
   adb_owner_selected tcpip "$required_device_tcp_port" \
     > "$outer_evidence_root/adb-tcpip.log" 2>&1
+  # `adb tcpip` can briefly drop and re-enumerate the USB transport.  The
+  # normal owner must observe the pinned physical serial again before the
+  # forward command; otherwise a valid device can race into "not found".
+  if ! wait_for_exact_usb_serial; then
+    echo "the normal ADB owner did not retain the exact USB serial after TCP mode" >&2
+    exit 69
+  fi
   if ! adb_owner_selected forward --no-rebind \
       "tcp:${required_forward_port}" "tcp:${required_device_tcp_port}" \
       > "$outer_evidence_root/normal-owner-forward-create.log" 2>&1; then

@@ -190,6 +190,16 @@ if (
 }
 if (command[0] === 'get-state') {
   if (
+    normalOwnerBridge &&
+    isNormalOwner &&
+    process.env.NFV_FAKE_NORMAL_OWNER_TRANSIENT_USB === '1' &&
+    readFileSync(tcpState, 'utf8').trim() === '5555'
+  ) {
+    const probe = Number.parseInt(readFileSync(usbProbeCountPath, 'utf8'), 10) + 1;
+    writeFileSync(usbProbeCountPath, String(probe));
+    if (probe <= 2) process.exit(1);
+  }
+  if (
     process.env.NFV_FAKE_TRANSIENT_USB === '1' &&
     Number.parseInt(readFileSync(usbCountPath, 'utf8'), 10) > 0
   ) {
@@ -1154,6 +1164,40 @@ test('uses the normal ADB owner bridge while keeping the isolated runner transpo
     assert.match(outerResult, /^RESULT=TEST_PASSED$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
     assert.match(outerResult, /^LOCKS_RELEASED=1$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('waits for normal-owner USB re-enumeration before creating the bridge forward', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, {
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_FAKE_NORMAL_OWNER_TRANSIENT_USB: '1',
+    });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const adbLog = readFileSync(harness.adbLog, 'utf8');
+    const tcpip = commandIndex(
+      adbLog,
+      '-P 5037 -s physical-test-device tcpip 5555'
+    );
+    const firstReenumerationProbe = commandIndex(
+      adbLog,
+      '-P 5037 -s physical-test-device get-state',
+      tcpip
+    );
+    const forward = commandIndex(
+      adbLog,
+      '-P 5037 -s physical-test-device forward --no-rebind tcp:56001 tcp:5555',
+      firstReenumerationProbe
+    );
+    assert.ok(firstReenumerationProbe < forward);
+    assert.match(
+      readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8'),
+      /^CLEANUP_RESULT=PASS$/mu
+    );
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);
