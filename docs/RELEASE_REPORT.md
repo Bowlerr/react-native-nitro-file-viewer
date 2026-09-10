@@ -94,6 +94,11 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   changed. These packets do not promote COR-01 or justify a blind 55-flow
   rerun; the primary checkpoint is authoritative for their full paths and
   hashes.
+- A subsequent bounded transport smoke made no device mutation and stopped
+  before `tcpip`, forwarding, install, or launch because a new isolated ADB
+  server could not see the USB device while normal ADB owned it. The isolated
+  server was stopped and normal ADB remained healthy. This confirms an ADB
+  server-ownership/tooling blocker only; it does not change any release gate.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain

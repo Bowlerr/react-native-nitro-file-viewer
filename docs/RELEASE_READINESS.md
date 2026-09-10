@@ -61,6 +61,12 @@ r27b runtime.
   established, and normal ADB was restored. The complete packets and hashes
   are recorded in the primary checkpoint; no 55-flow retry is accepted until
   the runner transport/cleanup path is reviewed.
+- A later no-mutation transport smoke stopped before `tcpip`, forwarding,
+  install, or launch: a newly started isolated ADB server could not see the
+  USB device while the normal ADB server still reported the Pixel online.
+  The isolated server was stopped and normal ADB stayed healthy. This is
+  server-ownership infrastructure evidence, not a product result; packet
+  `.artifacts/transport-smoke-20260910-9e3SCT` is recorded in the checkpoint.
 - The primary checkpoint is
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
   candidates and sealed failures remain immutable.
