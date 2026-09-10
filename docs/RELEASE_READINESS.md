@@ -70,7 +70,7 @@ r27b runtime.
 - The npm-excluded coordinator now supports an explicit normal-ADB-owner
   bridge: normal ADB 5037 keeps USB ownership, exposes a bounded `56001`
   forward, and isolated ADB 5041 uses `localhost:56001` for the runner. Local
-  regression coverage passes (21/21 coordinator, 27/27 transport recovery,
+  regression coverage passes (22/22 coordinator, 27/27 transport recovery,
   and 10/10 lifecycle tests), and the 7/39/55 dry-run scopes pass. The first
   two exact-current bridge DOC/DOCX attempts stopped before flow execution
   (one connect timeout and one forward-visibility failure); a manual endpoint
@@ -152,9 +152,9 @@ r27b runtime.
   interruptions and do not repair or contradict F. The bridge implementation
   is committed in the npm-excluded runner, but the approved Pixel is currently
   absent; reconnect it and complete the bounded DOC/DOCX bridge proof before
-  considering a 55-flow run. The re-enumeration wait is covered by 21/21
-  coordinator tests but has not yet produced a product assertion on the
-  physical device.
+  considering a 55-flow run. The pre-forward re-enumeration wait and bounded
+  owner `adb reconnect usb` fallback are covered by 22/22 coordinator tests
+  but have not yet produced a product assertion on the physical device.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real

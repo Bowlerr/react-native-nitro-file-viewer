@@ -360,6 +360,14 @@ adb_forward_global() {
   fi
 }
 
+adb_reconnect_global() {
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    adb_owner_global "$@"
+  else
+    adb_global "$@"
+  fi
+}
+
 adb_forward_selected() {
   if [[ "$normal_owner_bridge" == 1 ]]; then
     adb_owner_selected "$@"
@@ -1382,8 +1390,19 @@ if [[ "$initial_tcp_port" != 0 ]]; then
   device_mutation_started=1
   adb_selected usb > "$outer_evidence_root/adb-usb-baseline.log" 2>&1
   if ! wait_for_exact_usb_serial || ! verify_selected_identity; then
-    echo "the exact Android USB serial did not return after baseline normalization" >&2
-    exit 69
+    # Some Android builds acknowledge `adb usb` but leave the host transport
+    # offline. Ask the current ADB owner to reconnect USB once, then repeat the
+    # same pinned-serial guard before failing the session.
+    log_event baseline-adb-reconnect-usb
+    if ! adb_reconnect_global reconnect usb \
+        > "$outer_evidence_root/adb-usb-baseline-reconnect.log" 2>&1; then
+      echo "the exact Android USB serial did not return after baseline normalization" >&2
+      exit 69
+    fi
+    if ! wait_for_exact_usb_serial || ! verify_selected_identity; then
+      echo "the exact Android USB serial did not return after baseline USB reconnect" >&2
+      exit 69
+    fi
   fi
 fi
 baseline_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')

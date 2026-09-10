@@ -99,6 +99,7 @@ function createHarness(options = {}) {
   const tcpState = join(temporaryRoot, 'tcp-state.txt');
   const forwardState = join(temporaryRoot, 'forward-state.txt');
   const bridgeState = join(temporaryRoot, 'bridge-state.txt');
+  const baselineReconnect = join(temporaryRoot, 'baseline-reconnect.txt');
   const usbCount = join(temporaryRoot, 'usb-count.txt');
   const usbProbeCount = join(temporaryRoot, 'usb-probe-count.txt');
   const innerLifecycle = join(temporaryRoot, 'inner-lifecycle.txt');
@@ -127,6 +128,7 @@ function createHarness(options = {}) {
   writeFileSync(tcpState, options.initialTcpPort ?? '0');
   writeFileSync(forwardState, options.forwardState ?? 'none');
   writeFileSync(bridgeState, 'disconnected');
+  writeFileSync(baselineReconnect, 'none');
   writeFileSync(usbCount, '0');
   writeFileSync(usbProbeCount, '0');
 
@@ -148,9 +150,15 @@ const selectedSerial = normalOwnerBridge && !isNormalOwner ? 'localhost:56001' :
 const tcpState = process.env.NFV_FAKE_TCP_STATE;
 const forwardState = process.env.NFV_FAKE_FORWARD_STATE;
 const bridgeState = process.env.NFV_FAKE_BRIDGE_STATE;
+const baselineReconnectPath = process.env.NFV_FAKE_BASELINE_RECONNECT;
 const usbCountPath = process.env.NFV_FAKE_USB_COUNT;
 const usbProbeCountPath = process.env.NFV_FAKE_USB_PROBE_COUNT;
 if (rest[0] === 'start-server' || rest[0] === 'kill-server') process.exit(0);
+if (rest[0] === 'reconnect' && rest[1] === 'usb') {
+  writeFileSync(baselineReconnectPath, 'done');
+  process.stdout.write('reconnecting USB\n');
+  process.exit(0);
+}
 if (normalOwnerBridge && !isNormalOwner && rest[0] === 'connect' && rest[1] === 'localhost:56001') {
   writeFileSync(bridgeState, 'connected');
   process.stdout.write('connected to localhost:56001\n');
@@ -189,6 +197,14 @@ if (
   process.exit(94);
 }
 if (command[0] === 'get-state') {
+  if (
+    process.env.NFV_FAKE_BASELINE_USB_STUCK === '1' &&
+    readFileSync(tcpState, 'utf8').trim() === '0' &&
+    Number.parseInt(readFileSync(usbCountPath, 'utf8'), 10) > 0 &&
+    readFileSync(baselineReconnectPath, 'utf8').trim() !== 'done'
+  ) {
+    process.exit(1);
+  }
   if (
     normalOwnerBridge &&
     isNormalOwner &&
@@ -513,6 +529,7 @@ exit "$status"
     NFV_E2E_WAIT_ATTEMPTS: '6',
     NFV_E2E_WAIT_INTERVAL_SECONDS: '0',
     NFV_FAKE_ADB_LOG: adbLog,
+    NFV_FAKE_BASELINE_RECONNECT: baselineReconnect,
     NFV_FAKE_BRIDGE_STATE: bridgeState,
     NFV_FAKE_ACTIVE_USER: options.activeUser ?? '0',
     NFV_FAKE_AWAKE: options.awake ?? 'Awake',
@@ -544,6 +561,7 @@ exit "$status"
   return {
     adbLog,
     appApk,
+    baselineReconnect,
     bridgeState,
     candidateTarball,
     cleanupViolation,
@@ -1194,6 +1212,42 @@ test('waits for normal-owner USB re-enumeration before creating the bridge forwa
       firstReenumerationProbe
     );
     assert.ok(firstReenumerationProbe < forward);
+    assert.match(
+      readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8'),
+      /^CLEANUP_RESULT=PASS$/mu
+    );
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('reconnects USB through the current ADB owner after baseline re-enumeration stalls', () => {
+  const harness = createHarness({ initialTcpPort: '5555' });
+  try {
+    const result = run(harness, {
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_FAKE_BASELINE_USB_STUCK: '1',
+    });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const adbLog = readFileSync(harness.adbLog, 'utf8');
+    const baselineUsb = commandIndex(
+      adbLog,
+      '-P 5037 -s physical-test-device usb'
+    );
+    const reconnectUsb = commandIndex(
+      adbLog,
+      '-P 5037 reconnect usb',
+      baselineUsb
+    );
+    const tcpip = commandIndex(
+      adbLog,
+      '-P 5037 -s physical-test-device tcpip 5555',
+      reconnectUsb
+    );
+    assert.ok(baselineUsb < reconnectUsb);
+    assert.ok(reconnectUsb < tcpip);
+    assert.equal(readFileSync(harness.baselineReconnect, 'utf8'), 'done');
     assert.match(
       readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8'),
       /^CLEANUP_RESULT=PASS$/mu

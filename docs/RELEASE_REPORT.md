@@ -102,7 +102,7 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 - The npm-excluded coordinator now has an explicit normal-ADB-owner bridge:
   normal ADB 5037 retains USB ownership, a bounded forward exposes the device
   at `localhost:56001`, and isolated ADB 5041 runs the matrix through that
-  endpoint. Its local regressions pass (21/21 coordinator, 27/27 transport
+  endpoint. Its local regressions pass (22/22 coordinator, 27/27 transport
   recovery, 10/10 lifecycle, plus 7/39/55 dry-run scopes). The first two
   exact-current bridge DOC/DOCX attempts stopped before flow execution
   (connect timeout and forward visibility), while a manual endpoint trace was
@@ -447,7 +447,8 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   later exact-current `android-release-all` packets e/f/g and the first bridge
   DOC/DOCX attempts are separately sealed transport/tooling interruptions and
   do not repair or contradict F. The bridge runner is now implemented and
-  tested, including the bounded re-enumeration wait, but the approved Pixel is
+  tested, including the bounded re-enumeration wait and owner reconnect
+  fallback, but the approved Pixel is
   currently absent; reconnect it and complete the bounded bridge DOC/DOCX proof
   before considering a 55-flow run.
   Remaining Android packet capture,
