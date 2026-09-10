@@ -66,6 +66,14 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   the installed package matched all 354 frozen files, no simulator or device
   was used, and no signing/archive/export occurred. The result SHA-256 is
   `b93758c1c2512e4044b440d283ec4d137b2f93d1a653adb5e8c2bc7ac6ce093e`.
+- The prospective bounded DOC/DOCX follow-up
+  (`physical-usb-coordinator-docx-followup-20260910-d`) sealed and replayed 7/7
+  flows, 7 reports, 9 screenshots, and 16 flow-evidence files. Five scoped
+  attempt diagnostics passed with no timeout, exact APK/helper/npm bindings
+  remained intact, tooling-source and cleanup checks passed, and normal ADB
+  was restored. The packet is additive evidence; it does not retrospectively
+  explain the two historical F timeouts, so COR-01 remains PARTIAL. Full packet
+  paths and ledgers are in the primary checkpoint.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain
