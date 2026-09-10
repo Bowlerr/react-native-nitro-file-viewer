@@ -6,7 +6,7 @@ Candidate: `1.0.0-rc.1`
 
 Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
 
-Last reconciled: 2026-09-08
+Last reconciled: 2026-09-10
 
 This is the authoritative 42-gate checklist. Detailed logs, raw captures,
 historical inventories, and immutable candidate manifests remain under the
@@ -24,6 +24,22 @@ r27b runtime.
 | Android LibreOffice AAR, four ABIs | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` |
 | Android Pdfium AAR                 |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` |
 | iOS LibreOffice runtime archive    | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` |
+
+## Exact-current evidence refresh — 2026-09-10
+
+- Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger
+  `1453fa8fa99c6a247b7b62efbf2d00a596fcbff8fc1e6f29a475addb2b57feec`, with
+  installed APK `43457d6d…` matching the frozen Package E host and npm binding.
+  PSS/RSS budget and trend checks failed; no release gate is promoted.
+- Fresh offline iOS build-only proof:
+  `.artifacts/fresh-ios-buildonly-20260910-a-evidence/result.json`, result
+  `b93758c1c2512e4044b440d283ec4d137b2f93d1a653adb5e8c2bc7ac6ce093e`.
+  All four generic Release/Debug device/simulator configurations passed with
+  354/354 installed package files; no physical device or booted simulator was
+  used.
+- The primary checkpoint is
+  `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
+  candidates and sealed failures remain immutable.
 
 ## Tracked 1.0.0 release gates
 
@@ -74,6 +90,10 @@ r27b runtime.
 
 ## Current blockers
 
+- The latest exact-current Pixel diagnostic completed and replayed successfully
+  but failed its single-series PSS/RSS budgets and trends; it does not establish
+  a retaining root or release acceptance. Its full evidence path and hashes are
+  in the checkpoint and report refresh above.
 - The newer 55-cycle Package E text retained-memory attempt failed its family
   budget and trend checks. Separate instrumented ownership diagnostics are
   not release acceptance evidence. See the retained-memory limitation in

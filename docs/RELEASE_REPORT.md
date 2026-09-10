@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
 
-Last reconciled: 2026-09-08
+Last reconciled: 2026-09-10
 
 This report summarizes the current candidate. The authoritative gate register
 is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
@@ -46,6 +46,30 @@ files pass bounded verification; its six-file root ledger is `3c23a171…`.
 The new consumer outputs remain byte-identical to the explicitly reused static
 evidence. This is not a full predecessor binary replay or new device acceptance.
 AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
+
+## Exact-current refresh — 2026-09-10
+
+- The approved Pixel 7a diagnostic used the frozen Package E host APK and an
+  isolated ADB server with airplane mode enabled and Wi-Fi disabled. It
+  completed 55 cycles and sealed 758 records at
+  `.artifacts/weak-target-live-20260910-a/diag_30f9c8c0261341af8a1b288bffb42a2b`.
+  The ledger SHA-256 is
+  `1453fa8fa99c6a247b7b62efbf2d00a596fcbff8fc1e6f29a475addb2b57feec`.
+  The installed APK was `43457d6d…` / 403,922,865 bytes and its package
+  binding remained the frozen 354-file npm archive `81d6359e…`. Post-run seal
+  replay passed. The single-series PSS/RSS budgets and trends failed, so this
+  is diagnostic failure evidence, not release acceptance; the retaining cause
+  remains unestablished and no gate was promoted.
+- A fresh APFS-cloned RN 0.87 consumer produced the exact-current offline iOS
+  build-only packet at `.artifacts/fresh-ios-buildonly-20260910-a-evidence`.
+  Release/Debug `iphoneos` and `iphonesimulator` generic builds all passed,
+  the installed package matched all 354 frozen files, no simulator or device
+  was used, and no signing/archive/export occurred. The result SHA-256 is
+  `b93758c1c2512e4044b440d283ec4d137b2f93d1a653adb5e8c2bc7ac6ce093e`.
+- These refreshes update evidence only. The release remains HOLD at 7 PASS /
+  31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
+  licensing, public native resolution, signing and publication approval remain
+  outstanding.
 
 ## Completed current and inherited evidence
 
