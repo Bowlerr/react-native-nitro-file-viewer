@@ -877,3 +877,104 @@ test('keeps Android dry-run usable without an ADB contract', () => {
     rmSync(artifactRoot, { force: true, recursive: true });
   }
 });
+
+test('uses the normal-owner bridge without isolated forward ownership', () => {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-maestro-bridge-'));
+  const artifactRoot = join(
+    projectRoot,
+    '.artifacts',
+    `maestro-normal-owner-bridge-${String(process.pid)}`
+  );
+  const fakeAdb = join(temporaryRoot, 'adb');
+  const fakeMaestro = join(temporaryRoot, 'maestro');
+  const adbLogPath = join(temporaryRoot, 'adb.log');
+  const maestroCounterPath = join(temporaryRoot, 'maestro-count.txt');
+
+  writeFileSync(
+    fakeAdb,
+    String.raw`#!/usr/bin/env node
+const { appendFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+appendFileSync(process.env.NFV_FAKE_ADB_LOG, args.join(' ') + '\n');
+if (args.slice(0, 4).join(' ') !== '-P 5041 -s localhost:56001') {
+  process.stderr.write('normal-owner bridge must use the isolated localhost endpoint\n');
+  process.exit(97);
+}
+const command = args.slice(4);
+if (command.includes('wait-for-device')) process.exit(0);
+if (command.join(' ') === 'shell am get-current-user') process.stdout.write('0\n');
+`,
+    'utf8'
+  );
+  writeFileSync(
+    fakeMaestro,
+    String.raw`#!/usr/bin/env node
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { dirname, join } = require('node:path');
+const args = process.argv.slice(2);
+const after = (flag) => args[args.indexOf(flag) + 1];
+const output = after('--output');
+const testOutput = after('--test-output-dir');
+const reportName = after('--test-suite-name');
+const flowPath = args.at(-1);
+const counterPath = process.env.NFV_FAKE_MAESTRO_COUNTER;
+const count = existsSync(counterPath) ? Number.parseInt(readFileSync(counterPath, 'utf8'), 10) : 0;
+writeFileSync(counterPath, String(count + 1));
+mkdirSync(dirname(output), { recursive: true });
+writeFileSync(output, '<testsuite name="' + reportName + '" tests="1" failures="0" errors="0"><testcase name="bridge"/></testsuite>\n');
+const yaml = readFileSync(flowPath, 'utf8');
+for (const match of yaml.matchAll(/^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)['"]?\s*$/gmu)) {
+  const screenshotDirectory = join(testOutput, 'screenshots');
+  mkdirSync(screenshotDirectory, { recursive: true });
+  writeFileSync(join(screenshotDirectory, match[1] + '.png'), 'bridge-png\n');
+}
+process.stdout.write('[Passed] bridge flow\n');
+`,
+    'utf8'
+  );
+  chmodSync(fakeAdb, 0o755);
+  chmodSync(fakeMaestro, 0o755);
+
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
+      {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        timeout: 120_000,
+        env: {
+          ...process.env,
+          ADB_BIN: fakeAdb,
+          ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
+          MAESTRO_BIN: fakeMaestro,
+          NFV_ADB_SERVER_PORT: '5041',
+          NFV_FAKE_ADB_LOG: adbLogPath,
+          NFV_FAKE_MAESTRO_COUNTER: maestroCounterPath,
+          NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
+          NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
+          NFV_MAESTRO_DEVICE_ID: 'localhost:56001',
+          NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
+          NFV_MAESTRO_NORMAL_ADB_BRIDGE: '1',
+          NFV_MAESTRO_PRESTARTED_DRIVER: '0',
+          NFV_MAESTRO_SCOPE: 'android-builtin',
+        },
+      }
+    );
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /Maestro matrix passed 13 flows on localhost:56001/u);
+    const adbLog = readFileSync(adbLogPath, 'utf8');
+    assert.ok(adbLog.length > 0);
+    for (const command of adbLog.trim().split('\n')) {
+      assert.match(command, /^-P 5041 -s localhost:56001 /u, command);
+    }
+    assert.doesNotMatch(adbLog, /forward\b/u);
+    assert.ok(
+      (adbLog.match(/shell am force-stop --user 0 dev[.]mobile[.]maestro\n/gu) ?? [])
+        .length > 0
+    );
+  } finally {
+    rmSync(artifactRoot, { force: true, recursive: true });
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+});

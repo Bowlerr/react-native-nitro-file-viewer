@@ -196,7 +196,7 @@ test('Android Office APK verification can finish before device access', () => {
   const runner = source('scripts/e2e/run-office-document-e2e.sh');
   const staticExit = runner.indexOf('if [[ "$static_only" == 1 ]]');
   const deviceAccess = runner.indexOf(
-    '"${adb_command[@]}" -s "$device_id" get-state'
+    '"${adb_command[@]}" -s "$adb_device_id" get-state'
   );
 
   assert.match(runner, /NFV_E2E_STATIC_ONLY/u);
@@ -204,6 +204,7 @@ test('Android Office APK verification can finish before device access', () => {
   assert.match(runner, /ADB_SERVER_SOCKET/u);
   assert.match(runner, /adb_command=\("\$adb_bin" -P "\$adb_server_port"\)/u);
   assert.match(runner, /NFV_E2E_EXPECTED_ABI/u);
+  assert.match(runner, /adb_device_id=/u);
   assert.match(
     runner,
     /lib\/\$\{expected_runtime_abi\}\/liblo-native-code\.so/u

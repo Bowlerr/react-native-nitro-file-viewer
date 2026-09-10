@@ -98,6 +98,7 @@ function createHarness(options = {}) {
   const adbLog = join(temporaryRoot, 'adb.log');
   const tcpState = join(temporaryRoot, 'tcp-state.txt');
   const forwardState = join(temporaryRoot, 'forward-state.txt');
+  const bridgeState = join(temporaryRoot, 'bridge-state.txt');
   const usbCount = join(temporaryRoot, 'usb-count.txt');
   const usbProbeCount = join(temporaryRoot, 'usb-probe-count.txt');
   const innerLifecycle = join(temporaryRoot, 'inner-lifecycle.txt');
@@ -125,6 +126,7 @@ function createHarness(options = {}) {
   writeFileSync(candidateTarball, 'synthetic exact candidate\n');
   writeFileSync(tcpState, options.initialTcpPort ?? '0');
   writeFileSync(forwardState, options.forwardState ?? 'none');
+  writeFileSync(bridgeState, 'disconnected');
   writeFileSync(usbCount, '0');
   writeFileSync(usbProbeCount, '0');
 
@@ -134,28 +136,46 @@ function createHarness(options = {}) {
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.NFV_FAKE_ADB_LOG, args.join(' ') + '\n');
-if (args[0] !== '-P' || args[1] !== '5041') {
+const normalOwnerBridge = process.env.NFV_E2E_NORMAL_ADB_BRIDGE === '1';
+const isNormalOwner = args[0] === '-P' && args[1] === '5037';
+if (args[0] !== '-P' || (args[1] !== '5041' && !(normalOwnerBridge && isNormalOwner))) {
   process.stderr.write('isolated ADB port missing\n');
   process.exit(97);
 }
 const rest = args.slice(2);
 const serial = process.env.NFV_FAKE_SERIAL;
+const selectedSerial = normalOwnerBridge && !isNormalOwner ? 'localhost:56001' : serial;
 const tcpState = process.env.NFV_FAKE_TCP_STATE;
 const forwardState = process.env.NFV_FAKE_FORWARD_STATE;
+const bridgeState = process.env.NFV_FAKE_BRIDGE_STATE;
 const usbCountPath = process.env.NFV_FAKE_USB_COUNT;
 const usbProbeCountPath = process.env.NFV_FAKE_USB_PROBE_COUNT;
-if (rest[0] === 'start-server') process.exit(0);
+if (rest[0] === 'start-server' || rest[0] === 'kill-server') process.exit(0);
+if (normalOwnerBridge && !isNormalOwner && rest[0] === 'connect' && rest[1] === 'localhost:56001') {
+  writeFileSync(bridgeState, 'connected');
+  process.stdout.write('connected to localhost:56001\n');
+  process.exit(0);
+}
+if (normalOwnerBridge && !isNormalOwner && rest[0] === 'disconnect' && rest[1] === 'localhost:56001') {
+  writeFileSync(bridgeState, 'disconnected');
+  process.stdout.write('disconnected localhost:56001\n');
+  process.exit(0);
+}
 if (rest[0] === 'forward' && rest[1] === '--list') {
   const state = readFileSync(forwardState, 'utf8').trim();
   if (state === 'selected') process.stdout.write(serial + ' tcp:56001 tcp:5555\n');
   if (state === 'conflict') process.stdout.write('other-device tcp:56001 tcp:5555\n');
   process.exit(0);
 }
-if (rest[0] !== '-s' || rest[1] !== serial) {
+if (rest[0] !== '-s' || rest[1] !== selectedSerial) {
   process.stderr.write('unexpected or non-selected device\n');
   process.exit(96);
 }
 const command = rest.slice(2);
+if (normalOwnerBridge && !isNormalOwner && readFileSync(bridgeState, 'utf8').trim() !== 'connected') {
+  process.stderr.write('bridge endpoint is not connected\n');
+  process.exit(95);
+}
 const cleanupCommand =
   command[0] === 'usb' ||
   (command[0] === 'forward' && command[1] === '--remove') ||
@@ -184,7 +204,7 @@ else if (command[0] === 'get-serialno') {
     process.env.NFV_FAKE_TRANSIENT_USB === '1' &&
     readFileSync(usbProbeCountPath, 'utf8').trim() === '2'
   ) process.exit(1);
-  process.stdout.write(serial + '\n');
+  process.stdout.write(selectedSerial + '\n');
 }
 else if (command[0] === 'shell' && command[1] === 'getprop') {
   const property = command[2];
@@ -362,7 +382,9 @@ reported_candidate_sha=\${NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256}
 if [[ "\${NFV_FAKE_INNER_IDENTITY_DRIFT:-}" == app ]]; then
   reported_app_sha=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 fi
-"$ADB_BIN" -P "$NFV_ADB_SERVER_PORT" -s "$device_serial" forward --no-rebind tcp:56001 tcp:5555
+if [[ "\${NFV_E2E_NORMAL_ADB_BRIDGE:-0}" != 1 ]]; then
+  "$ADB_BIN" -P "$NFV_ADB_SERVER_PORT" -s "$device_serial" forward --no-rebind tcp:56001 tcp:5555
+fi
 if [[ "\${NFV_FAKE_INNER_HOLD:-0}" == 1 ]]; then
   printf 'running\n' > "$NFV_FAKE_INNER_LIFECYCLE"
   trap 'printf "terminated\\n" > "$NFV_FAKE_INNER_LIFECYCLE"; exit 143' TERM INT HUP
@@ -481,6 +503,7 @@ exit "$status"
     NFV_E2E_WAIT_ATTEMPTS: '6',
     NFV_E2E_WAIT_INTERVAL_SECONDS: '0',
     NFV_FAKE_ADB_LOG: adbLog,
+    NFV_FAKE_BRIDGE_STATE: bridgeState,
     NFV_FAKE_ACTIVE_USER: options.activeUser ?? '0',
     NFV_FAKE_AWAKE: options.awake ?? 'Awake',
     NFV_FAKE_BOOT_SERIAL: options.bootSerial ?? serial,
@@ -511,6 +534,7 @@ exit "$status"
   return {
     adbLog,
     appApk,
+    bridgeState,
     candidateTarball,
     cleanupViolation,
     environment,
@@ -1089,6 +1113,47 @@ test('rejects inner evidence that drifts from an explicitly pinned identity', ()
     assert.match(outerResult, /^RESULT=FAILED$/mu);
     assert.match(outerResult, /^INNER_BINDING_STATUS=SEMANTIC_MISMATCH$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('uses the normal ADB owner bridge while keeping the isolated runner transport', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, { NFV_E2E_NORMAL_ADB_BRIDGE: '1' });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    const adbLog = readFileSync(harness.adbLog, 'utf8');
+    assert.match(adbLog, /^-P 5037 start-server$/mu);
+    assert.match(
+      adbLog,
+      /^-P 5037 -s physical-test-device tcpip 5555$/mu
+    );
+    assert.match(
+      adbLog,
+      /^-P 5037 -s physical-test-device forward --no-rebind tcp:56001 tcp:5555$/mu
+    );
+    assert.match(adbLog, /^-P 5041 connect localhost:56001$/mu);
+    assert.match(
+      adbLog,
+      /^-P 5041 -s localhost:56001 shell am force-stop --user 0 nitrofileviewer.example$/mu
+    );
+    assert.doesNotMatch(
+      adbLog,
+      /^-P 5041 -s physical-test-device forward --no-rebind/mu
+    );
+    assert.match(adbLog, /^-P 5041 kill-server$/mu);
+    assert.equal(readFileSync(harness.tcpState, 'utf8'), '0');
+    assert.equal(readFileSync(harness.forwardState, 'utf8'), 'none');
+    assert.equal(readFileSync(harness.bridgeState, 'utf8'), 'disconnected');
+    const outerResult = readFileSync(
+      join(harness.outerEvidence, 'result.env'),
+      'utf8'
+    );
+    assert.match(outerResult, /^RESULT=TEST_PASSED$/mu);
+    assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
+    assert.match(outerResult, /^LOCKS_RELEASED=1$/mu);
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

@@ -95,6 +95,14 @@ if (
 }
 const prestartedAndroidDriver =
   process.env.NFV_MAESTRO_PRESTARTED_DRIVER === '1';
+const normalOwnerBridge =
+  process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE === '1';
+if (
+  process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE !== undefined &&
+  !['0', '1'].includes(process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE)
+) {
+  throw new Error('NFV_MAESTRO_NORMAL_ADB_BRIDGE must be 0 or 1.');
+}
 if (prestartedAndroidDriver && !androidScope) {
   throw new Error(
     'NFV_MAESTRO_PRESTARTED_DRIVER is supported only for Android scopes.'
@@ -157,6 +165,15 @@ if (androidScope && !dryRun) {
   ) {
     throw new Error(
       `NFV_MAESTRO_ANDROID_ENDPOINT must be ${requiredPhysicalAndroidEndpoint} for a physical-device run.`
+    );
+  }
+  if (
+    normalOwnerBridge &&
+    !deviceId.startsWith('emulator-') &&
+    deviceId !== requiredPhysicalAndroidEndpoint
+  ) {
+    throw new Error(
+      `NFV_MAESTRO_NORMAL_ADB_BRIDGE requires device ${requiredPhysicalAndroidEndpoint}.`
     );
   }
   if (allowIsolatedAdbRestart && deviceId.startsWith('emulator-')) {
@@ -740,6 +757,42 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
 }
 
 function refreshPhysicalAndroidForwardWithRecovery() {
+  if (normalOwnerBridge) {
+    const waitResult = runSelectedAdb(['wait-for-device'], {
+      timeout: 30_000,
+    });
+    if (
+      waitResult.error?.code === 'ETIMEDOUT' ||
+      waitResult.error ||
+      waitResult.status !== 0
+    ) {
+      throw new SelectedAndroidTransportError(
+        'The normal-owner Android bridge did not reconnect.'
+      );
+    }
+    assertPhysicalAndroidUserZero();
+    for (const packageName of ['dev.mobile.maestro', 'dev.mobile.maestro.test']) {
+      const stopDriverResult = runSelectedAdb([
+        'shell',
+        'am',
+        'force-stop',
+        '--user',
+        '0',
+        packageName,
+      ]);
+      if (stopDriverResult.error) throw stopDriverResult.error;
+      if (stopDriverResult.status !== 0) {
+        process.stderr.write(
+          `${stopDriverResult.stdout ?? ''}\n${stopDriverResult.stderr ?? ''}`
+        );
+        throw new SelectedAndroidTransportError(
+          'Could not reset Maestro on the normal-owner Android bridge.'
+        );
+      }
+    }
+    pause(1_000);
+    return;
+  }
   try {
     refreshPhysicalAndroidForward();
   } catch (error) {
@@ -1343,7 +1396,11 @@ function runIsolatedAdbGlobal(arguments_, options = {}) {
 }
 
 function cleanupPhysicalAndroidForward() {
-  if (!physicalAndroidForwardCreated || directAndroidEndpoint === undefined) {
+  if (
+    normalOwnerBridge ||
+    !physicalAndroidForwardCreated ||
+    directAndroidEndpoint === undefined
+  ) {
     return;
   }
   const result = runSelectedAdb([

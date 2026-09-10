@@ -9,6 +9,8 @@ maestro_android_endpoint_override=${NFV_MAESTRO_ANDROID_ENDPOINT:-}
 static_only=${NFV_E2E_STATIC_ONLY:-0}
 preinstalled_exact=${NFV_E2E_PREINSTALLED_EXACT:-0}
 maestro_prestarted_driver=${NFV_MAESTRO_PRESTARTED_DRIVER:-0}
+normal_owner_bridge=${NFV_E2E_NORMAL_ADB_BRIDGE:-0}
+bridge_device_id=${NFV_E2E_BRIDGE_DEVICE_ID:-}
 expected_runtime_abi=${NFV_E2E_EXPECTED_ABI:-arm64-v8a}
 expected_physical_serial=${NFV_E2E_EXPECTED_PHYSICAL_SERIAL:-}
 unicode_input_apk_override=${NFV_E2E_UNICODE_INPUT_APK:-}
@@ -59,6 +61,20 @@ if [[ "$maestro_prestarted_driver" != 0 && "$maestro_prestarted_driver" != 1 ]];
   echo "NFV_MAESTRO_PRESTARTED_DRIVER must be 0 or 1" >&2
   exit 64
 fi
+if [[ "$normal_owner_bridge" != 0 && "$normal_owner_bridge" != 1 ]]; then
+  echo "NFV_E2E_NORMAL_ADB_BRIDGE must be 0 or 1" >&2
+  exit 64
+fi
+if [[ "$normal_owner_bridge" == 1 ]]; then
+  if [[ "$expected_target" != physical ||
+        "$bridge_device_id" != "$required_physical_maestro_endpoint" ]]; then
+    echo "NFV_E2E_NORMAL_ADB_BRIDGE=1 requires the physical localhost:56001 bridge" >&2
+    exit 64
+  fi
+else
+  bridge_device_id=
+fi
+adb_device_id=${bridge_device_id:-$device_id}
 if [[ "$static_only" == 0 ]]; then
   if [[ "$adb_bin" != /* || ! -f "$adb_bin" || ! -x "$adb_bin" ]]; then
     echo "ADB_BIN must be an absolute executable file for Android device E2E" >&2
@@ -223,16 +239,16 @@ if [[ "$static_only" == 1 ]]; then
   echo "Android $maestro_scope APK passed static fixture, runtime identity, permission, and R8/JNI checks."
   exit 0
 fi
-if ! "${adb_command[@]}" -s "$device_id" get-state 2>/dev/null | grep -Fxq device; then
+if ! "${adb_command[@]}" -s "$adb_device_id" get-state 2>/dev/null | grep -Fxq device; then
   echo "the explicit Android target is not connected: $device_id" >&2
   exit 69
 fi
-device_abis=$("${adb_command[@]}" -s "$device_id" shell getprop ro.product.cpu.abilist | tr -d '\r\n')
+device_abis=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.product.cpu.abilist | tr -d '\r\n')
 if [[ ",${device_abis}," != *",${expected_runtime_abi},"* ]]; then
   echo "the explicit Android target does not support the attested runtime ABI: ${expected_runtime_abi}" >&2
   exit 69
 fi
-active_android_user=$("${adb_command[@]}" -s "$device_id" \
+active_android_user=$("${adb_command[@]}" -s "$adb_device_id" \
   shell cmd activity get-current-user | tr -d '\r\n')
 if [[ "$active_android_user" != 0 ]]; then
   echo "Android office E2E requires active Android user 0" >&2
@@ -243,7 +259,7 @@ if [[ "$device_id" == emulator-* ]]; then
     echo "refusing Android target: an emulator cannot satisfy the physical-device guard" >&2
     exit 69
   fi
-  actual_avd_name=$("${adb_command[@]}" -s "$device_id" emu avd name 2>/dev/null | tr -d '\r' | sed -n '1p')
+  actual_avd_name=$("${adb_command[@]}" -s "$adb_device_id" emu avd name 2>/dev/null | tr -d '\r' | sed -n '1p')
   if [[ "$actual_avd_name" != "$expected_target" ]]; then
     echo "refusing Android target: expected AVD $expected_target, found ${actual_avd_name:-unknown}" >&2
     exit 69
@@ -254,11 +270,11 @@ else
     echo "refusing physical Android target without the explicit 'physical' guard" >&2
     exit 69
   fi
-  actual_serial=$("${adb_command[@]}" -s "$device_id" get-serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
-  physical_serial=$("${adb_command[@]}" -s "$device_id" shell getprop ro.serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
-  boot_serial=$("${adb_command[@]}" -s "$device_id" shell getprop ro.boot.serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
-  qemu_marker=$("${adb_command[@]}" -s "$device_id" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r' | sed -n '1p')
-  if [[ "$actual_serial" != "$device_id" || "$qemu_marker" == 1 ||
+  actual_serial=$("${adb_command[@]}" -s "$adb_device_id" get-serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
+  physical_serial=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
+  boot_serial=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.boot.serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
+  qemu_marker=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r' | sed -n '1p')
+  if [[ "$actual_serial" != "$adb_device_id" || "$qemu_marker" == 1 ||
         "$physical_serial" != "$expected_physical_serial" ||
         ( -n "$boot_serial" && "$boot_serial" != "$expected_physical_serial" ) ]]; then
     echo "refusing Android target: the explicit serial was not verified as physical" >&2
@@ -274,7 +290,7 @@ else
     if [[ "$endpoint_device_id" != localhost ]]; then
       endpoint_serial=$("${adb_command[@]}" -s "$endpoint_device_id:${maestro_android_endpoint##*:}" \
         shell getprop ro.serialno 2>/dev/null | tr -d '\r' | sed -n '1p')
-      physical_serial=$("${adb_command[@]}" -s "$device_id" shell getprop ro.serialno 2>/dev/null | \
+      physical_serial=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.serialno 2>/dev/null | \
         tr -d '\r' | sed -n '1p')
       if [[ -z "$endpoint_serial" || "$endpoint_serial" != "$physical_serial" ]]; then
         echo "refusing physical Android target: Maestro TCP endpoint was not verified as the same device" >&2
@@ -303,6 +319,8 @@ printf '%s\n' \
   "ADB_SERVER_SOCKET=$adb_server_socket" \
   "ADB_SERVER_PORT=$adb_server_port" \
   "DEVICE_SERIAL=$device_id" \
+  "ADB_TRANSPORT_DEVICE=$adb_device_id" \
+  "NORMAL_OWNER_BRIDGE=$normal_owner_bridge" \
   "MAESTRO_ANDROID_ENDPOINT=$maestro_android_endpoint" \
   "MAESTRO_PRESTARTED_DRIVER=$maestro_prestarted_driver" \
   > "$evidence_root/adb-transport.env"
@@ -315,13 +333,13 @@ printf '%s\n' \
   "EXPECTED_PHYSICAL_SERIAL=$expected_physical_serial" \
   "DEVICE_HARDWARE_SERIAL=${physical_serial:-}" \
   "DEVICE_BOOT_SERIAL=${boot_serial:-}" \
-  "DEVICE_MANUFACTURER=$("${adb_command[@]}" -s "$device_id" shell getprop ro.product.manufacturer | tr -d '\r\n')" \
-  "DEVICE_MODEL=$("${adb_command[@]}" -s "$device_id" shell getprop ro.product.model | tr -d '\r\n')" \
-  "ANDROID_API=$("${adb_command[@]}" -s "$device_id" shell getprop ro.build.version.sdk | tr -d '\r\n')" \
+  "DEVICE_MANUFACTURER=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.product.manufacturer | tr -d '\r\n')" \
+  "DEVICE_MODEL=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.product.model | tr -d '\r\n')" \
+  "ANDROID_API=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.build.version.sdk | tr -d '\r\n')" \
   "ACTIVE_ANDROID_USER=$active_android_user" \
   "ANDROID_ABIS=$device_abis" \
   "EXPECTED_RUNTIME_ABI=$expected_runtime_abi" \
-  "BUILD_FINGERPRINT=$("${adb_command[@]}" -s "$device_id" shell getprop ro.build.fingerprint | tr -d '\r\n')" \
+  "BUILD_FINGERPRINT=$("${adb_command[@]}" -s "$adb_device_id" shell getprop ro.build.fingerprint | tr -d '\r\n')" \
   "APK_SHA256=$(shasum -a 256 "$apk_path" | awk '{print $1}')" \
   "UNICODE_HELPER_APK_SHA256=$(shasum -a 256 "$unicode_input_apk" | awk '{print $1}')" \
   "ENGINE_REVISION=$(sed -n 's/^ENGINE_REVISION=//p' <<<"$apk_engine_metadata" | sed -n '1p')" \
@@ -418,7 +436,7 @@ verify_installed_apk() {
   local installed_hash
   local expected_hash
 
-  package_listing=$("${adb_command[@]}" -s "$device_id" shell pm path --user 0 "$package_name" | tr -d '\r')
+  package_listing=$("${adb_command[@]}" -s "$adb_device_id" shell pm path --user 0 "$package_name" | tr -d '\r')
   remote_apk=$(sed -n 's/^package://p' <<<"$package_listing")
   if [[ -z "$remote_apk" || "$remote_apk" == *$'\n'* ||
         ! "$remote_apk" =~ ^/data/app/[A-Za-z0-9._~+/=-]+/base[.]apk$ ]]; then
@@ -426,7 +444,7 @@ verify_installed_apk() {
     return 65
   fi
 
-  installed_hash=$("${adb_command[@]}" -s "$device_id" shell sha256sum "$remote_apk" | \
+  installed_hash=$("${adb_command[@]}" -s "$adb_device_id" shell sha256sum "$remote_apk" | \
     tr -d '\r' | awk 'NR == 1 { print $1 }')
   expected_hash=$(shasum -a 256 "$expected_apk" | awk '{print $1}')
   if [[ ! "$installed_hash" =~ ^[0-9a-f]{64}$ ||
@@ -439,8 +457,8 @@ verify_installed_apk() {
 
 install_mode=streamed-and-verified
 if [[ "$preinstalled_exact" == 0 ]]; then
-  "${adb_command[@]}" -s "$device_id" install --user 0 -r "$apk_path"
-  "${adb_command[@]}" -s "$device_id" install --user 0 -r "$unicode_input_apk"
+  "${adb_command[@]}" -s "$adb_device_id" install --user 0 -r "$apk_path"
+  "${adb_command[@]}" -s "$adb_device_id" install --user 0 -r "$unicode_input_apk"
 else
   install_mode=preinstalled-exact-hash-verified
 fi
@@ -452,10 +470,10 @@ printf '%s\n' \
   "INSTALLED_APK_SHA256=$installed_app_hash" \
   "INSTALLED_UNICODE_HELPER_SHA256=$installed_helper_hash" \
   >> "$result_file"
-"${adb_command[@]}" -s "$device_id" shell pm clear --user 0 nitrofileviewer.example >/dev/null
-"${adb_command[@]}" -s "$device_id" shell am force-stop --user 0 nitrofileviewer.example
+"${adb_command[@]}" -s "$adb_device_id" shell pm clear --user 0 nitrofileviewer.example >/dev/null
+"${adb_command[@]}" -s "$adb_device_id" shell am force-stop --user 0 nitrofileviewer.example
 initial_launch_status=0
-initial_launch_output=$("${adb_command[@]}" -s "$device_id" shell am start --user 0 -W \
+initial_launch_output=$("${adb_command[@]}" -s "$adb_device_id" shell am start --user 0 -W \
   -n nitrofileviewer.example/.MainActivity 2>&1) || initial_launch_status=$?
 printf '%s\n' 'SCHEMA_VERSION=1' "COMMAND_EXIT_STATUS=$initial_launch_status" \
   'COVERAGE=INITIAL_FIXED_ACTIVITY_COMMAND_ONLY' > "$evidence_root/initial-launch.env"
@@ -467,13 +485,14 @@ awk '/^Status: (ok|timeout)$/ { print "OBSERVED_STATUS=" $2 }
 unset initial_launch_output
 if (( initial_launch_status != 0 )); then exit "$initial_launch_status"; fi
 
-NFV_MAESTRO_DEVICE_ID="$device_id" \
+NFV_MAESTRO_DEVICE_ID="$adb_device_id" \
 NFV_MAESTRO_ANDROID_ENDPOINT="$maestro_android_endpoint" \
 NFV_MAESTRO_FIXTURE_URI_ROOT="file:///data/user/0/nitrofileviewer.example/files/nitro-viewer-fixtures" \
 NFV_MAESTRO_SCOPE="$maestro_scope" \
 NFV_MAESTRO_EXPECTED_FLOW_COUNT="$expected_flow_count" \
 NFV_MAESTRO_ARTIFACT_ROOT="$evidence_root/maestro" \
 NFV_MAESTRO_PRESTARTED_DRIVER="$maestro_prestarted_driver" \
+NFV_MAESTRO_NORMAL_ADB_BRIDGE="$normal_owner_bridge" \
 NFV_MAESTRO_ATTEMPT_DIAGNOSTICS=1 \
 NFV_ANDROID_UNICODE_INPUT_INSTALLED=1 \
 ADB_BIN="$adb_bin" \

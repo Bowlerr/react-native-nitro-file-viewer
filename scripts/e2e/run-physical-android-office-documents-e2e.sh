@@ -12,9 +12,12 @@ maestro_scope=${6:-android-office-documents}
 
 required_adb_port=5041
 required_adb_socket=tcp:127.0.0.1:5041
+normal_adb_port=5037
+normal_adb_socket=tcp:127.0.0.1:5037
 required_forward_port=56001
 required_device_tcp_port=5555
 required_maestro_endpoint=localhost:56001
+normal_owner_bridge=${NFV_E2E_NORMAL_ADB_BRIDGE:-0}
 expected_app_apk_sha256=${NFV_E2E_EXPECTED_APP_APK_SHA256:-}
 expected_helper_apk_sha256=${NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256:-}
 expected_candidate_sha256=${NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256:-}
@@ -59,6 +62,15 @@ esac
 
 if [[ "${NFV_E2E_TOOLING_EDIT_FREEZE:-}" != 1 ]]; then
   echo 'NFV_E2E_TOOLING_EDIT_FREEZE=1 must confirm no runner-source edits through post-run verification' >&2
+  exit 64
+fi
+if [[ "$normal_owner_bridge" != 0 && "$normal_owner_bridge" != 1 ]]; then
+  echo 'NFV_E2E_NORMAL_ADB_BRIDGE must be 0 or 1' >&2
+  exit 64
+fi
+if [[ -n ${NFV_E2E_BRIDGE_DEVICE_ID:-} &&
+      ${NFV_E2E_BRIDGE_DEVICE_ID} != "$required_maestro_endpoint" ]]; then
+  echo "NFV_E2E_BRIDGE_DEVICE_ID must be $required_maestro_endpoint" >&2
   exit 64
 fi
 if [[ -n ${NFV_MAESTRO_ATTEMPT_DIAGNOSTICS:-} && ${NFV_MAESTRO_ATTEMPT_DIAGNOSTICS} != 1 ]]; then
@@ -267,6 +279,7 @@ acquired_locks=()
 identity_verified=0
 device_mutation_started=0
 session_started=0
+bridge_connected=0
 runner_started=0
 runner_active=0
 runner_pid=
@@ -311,8 +324,48 @@ adb_global() {
   "$adb_bin" -P "$required_adb_port" "$@"
 }
 
+adb_owner_global() {
+  "$adb_bin" -P "$normal_adb_port" "$@"
+}
+
+adb_owner_selected() {
+  "$adb_bin" -P "$normal_adb_port" -s "$physical_serial" "$@"
+}
+
 adb_selected() {
-  "$adb_bin" -P "$required_adb_port" -s "$physical_serial" "$@"
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    if (( bridge_connected == 1 )); then
+      "$adb_bin" -P "$required_adb_port" -s "$required_maestro_endpoint" "$@"
+    else
+      adb_owner_selected "$@"
+    fi
+  else
+    "$adb_bin" -P "$required_adb_port" -s "$physical_serial" "$@"
+  fi
+}
+
+adb_usb_selected() {
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    adb_owner_selected "$@"
+  else
+    adb_selected "$@"
+  fi
+}
+
+adb_forward_global() {
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    adb_owner_global "$@"
+  else
+    adb_global "$@"
+  fi
+}
+
+adb_forward_selected() {
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    adb_owner_selected "$@"
+  else
+    adb_selected "$@"
+  fi
 }
 
 release_locks() {
@@ -381,8 +434,8 @@ wait_for_exact_usb_serial() {
   local observed_serial
   local stable_samples=0
   for ((attempt=1; attempt <= 10#$wait_attempts; attempt += 1)); do
-    observed_state=$(adb_selected get-state 2>/dev/null || true)
-    observed_serial=$(adb_selected get-serialno 2>/dev/null | tr -d '\r\n' || true)
+    observed_state=$(adb_usb_selected get-state 2>/dev/null || true)
+    observed_serial=$(adb_usb_selected get-serialno 2>/dev/null | tr -d '\r\n' || true)
     if [[ "$observed_state" == device && "$observed_serial" == "$physical_serial" ]]; then
       stable_samples=$((stable_samples + 1))
       if (( stable_samples >= 3 )); then
@@ -403,6 +456,7 @@ verify_selected_identity() {
   local boot_serial
   local qemu_marker
   local device_abis
+  local expected_transport_serial
 
   observed_state=$(adb_selected get-state 2>/dev/null || true)
   observed_serial=$(adb_selected get-serialno 2>/dev/null | tr -d '\r\n' || true)
@@ -411,8 +465,13 @@ verify_selected_identity() {
   qemu_marker=$(adb_selected shell getprop ro.kernel.qemu | tr -d '\r\n')
   device_abis=$(adb_selected shell getprop ro.product.cpu.abilist | tr -d '\r\n')
 
+  expected_transport_serial=$physical_serial
+  if [[ "$normal_owner_bridge" == 1 && "$bridge_connected" == 1 ]]; then
+    expected_transport_serial=$required_maestro_endpoint
+  fi
+
   if [[ "$observed_state" != device ||
-        "$observed_serial" != "$physical_serial" ||
+        "$observed_serial" != "$expected_transport_serial" ||
         "$hardware_serial" != "$physical_serial" ||
         "$boot_serial" != "$physical_serial" ||
         "$qemu_marker" == 1 ||
@@ -425,6 +484,83 @@ verify_selected_identity() {
   verified_qemu_marker=${qemu_marker:-0}
   verified_device_abis=$device_abis
   return 0
+}
+
+wait_for_bridge_device() {
+  local attempt
+  local observed_state
+  local max_attempts=${1:-$wait_attempts}
+  for ((attempt=1; attempt <= 10#$max_attempts; attempt += 1)); do
+    observed_state=$(adb_selected get-state 2>/dev/null || true)
+    if [[ "$observed_state" == device ]] && verify_selected_identity; then
+      return 0
+    fi
+    sleep "$wait_interval_seconds"
+  done
+  return 1
+}
+
+wait_for_owner_forward() {
+  local attempt
+  local bridge_forward_listing
+  for ((attempt=1; attempt <= 10; attempt += 1)); do
+    bridge_forward_listing=$(adb_forward_global forward --list 2>/dev/null || true)
+    selected_forward_state "$bridge_forward_listing"
+    if (( selected_forward_present == 1 && selected_forward_conflict == 0 )); then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+ensure_owner_forward() {
+  local attempt
+  for ((attempt=1; attempt <= 3; attempt += 1)); do
+    if wait_for_owner_forward; then
+      return 0
+    fi
+    if ! adb_owner_selected forward --no-rebind \
+        "tcp:${required_forward_port}" "tcp:${required_device_tcp_port}" \
+        >> "$outer_evidence_root/normal-owner-forward-retry.log" 2>&1; then
+      return 1
+    fi
+  done
+  wait_for_owner_forward
+}
+
+connect_isolated_bridge() {
+  local attempt
+  local connect_status
+  local bridge_forward_listing
+  : > "$outer_evidence_root/isolated-bridge-connect.log"
+  for ((attempt=1; attempt <= 3; attempt += 1)); do
+    printf 'ATTEMPT=%s\n' "$attempt" >> "$outer_evidence_root/isolated-bridge-connect.log"
+    if ! ensure_owner_forward; then
+      printf 'FORWARD_RESULT=FAILED\n' >> "$outer_evidence_root/isolated-bridge-connect.log"
+      return 1
+    fi
+    if adb_global connect "$required_maestro_endpoint" \
+        >> "$outer_evidence_root/isolated-bridge-connect.log" 2>&1; then
+      connect_status=0
+    else
+      connect_status=$?
+    fi
+    printf 'CONNECT_STATUS=%s\n' "$connect_status" >> "$outer_evidence_root/isolated-bridge-connect.log"
+    if (( connect_status == 0 )); then
+      bridge_connected=1
+      if wait_for_bridge_device 10; then
+        printf 'BRIDGE_RESULT=PASS\n' >> "$outer_evidence_root/isolated-bridge-connect.log"
+        return 0
+      fi
+      bridge_connected=0
+      adb_global disconnect "$required_maestro_endpoint" \
+        >> "$outer_evidence_root/isolated-bridge-connect.log" 2>&1 || true
+    fi
+    if (( attempt < 3 )); then sleep 1; fi
+  done
+  printf 'BRIDGE_RESULT=FAILED\n' >> "$outer_evidence_root/isolated-bridge-connect.log"
+  return 1
 }
 
 selected_forward_state() {
@@ -471,7 +607,7 @@ assert_forward_port_unowned() {
     return 69
   fi
 
-  if forward_listing=$(adb_global forward --list 2>/dev/null); then
+  if forward_listing=$(adb_forward_global forward --list 2>/dev/null); then
     forward_status=0
   else
     forward_status=$?
@@ -787,7 +923,7 @@ cleanup_selected_device() {
   fi
 
   log_event cleanup-forward-check
-  if forward_listing=$(adb_global forward --list 2>/dev/null); then
+  if forward_listing=$(adb_forward_global forward --list 2>/dev/null); then
     forward_status=0
   else
     forward_status=$?
@@ -800,7 +936,7 @@ cleanup_selected_device() {
       cleanup_failed=1
     elif (( selected_forward_present == 1 )); then
       log_event cleanup-forward-remove
-      if adb_selected forward --remove "tcp:${required_forward_port}" \
+      if adb_forward_selected forward --remove "tcp:${required_forward_port}" \
           > "$outer_evidence_root/forward-remove.log" 2>&1; then
         command_status=0
       else
@@ -812,7 +948,7 @@ cleanup_selected_device() {
     fi
   fi
 
-  if forward_listing=$(adb_global forward --list 2>/dev/null); then
+  if forward_listing=$(adb_forward_global forward --list 2>/dev/null); then
     selected_forward_state "$forward_listing"
     if (( selected_forward_present == 0 && selected_forward_conflict == 0 )); then
       forward_absent=1
@@ -843,21 +979,47 @@ cleanup_selected_device() {
   fi
 
   if (( device_mutation_started == 1 )); then
+    local bridge_was_connected=$bridge_connected
     log_event cleanup-adb-usb
-    if adb_selected usb > "$outer_evidence_root/adb-usb-cleanup.log" 2>&1; then
+    if adb_usb_selected usb > "$outer_evidence_root/adb-usb-cleanup.log" 2>&1; then
       command_status=0
     else
       command_status=$?
     fi
     if (( command_status != 0 )); then
       cleanup_failed=1
+    elif [[ "$normal_owner_bridge" == 1 ]]; then
+      bridge_connected=0
+      if (( bridge_was_connected == 1 )); then
+        if ! adb_global disconnect "$required_maestro_endpoint" \
+            > "$outer_evidence_root/adb-disconnect-cleanup.log" 2>&1; then
+          cleanup_failed=1
+        fi
+      else
+        printf 'bridge endpoint was never connected; disconnect not required\n' \
+          > "$outer_evidence_root/adb-disconnect-cleanup.log"
+      fi
+      if ! wait_for_exact_usb_serial; then
+        cleanup_failed=1
+      elif ! verify_selected_identity; then
+        cleanup_failed=1
+      fi
+      if (( cleanup_failed == 0 )); then
+        log_event cleanup-usb-reverified
+        final_tcp_port=$(adb_usb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
+        if [[ "$final_tcp_port" != 0 ]]; then
+          cleanup_failed=1
+        else
+          log_event cleanup-tcp-port-zero
+        fi
+      fi
     elif ! wait_for_exact_usb_serial; then
       cleanup_failed=1
     elif ! verify_selected_identity; then
       cleanup_failed=1
     else
       log_event cleanup-usb-reverified
-      final_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
+      final_tcp_port=$(adb_usb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
       if [[ "$final_tcp_port" != 0 ]]; then
         cleanup_failed=1
       else
@@ -867,7 +1029,7 @@ cleanup_selected_device() {
   elif ! verify_selected_identity; then
     cleanup_failed=1
   else
-    final_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
+    final_tcp_port=$(adb_usb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
     if [[ "$final_tcp_port" != 0 ]]; then
       cleanup_failed=1
     else
@@ -883,6 +1045,13 @@ cleanup_selected_device() {
   fi
   if (( lsof_status != 1 )); then
     cleanup_failed=1
+  fi
+
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    log_event cleanup-isolated-adb-stop
+    if ! adb_global kill-server > "$outer_evidence_root/adb-kill-server-cleanup.log" 2>&1; then
+      cleanup_failed=1
+    fi
   fi
 
   if (( cleanup_failed == 0 )); then
@@ -1150,6 +1319,9 @@ printf '%s\n' \
   "EXPECTED_ABI=$expected_abi" \
   "ADB_SERVER_PORT=$required_adb_port" \
   "ADB_SERVER_SOCKET=$required_adb_socket" \
+  "NORMAL_ADB_SERVER_PORT=$normal_adb_port" \
+  "NORMAL_ADB_SERVER_SOCKET=$normal_adb_socket" \
+  "NORMAL_OWNER_BRIDGE=$normal_owner_bridge" \
   "MAESTRO_ENDPOINT=$required_maestro_endpoint" \
   "MAESTRO_SCOPE=$maestro_scope" \
   "EXPECTED_FLOW_COUNT=$expected_flow_count" \
@@ -1187,6 +1359,10 @@ printf '%s\n' "TOOLING_SOURCE_CAPTURE_SHA256=$tooling_source_pre_sha256" \
 log_event tooling-source-captured-before-device-session
 log_event isolated-adb-start-server
 adb_global start-server > "$outer_evidence_root/adb-start-server.log" 2>&1
+if [[ "$normal_owner_bridge" == 1 ]]; then
+  log_event normal-adb-owner-start-server
+  adb_owner_global start-server > "$outer_evidence_root/normal-adb-start-server.log" 2>&1
+fi
 assert_forward_port_unowned before-device
 
 log_event selected-usb-identity-check
@@ -1305,19 +1481,43 @@ assert_forward_port_unowned before-tcpip
 log_event temporary-tcpip-5555
 device_mutation_started=1
 session_started=1
-adb_selected tcpip "$required_device_tcp_port" \
-  > "$outer_evidence_root/adb-tcpip.log" 2>&1
-if ! wait_for_exact_usb_serial || ! verify_selected_identity; then
-  echo "the exact Android USB serial did not remain available in temporary TCP mode" >&2
-  exit 69
+if [[ "$normal_owner_bridge" == 1 ]]; then
+  adb_owner_selected tcpip "$required_device_tcp_port" \
+    > "$outer_evidence_root/adb-tcpip.log" 2>&1
+  if ! adb_owner_selected forward --no-rebind \
+      "tcp:${required_forward_port}" "tcp:${required_device_tcp_port}" \
+      > "$outer_evidence_root/normal-owner-forward-create.log" 2>&1; then
+    echo "the normal ADB owner could not create the isolated bridge forward" >&2
+    exit 69
+  fi
+  if ! ensure_owner_forward; then
+    echo "the normal ADB owner did not expose the exact isolated bridge forward" >&2
+    exit 69
+  fi
+  log_event normal-owner-forward-created
+  sleep 1
+  if ! connect_isolated_bridge; then
+    echo "the isolated ADB server could not connect to the normal-owner bridge" >&2
+    exit 69
+  fi
+  log_event isolated-bridge-connected
+  active_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
+else
+  adb_selected tcpip "$required_device_tcp_port" \
+    > "$outer_evidence_root/adb-tcpip.log" 2>&1
+  if ! wait_for_exact_usb_serial || ! verify_selected_identity; then
+    echo "the exact Android USB serial did not remain available in temporary TCP mode" >&2
+    exit 69
+  fi
+  active_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
 fi
-active_tcp_port=$(adb_selected shell getprop service.adb.tcp.port | tr -d '\r\n')
 if [[ "$active_tcp_port" != "$required_device_tcp_port" ]]; then
   echo "the exact Android device did not enter the required temporary TCP mode" >&2
   exit 69
 fi
 printf '%s\n' \
   'SCHEMA_VERSION=1' \
+  "TRANSPORT_MODE=$([[ "$normal_owner_bridge" == 1 ]] && printf NORMAL_OWNER_ISOLATED_BRIDGE || printf ISOLATED_DEVICE_FORWARD)" \
   "TEMPORARY_ADB_TCP_PORT=$active_tcp_port" \
   "MAESTRO_ENDPOINT=$required_maestro_endpoint" \
   'TEMPORARY_TCP_MODE=PASS' \
@@ -1352,13 +1552,15 @@ NFV_ADB_SERVER_PORT="$required_adb_port" \
 NFV_E2E_CANDIDATE_TARBALL="$candidate_tarball" \
 NFV_E2E_EXPECTED_ABI="$expected_abi" \
 NFV_E2E_EXPECTED_PHYSICAL_SERIAL="$physical_serial" \
+NFV_E2E_NORMAL_ADB_BRIDGE="$normal_owner_bridge" \
+NFV_E2E_BRIDGE_DEVICE_ID="$required_maestro_endpoint" \
 NFV_E2E_PREINSTALLED_EXACT=0 \
 NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 NFV_E2E_RUN_ID="$run_id" \
 NFV_E2E_UNICODE_INPUT_APK="$unicode_helper_apk" \
 NFV_MAESTRO_ANDROID_ENDPOINT="$required_maestro_endpoint" \
 NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART=1 \
-NFV_MAESTRO_PRESTARTED_DRIVER=1 \
+NFV_MAESTRO_PRESTARTED_DRIVER="$([[ "$normal_owner_bridge" == 1 ]] && printf 0 || printf 1)" \
 NFV_MAESTRO_ATTEMPT_DIAGNOSTICS=1 \
   "$inner_runner" "$physical_serial" "$app_apk" physical "$maestro_scope" \
   > "$outer_evidence_root/inner-runner.log" 2>&1 &
