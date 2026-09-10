@@ -51,6 +51,16 @@ r27b runtime.
   zero issues, errors, or warnings. The earlier offline tool-cache miss remains
   immutable diagnostic history; the online verification packet is
   `.artifacts/android-source-lint-online-20260910-143738`.
+- Three exact-current `android-release-all` coordinator packets were sealed as
+  interrupted diagnostics, not product results. Packet `e` stopped at isolated
+  ADB preflight (ledger `5808458f…`); packet `f` exposed a copied Maestro
+  wrapper classpath failure before any flow (ledger `ed251e834…`); packet `g`
+  reached `open-document.pdf` but all five attempts failed at the Maestro gRPC
+  transport and isolated-ADB USB cleanup re-verification (ledger
+  `8f6c230f…`). Inputs were bound before/after, no valid product assertion was
+  established, and normal ADB was restored. The complete packets and hashes
+  are recorded in the primary checkpoint; no 55-flow retry is accepted until
+  the runner transport/cleanup path is reviewed.
 - The primary checkpoint is
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
   candidates and sealed failures remain immutable.
@@ -116,6 +126,8 @@ r27b runtime.
   and LIFE-01 remain PARTIAL; no frozen package/native identity has changed.
 - exact Package E run F has 55 final passes but two unexplained DOCX launch
   timeouts; investigate those retained attempts before accepting a clean matrix.
+  The later exact-current `android-release-all` packets e/f/g are separately
+  sealed transport/tooling interruptions and do not repair or contradict F.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real

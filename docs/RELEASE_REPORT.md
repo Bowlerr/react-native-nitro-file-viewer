@@ -83,6 +83,17 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   was restored. The packet is additive evidence; it does not retrospectively
   explain the two historical F timeouts, so COR-01 remains PARTIAL. Full packet
   paths and ledgers are in the primary checkpoint.
+- Three later exact-current `android-release-all` coordinator packets are
+  preserved as interrupted evidence only: `e` failed isolated-ADB preflight
+  (ledger `5808458f…`), `f` failed before flow execution because a copied
+  Maestro wrapper lost its classpath (ledger `ed251e834…`), and `g` reached
+  `open-document.pdf` but exhausted five Maestro gRPC transport retries and
+  could not reverify USB through the isolated server during cleanup (ledger
+  `8f6c230f…`). All input bindings passed; no valid product assertion was
+  established. Normal ADB was restored and no app data or device settings were
+  changed. These packets do not promote COR-01 or justify a blind 55-flow
+  rerun; the primary checkpoint is authoritative for their full paths and
+  hashes.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain
@@ -414,7 +425,9 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   AAB/default configuration and runtime proof remain distinct requirements;
 - exact Package E run F has 55 final passes, but its two unexplained DOCX launch
   timeouts still prevent clean-matrix acceptance. Diagnose the retained failures
-  before a justified narrow follow-up; do not blindly repeat all 55 flows.
+  before a justified narrow follow-up; do not blindly repeat all 55 flows. The
+  later exact-current `android-release-all` packets e/f/g are separately sealed
+  transport/tooling interruptions and do not repair or contradict F.
   Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
