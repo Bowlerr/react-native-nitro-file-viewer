@@ -1394,7 +1394,7 @@ if [[ "$initial_tcp_port" != 0 ]]; then
     # offline. Ask the current ADB owner to reconnect USB once, then repeat the
     # same pinned-serial guard before failing the session.
     log_event baseline-adb-reconnect-usb
-    if ! adb_reconnect_global reconnect usb \
+    if ! adb_reconnect_global reconnect device \
         > "$outer_evidence_root/adb-usb-baseline-reconnect.log" 2>&1; then
       echo "the exact Android USB serial did not return after baseline normalization" >&2
       exit 69

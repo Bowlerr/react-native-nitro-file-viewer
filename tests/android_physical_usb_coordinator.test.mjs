@@ -154,7 +154,7 @@ const baselineReconnectPath = process.env.NFV_FAKE_BASELINE_RECONNECT;
 const usbCountPath = process.env.NFV_FAKE_USB_COUNT;
 const usbProbeCountPath = process.env.NFV_FAKE_USB_PROBE_COUNT;
 if (rest[0] === 'start-server' || rest[0] === 'kill-server') process.exit(0);
-if (rest[0] === 'reconnect' && rest[1] === 'usb') {
+if (rest[0] === 'reconnect' && rest[1] === 'device') {
   writeFileSync(baselineReconnectPath, 'done');
   process.stdout.write('reconnecting USB\n');
   process.exit(0);
@@ -1237,7 +1237,7 @@ test('reconnects USB through the current ADB owner after baseline re-enumeration
     );
     const reconnectUsb = commandIndex(
       adbLog,
-      '-P 5037 reconnect usb',
+      '-P 5037 reconnect device',
       baselineUsb
     );
     const tcpip = commandIndex(

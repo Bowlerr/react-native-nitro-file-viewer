@@ -153,7 +153,7 @@ r27b runtime.
   is committed in the npm-excluded runner, but the approved Pixel is currently
   absent; reconnect it and complete the bounded DOC/DOCX bridge proof before
   considering a 55-flow run. The pre-forward re-enumeration wait and bounded
-  owner `adb reconnect usb` fallback are covered by 22/22 coordinator tests
+  owner `adb reconnect device` fallback are covered by 22/22 coordinator tests
   but have not yet produced a product assertion on the physical device.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
