@@ -43,6 +43,14 @@ r27b runtime.
   All four generic Release/Debug device/simulator configurations passed with
   354/354 installed package files; no physical device or booted simulator was
   used.
+- Source-bound Android Kotlin unit coverage is sealed at 98 tests across 25 XML
+  suites with zero failures, errors, or skips. The supporting source manifest
+  and frozen runtime identities are bound in
+  `.artifacts/android-source-unit-tests-kotlin-20260910-142933`.
+- Source-bound Android `lintRelease` is sealed PASS with Android Lint 9.2.1:
+  zero issues, errors, or warnings. The earlier offline tool-cache miss remains
+  immutable diagnostic history; the online verification packet is
+  `.artifacts/android-source-lint-online-20260910-143738`.
 - The primary checkpoint is
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
   candidates and sealed failures remain immutable.

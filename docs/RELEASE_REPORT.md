@@ -66,6 +66,15 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   the installed package matched all 354 frozen files, no simulator or device
   was used, and no signing/archive/export occurred. The result SHA-256 is
   `b93758c1c2512e4044b440d283ec4d137b2f93d1a653adb5e8c2bc7ac6ce093e`.
+- Source-bound Android Kotlin unit coverage is sealed at 98 tests across 25 XML
+  suites with zero failures, errors, or skips. This is repository-source
+  evidence only and does not replace exact-consumer, device, native-publication,
+  security, accessibility, or performance acceptance. The packet is
+  `.artifacts/android-source-unit-tests-kotlin-20260910-142933`.
+- Source-bound Android `lintRelease` is sealed PASS with Android Lint 9.2.1:
+  zero issues, errors, or warnings. The online build-tool resolution packet is
+  `.artifacts/android-source-lint-online-20260910-143738`; no package, engine,
+  device, signing, or publication identity changed.
 - The prospective bounded DOC/DOCX follow-up
   (`physical-usb-coordinator-docx-followup-20260910-d`) sealed and replayed 7/7
   flows, 7 reports, 9 screenshots, and 16 flow-evidence files. Five scoped
