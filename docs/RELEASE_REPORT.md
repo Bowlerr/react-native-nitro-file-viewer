@@ -49,17 +49,18 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 
 ## Exact-current refresh — 2026-09-10
 
-- The approved Pixel 7a diagnostic used the frozen Package E host APK and an
-  isolated ADB server with airplane mode enabled and Wi-Fi disabled. It
-  completed 55 cycles and sealed 758 records at
+- The approved Pixel 7a diagnostic used an isolated weak-wrapper host based on
+  frozen Package E and an isolated ADB server with airplane mode enabled and
+  Wi-Fi disabled. It completed 55 cycles and sealed 758 records at
   `.artifacts/weak-target-live-20260910-a/diag_30f9c8c0261341af8a1b288bffb42a2b`.
   The ledger SHA-256 is
   `1453fa8fa99c6a247b7b62efbf2d00a596fcbff8fc1e6f29a475addb2b57feec`.
-  The installed APK was `43457d6d…` / 403,922,865 bytes and its package
-  binding remained the frozen 354-file npm archive `81d6359e…`. Post-run seal
-  replay passed. The single-series PSS/RSS budgets and trends failed, so this
-  is diagnostic failure evidence, not release acceptance; the retaining cause
-  remains unestablished and no gate was promoted.
+  The installed APK was `43457d6d…` / 403,922,865 bytes; its registration
+  retained the frozen 354-file npm archive `81d6359e…` as an input alongside
+  the diagnostic overlay. Post-run seal replay passed. PSS/RSS family and
+  lifecycle caps passed, but the conservative no-growth trends failed. This
+  remains diagnostic failure evidence, not release acceptance; the growth
+  cause remains unestablished and no gate was promoted.
 - A fresh APFS-cloned RN 0.87 consumer produced the exact-current offline iOS
   build-only packet at `.artifacts/fresh-ios-buildonly-20260910-a-evidence`.
   Release/Debug `iphoneos` and `iphonesimulator` generic builds all passed,
@@ -467,7 +468,7 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 
 ## Remaining release blockers
 
-- The newer Package E text retained-memory acceptance attempt completed 55
+- The earlier Package E text retained-memory acceptance attempt completed 55
   cycles but failed the 24 MiB family budget and memory-trend criteria. Its
   maximum PSS/RSS deltas were 33,716/38,368 KiB. The sealed 758-record group
   remains historical failure evidence; lifecycle acknowledgements do not
@@ -476,10 +477,24 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   records and observed 55 detached, weakly reachable `NitroViewerLayout` and
   `PagedTextView` instances each at the final close. Managed-GC requests did
   not reduce those observed counts; this does not identify the retaining root
-  or establish that Hermes GC completed. The isolated ref-cleanup comparison
-  is diagnostic-only, not a replacement release candidate or a passing gate.
-  That comparison stopped after 34 samples without a final run seal; its
+  or establish that Hermes GC completed. An earlier isolated ref-cleanup
+  comparison was diagnostic-only, not a replacement release candidate or a
+  passing gate. It stopped after 34 samples without a final run seal; its
   partial evidence is preserved separately and supplies no complete-run verdict.
+  The subsequent weak-target diagnostic completed all 55 cycles with 758 sealed
+  records: family and lifecycle caps passed, while no-growth trends failed.
+  On 2026-09-14, later weak-host heaps showed 14 detached `NitroViewerLayout`
+  and 14 `PagedTextView` instances becoming zero after an explicit managed-GC
+  request, with three live positive controls retaining valid root paths. This
+  supports reclaimability in the weak-target diagnostic host, not the original
+  PSS/RSS growth cause, a production fix, or proof of Hermes collection.
+  The sealed baseline/weak comparison retains 55 versus 14 detached instances
+  per custom class; probe and collector/transport differences prevent
+  wrapper-only attribution. The missing baseline managed-root observation
+  remains a prospective diagnostic, with current execution state recorded in
+  the primary checkpoint, under
+  `.artifacts/retained-memory-baseline-comparison-20260914-a/PROTOCOL.md`;
+  existing comparison results are sealed in that packet's `RESULTS.md`.
   Exact evidence paths, hashes, and current recovery status are recorded in
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`. PERF-02 and
   LIFE-01 remain PARTIAL; the frozen npm and native identities are unchanged.

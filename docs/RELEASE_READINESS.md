@@ -29,7 +29,8 @@ r27b runtime.
 
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger
   `1453fa8fa99c6a247b7b62efbf2d00a596fcbff8fc1e6f29a475addb2b57feec`, with
-  installed APK `43457d6d…` matching the frozen Package E host and npm binding.
+  installed diagnostic APK `43457d6d…` bound to frozen Package E plus the
+  isolated weak-wrapper overlay.
   PSS/RSS family and lifecycle caps passed, but both conservative no-growth
   trends failed; attribution remains unresolved and no release gate is promoted.
 - Prospective exact-current DOC/DOCX follow-up (`physical-usb-coordinator-docx-followup-20260910-d`)
@@ -136,13 +137,21 @@ r27b runtime.
 
 ## Current blockers
 
-- The latest exact-current Pixel diagnostic completed and replayed successfully
-  but failed its single-series PSS/RSS budgets and trends; it does not establish
-  a retaining root or release acceptance. Its full evidence path and hashes are
-  in the checkpoint and report refresh above.
-- The newer 55-cycle Package E text retained-memory attempt failed its family
-  budget and trend checks. Separate instrumented ownership diagnostics are
-  not release acceptance evidence. See the retained-memory limitation in
+- The latest exact-current Pixel weak-target diagnostic completed and replayed
+  successfully: PSS/RSS family and lifecycle caps passed, but the conservative
+  no-growth trends failed. Later weak-host heaps show 14 detached instances
+  of each custom view class becoming zero after an explicit managed-GC request,
+  with three validated live positive controls. This supports reclaimability in
+  that diagnostic host, not the growth cause, a production fix, or release
+  acceptance. Its full evidence path and hashes are in the primary checkpoint.
+- The earlier 55-cycle Package E text acceptance attempt remains a historical
+  family-budget and trend failure. The baseline-versus-weak ownership comparison
+  (55 versus 14 detached instances per custom class) has probe and
+  collector/transport differences, so it cannot isolate wrapper causality.
+  The missing baseline managed-root observation remains a prospective
+  diagnostic; the primary checkpoint records its current execution state. Separate
+  instrumented ownership diagnostics are not release acceptance evidence.
+  See the retained-memory limitation in
   [`RELEASE_REPORT.md`](RELEASE_REPORT.md#remaining-release-blockers) and the
   primary checkpoint for sealed evidence and current recovery status. PERF-02
   and LIFE-01 remain PARTIAL; no frozen package/native identity has changed.
