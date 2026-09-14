@@ -133,6 +133,14 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   This is a likely trigger, not a proven product failure. Do not interrupt other
   sessions or treat transport recovery as physical acceptance. A fresh bounded
   DOC/DOCX proof with successful cleanup remains required.
+  Guarded attempt D subsequently started with no active Maestro sessions and
+  installed both exact APKs, but a new unrelated iOS Maestro process started
+  before its first flow. All five attempts failed at `deviceInfo`, before any
+  product assertion. The repaired bridge recovered four times; final USB-only
+  cleanup and lock release passed. Its inner/outer seals replay (57/52 records),
+  and the seven-record launcher packet binds the observed overlap. This confirms
+  overlap, not the exact driver-skip branch. A dedicated Maestro test window is
+  required before another run; a brief idle gap between other tests is not enough.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain

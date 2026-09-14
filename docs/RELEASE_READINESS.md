@@ -168,6 +168,11 @@ r27b runtime.
   (858 tests across 83 files, plus package/fixture/native/dry-run checks) pass.
   Check for unrelated active Maestro sessions before the
   next run; never stop them. See the report for the likely upstream trigger.
+  Guarded D began with no active sessions, but another iOS Maestro test started
+  before its first flow. Five initialization failures supplied no product
+  assertions; four bridge recoveries, final USB-only cleanup and lock release
+  passed. Preserve the sealed attempt and obtain a dedicated Maestro window
+  before retrying; an idle-gap preflight alone cannot prevent a later overlap.
   A fresh bounded
   DOC/DOCX proof with verified USB-only cleanup is still required before a
   55-flow run; local tooling checks are not physical-device acceptance.
