@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeAndroidExitTimestamp } from './android-attempt-diagnostics.mjs';
 
 const COVERAGE = 'MAESTRO_ONLY_BOUNDED_SNAPSHOTS';
 const SCOPE_COUNTS = Object.freeze({
@@ -65,6 +66,45 @@ const OUTPUT_NAMES = [
   'attempt-evidence.env',
 ];
 const MAX_FILE_BYTES = 1024 * 1024;
+const EXIT_PACKAGES = [
+  'nitrofileviewer.example',
+  'dev.mobile.maestro',
+  'dev.mobile.maestro.test',
+];
+const EXIT_PROCESS_NAMES = new Set([
+  ...EXIT_PACKAGES,
+  'nitrofileviewer.example:nitro_file_viewer_office',
+]);
+const EXIT_REASONS = new Set([
+  'unknown',
+  'exit-self',
+  'signaled',
+  'low-memory',
+  'java-crash',
+  'native-crash',
+  'anr',
+  'initialization-failure',
+  'permission-change',
+  'excessive-resource-usage',
+  'user-requested',
+  'user-stopped',
+  'dependency-died',
+  'other',
+  'freezer',
+  'package-state-change',
+  'package-update',
+]);
+const EXIT_QUERY_STATUSES = new Set([
+  'ok',
+  'budget-exhausted',
+  'callback-threw',
+  'invalid-result',
+  'truncated',
+  'command-error',
+  'signaled',
+  'nonzero-exit',
+  'stderr-output',
+]);
 
 function fail(code) {
   throw new Error(`Android attempt evidence: ${code}`);
@@ -185,6 +225,116 @@ function validMaestro(value) {
     typeof value.timedOut === 'boolean'
   );
 }
+// Version 1 remains replayable under its historical contract. Version 2 adds
+// bounded exit metadata, not complete-window observation or causal attribution.
+function validateSnapshotV2(snapshot) {
+  const boundedInteger = (value, maximum = 2_147_483_647) =>
+    Number.isSafeInteger(value) && value >= 0 && value <= maximum;
+  if (
+    !exactKeys(snapshot.coverage, [
+      'completeAttemptWindow',
+      'historicalExitRecordsAreNotAttemptAttributed',
+      'crashBufferRecordsAreNotAttemptAttributed',
+      'pidReuseNotExcluded',
+      'rawOutputRetained',
+    ]) ||
+    snapshot.coverage.completeAttemptWindow !== false ||
+    snapshot.coverage.historicalExitRecordsAreNotAttemptAttributed !== true ||
+    snapshot.coverage.crashBufferRecordsAreNotAttemptAttributed !== true ||
+    snapshot.coverage.pidReuseNotExcluded !== true ||
+    snapshot.coverage.rawOutputRetained !== false ||
+    !Array.isArray(snapshot.packageExitHistory) ||
+    snapshot.packageExitHistory.length !== EXIT_PACKAGES.length
+  )
+    fail('version 2 coverage schema');
+  for (const [index, entry] of snapshot.packageExitHistory.entries()) {
+    if (
+      !exactKeys(entry, [
+        'packageName',
+        'observation',
+        'commandStatus',
+        'observationStatus',
+      ]) ||
+      entry.packageName !== EXIT_PACKAGES[index] ||
+      !EXIT_QUERY_STATUSES.has(entry.commandStatus) ||
+      !(
+        EXIT_QUERY_STATUSES.has(entry.observationStatus) ||
+        entry.observationStatus === 'parse-error'
+      )
+    )
+      fail('version 2 exit history schema');
+    if (
+      snapshot.captureComplete &&
+      (entry.commandStatus !== 'ok' ||
+        entry.observationStatus !== 'ok' ||
+        entry.observation === null)
+    )
+      fail('version 2 incomplete exit history');
+    if (entry.observation === null) {
+      if (
+        entry.observationStatus !==
+        (entry.commandStatus === 'ok' ? 'parse-error' : entry.commandStatus)
+      )
+        fail('version 2 inconsistent null exit status');
+      continue;
+    }
+    const observation = entry.observation;
+    if (
+      entry.commandStatus !== 'ok' ||
+      entry.observationStatus !== 'ok' ||
+      !exactKeys(observation, ['records', 'observedRecordCount', 'meaning']) ||
+      observation.meaning !==
+        'retained-package-exit-history-not-attempt-attribution' ||
+      !Array.isArray(observation.records) ||
+      observation.records.length > 32 ||
+      observation.observedRecordCount !== observation.records.length
+    )
+      fail('version 2 exit observation schema');
+    for (const record of observation.records) {
+      const expectedMeaning =
+        record?.reason === 'exit-self'
+          ? 'exit-code'
+          : record?.reason === 'signaled'
+            ? 'signal-number'
+            : 'uninterpreted';
+      if (
+        !exactKeys(record, [
+          'processName',
+          'pid',
+          'realUid',
+          'packageUid',
+          'definingUid',
+          'reason',
+          'status',
+          'statusMeaning',
+          'deviceLocalTimestamp',
+        ]) ||
+        !EXIT_PROCESS_NAMES.has(record.processName) ||
+        !(
+          record.processName === entry.packageName ||
+          record.processName.startsWith(`${entry.packageName}:`)
+        ) ||
+        !boundedInteger(record.pid, 4_194_304) ||
+        record.pid === 0 ||
+        !boundedInteger(record.realUid) ||
+        !boundedInteger(record.packageUid) ||
+        !boundedInteger(record.definingUid) ||
+        !Number.isSafeInteger(record.status) ||
+        record.status < -2_147_483_648 ||
+        record.status > 2_147_483_647 ||
+        !EXIT_REASONS.has(record.reason) ||
+        record.statusMeaning !== expectedMeaning ||
+        !(
+          record.deviceLocalTimestamp === null ||
+          (typeof record.deviceLocalTimestamp === 'string' &&
+            normalizeAndroidExitTimestamp(record.deviceLocalTimestamp) ===
+              record.deviceLocalTimestamp)
+        )
+      )
+        fail('version 2 exit record schema');
+    }
+  }
+}
 function validateRecords(root, scope, records) {
   requireScope(scope);
   if (
@@ -249,12 +399,13 @@ function validateRecords(root, scope, records) {
       if (path !== `${prefix}nfv-${phase}.json`) fail('snapshot path mismatch');
       const snapshot = read(path);
       if (
-        snapshot?.schemaVersion !== 1 ||
+        ![1, 2].includes(snapshot?.schemaVersion) ||
         snapshot.phase !== phase ||
         snapshot.attempt !== record.attempt ||
         typeof snapshot.captureComplete !== 'boolean'
       )
         fail('snapshot schema');
+      if (snapshot.schemaVersion === 2) validateSnapshotV2(snapshot);
       if (
         record.outcome === 'passed' &&
         key !== 'beforeRefresh' &&

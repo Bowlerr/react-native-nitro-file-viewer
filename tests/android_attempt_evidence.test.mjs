@@ -19,6 +19,7 @@ import {
   verifyAndroidAttemptEvidence,
   writeAndroidAttemptEvidence,
 } from '../scripts/e2e/android-attempt-evidence.mjs';
+import { captureAndroidAttemptDiagnostics } from '../scripts/e2e/android-attempt-diagnostics.mjs';
 
 const SCOPE = 'android-office-documents';
 const FLOWS = [
@@ -102,6 +103,274 @@ function save(item, scope = SCOPE) {
 function assertNoOutputs(root) {
   for (const file of OUTPUTS) assert.equal(existsSync(join(root, file)), false);
 }
+function upgradeSnapshot(item, mutate = () => {}) {
+  const path = item.records[0].snapshots.beforeMaestro;
+  const value = readJson(item.root, path);
+  value.schemaVersion = 2;
+  value.coverage = {
+    completeAttemptWindow: false,
+    historicalExitRecordsAreNotAttemptAttributed: true,
+    crashBufferRecordsAreNotAttemptAttributed: true,
+    pidReuseNotExcluded: true,
+    rawOutputRetained: false,
+  };
+  value.packageExitHistory = [
+    'nitrofileviewer.example',
+    'dev.mobile.maestro',
+    'dev.mobile.maestro.test',
+  ].map((packageName) => ({
+    packageName,
+    commandStatus: 'ok',
+    observationStatus: 'ok',
+    observation: {
+      records: [
+        {
+          processName: packageName,
+          pid: 123,
+          realUid: 10123,
+          packageUid: 10123,
+          definingUid: 10123,
+          reason: 'signaled',
+          status: 9,
+          statusMeaning: 'signal-number',
+          deviceLocalTimestamp: '2026-09-14 10:20:30.000',
+        },
+      ],
+      observedRecordCount: 1,
+      meaning: 'retained-package-exit-history-not-attempt-attribution',
+    },
+  }));
+  mutate(value);
+  writeJson(item.root, path, value);
+}
+
+test('binds version 2 exit metadata while preserving mixed historical version 1 replay', (t) => {
+  const item = fixture(t);
+  upgradeSnapshot(item);
+  const result = save(item);
+  const files = result.records.flatMap((record) =>
+    Object.values(record.snapshots)
+  );
+  const before = files.map((path) => readFileSync(join(item.root, path)));
+  assert.equal(
+    verifyAndroidAttemptEvidence(item.root, SCOPE, result.summarySha256).passed,
+    true
+  );
+  files.forEach((path, index) =>
+    assert.deepEqual(readFileSync(join(item.root, path)), before[index])
+  );
+});
+
+for (const [name, mutate] of [
+  [
+    'missing coverage',
+    (value) => {
+      delete value.coverage;
+    },
+  ],
+  [
+    'false causal claim',
+    (value) => {
+      value.coverage.historicalExitRecordsAreNotAttemptAttributed = false;
+    },
+  ],
+  [
+    'false complete-window claim',
+    (value) => {
+      value.coverage.completeAttemptWindow = true;
+    },
+  ],
+  [
+    'raw retention',
+    (value) => {
+      value.coverage.rawOutputRetained = true;
+    },
+  ],
+  [
+    'missing history',
+    (value) => {
+      delete value.packageExitHistory;
+    },
+  ],
+  [
+    'missing package',
+    (value) => {
+      value.packageExitHistory.pop();
+    },
+  ],
+  [
+    'duplicate package',
+    (value) => {
+      value.packageExitHistory[1] = value.packageExitHistory[0];
+    },
+  ],
+  [
+    'missing observation',
+    (value) => {
+      value.packageExitHistory[0].observation = null;
+    },
+  ],
+  [
+    'parse failure marked complete',
+    (value) => {
+      value.packageExitHistory[0].observationStatus = 'parse-error';
+    },
+  ],
+  [
+    'unknown command status',
+    (value) => {
+      value.packageExitHistory[0].commandStatus = 'private-error-message';
+    },
+  ],
+  [
+    'missing UID',
+    (value) => {
+      delete value.packageExitHistory[0].observation.records[0].realUid;
+    },
+  ],
+  [
+    'negative UID',
+    (value) => {
+      value.packageExitHistory[0].observation.records[0].packageUid = -1;
+    },
+  ],
+  [
+    'missing status',
+    (value) => {
+      delete value.packageExitHistory[0].observation.records[0].status;
+    },
+  ],
+  [
+    'fractional status',
+    (value) => {
+      value.packageExitHistory[0].observation.records[0].status = 1.5;
+    },
+  ],
+  [
+    'wrong status meaning',
+    (value) => {
+      value.packageExitHistory[0].observation.records[0].statusMeaning =
+        'expected-kill';
+    },
+  ],
+  [
+    'unrelated process',
+    (value) => {
+      value.packageExitHistory[0].observation.records[0].processName =
+        'private.app';
+    },
+  ],
+  [
+    'sensitive extra field',
+    (value) => {
+      value.packageExitHistory[0].observation.records[0].description =
+        'private-document';
+    },
+  ],
+  [
+    'count mismatch',
+    (value) => {
+      value.packageExitHistory[0].observation.observedRecordCount = 0;
+    },
+  ],
+  [
+    'record limit',
+    (value) => {
+      const observation = value.packageExitHistory[0].observation;
+      observation.records = Array(33).fill(observation.records[0]);
+      observation.observedRecordCount = 33;
+    },
+  ],
+]) {
+  test(`rejects version 2 ${name} before proof outputs`, (t) => {
+    const item = fixture(t);
+    upgradeSnapshot(item, mutate);
+    assert.throws(() => save(item));
+    assertNoOutputs(item.root);
+  });
+}
+
+test('keeps unknown device-local timestamp and non-signal status uninterpreted', (t) => {
+  const item = fixture(t);
+  upgradeSnapshot(item, (value) => {
+    const record = value.packageExitHistory[0].observation.records[0];
+    record.deviceLocalTimestamp = null;
+    record.reason = 'low-memory';
+    record.status = -1;
+    record.statusMeaning = 'uninterpreted';
+  });
+  assert.equal(save(item).passed, true);
+});
+
+test('actual version 2 collector output binds and replays through the evidence verifier', (t) => {
+  const item = fixture(t);
+  const snapshot = captureAndroidAttemptDiagnostics({
+    phase: 'before-maestro',
+    attempt: 1,
+    now: () => 1_788_816_000_000,
+    runSelectedAdb(args) {
+      if (args[1] === 'pidof') return { status: 1, stdout: '', stderr: '' };
+      if (args[3] === 'activities')
+        return {
+          status: 0,
+          stderr: '',
+          stdout: 'ACTIVITY MANAGER ACTIVITIES\n',
+        };
+      assert.equal(args[3], 'exit-info');
+      return {
+        status: 0,
+        stderr: '',
+        stdout: `ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\nLast Timestamp of Persistence Into Persistent Storage: 2026-09-14 10:20:30.000\n  package: ${args[4]}\n   Historical Process Exit for uid=10123\n  ApplicationExitInfo #0:\n    timestamp=2026-09-14 10:20:30.000 pid=123 realUid=10123 packageUid=10123 definingUid=10123 user=0\n    process=${args[4]} reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9\n    importance=100 pss=1 rss=2 description=private-state state=empty trace=private-path\n`,
+      };
+    },
+  });
+  assert.equal(snapshot.schemaVersion, 2);
+  assert.equal(snapshot.captureComplete, true);
+  assert.equal(JSON.stringify(snapshot).includes('private-state'), false);
+  writeJson(item.root, item.records[0].snapshots.beforeMaestro, snapshot);
+  const result = save(item);
+  assert.equal(
+    verifyAndroidAttemptEvidence(item.root, SCOPE, result.summarySha256).passed,
+    true
+  );
+});
+
+test('rejects contradictory null-history statuses even on incomplete snapshots', (t) => {
+  for (const [commandStatus, observationStatus] of [
+    ['ok', 'command-error'],
+    ['command-error', 'parse-error'],
+    ['truncated', 'nonzero-exit'],
+  ]) {
+    const item = fixture(t);
+    upgradeSnapshot(item, (value) => {
+      value.captureComplete = false;
+      Object.assign(value.packageExitHistory[0], {
+        observation: null,
+        commandStatus,
+        observationStatus,
+      });
+    });
+    assert.throws(() => save(item), /inconsistent null exit status/u);
+    assertNoOutputs(item.root);
+  }
+});
+
+test('rejects impossible version 2 calendar labels instead of authenticating a fabricated timestamp', (t) => {
+  for (const timestamp of [
+    '2026-13-32 25:61:61',
+    '1900-02-29 00:00:00',
+    '2026-04-31 12:00:00',
+    '0000-01-01 00:00:00',
+  ]) {
+    const item = fixture(t);
+    upgradeSnapshot(item, (value) => {
+      value.packageExitHistory[0].observation.records[0].deviceLocalTimestamp =
+        timestamp;
+    });
+    assert.throws(() => save(item), /version 2 exit record schema/u);
+    assertNoOutputs(item.root);
+  }
+});
 
 test('writes a summary-pinned diagnostic-only manifest and verifies without changing files', (t) => {
   const item = fixture(t);
@@ -291,7 +560,7 @@ for (const [name, mutate] of [
   [
     'unknown snapshot version',
     (value) => {
-      value.schemaVersion = 2;
+      value.schemaVersion = 3;
     },
   ],
   [

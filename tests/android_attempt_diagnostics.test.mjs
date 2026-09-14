@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   ANDROID_ATTEMPT_DIAGNOSTIC_LIMITS as LIMITS,
   captureAndroidAttemptDiagnostics,
+  normalizeAndroidExitTimestamp,
 } from '../scripts/e2e/android-attempt-diagnostics.mjs';
 
 const APP = 'nitrofileviewer.example';
@@ -18,8 +19,26 @@ function metadata(pid) {
   const fields = ['S', '1', ...Array(17).fill('0'), '987654321'];
   return `${pid} (${SECRET}) ${fields.join(' ')}\nName:\t${SECRET}\nPid:\t${pid}\nUid:\t10123\t10123\t10123\t10123\n`;
 }
-function exitDump(packageName) {
-  return `ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\nApplicationExitInfo #0:\n timestamp=2026-09-07 20:40:01.000 pid=101 process=${packageName} reason=6 (ANR)\n description=${SECRET} ${URI}\n trace=${URI}\n`;
+function exitRecord(
+  packageName,
+  {
+    index = 0,
+    timestamp = '2026-09-07 20:40:01.000',
+    pid = 101,
+    realUid = 10123,
+    packageUid = 10123,
+    definingUid = 0,
+    reason = 6,
+    status = 0,
+  } = {}
+) {
+  return `  ApplicationExitInfo #${index}:\n    ${timestamp === null ? '' : `timestamp=${timestamp} `}pid=${pid} realUid=${realUid} packageUid=${packageUid} definingUid=${definingUid} user=0\n    process=${packageName} reason=${reason} (ANR) subreason=0 (UNKNOWN) status=${status}\n    importance=100 pss=4.0MB rss=8.0MB description=${SECRET} ${URI} state=empty trace=${URI}\n`;
+}
+function exitDump(packageName, options) {
+  return `${exitFrame(packageName.split(':')[0])}${exitRecord(packageName, options)}`;
+}
+function exitFrame(packageName) {
+  return `ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\nLast Timestamp of Persistence Into Persistent Storage: 2026-09-07 20:40:01.000\n  package: ${packageName}\n   Historical Process Exit for uid=10123\n`;
 }
 function fixture({
   pids = { [APP]: 101, [WORKER]: 102 },
@@ -71,6 +90,7 @@ test('captures sanitized bounded process, launch, crash and historical ANR obser
       env: { PASSWORD: SECRET },
     },
   });
+  assert.equal(result.schemaVersion, 2);
   assert.equal(result.captureComplete, true);
   assert.equal(result.coverage.completeAttemptWindow, false);
   assert.equal(result.coverage.rawOutputRetained, false);
@@ -326,7 +346,7 @@ test('rejects stale, wrong-phase or unknown-version previous snapshots without q
   for (const mismatch of [
     { attempt: 2 },
     { phase: 'before-refresh' },
-    { schemaVersion: 2 },
+    { schemaVersion: 3 },
   ]) {
     const fake = fixture({ pids: {} });
     const result = capture(fake, {
@@ -435,28 +455,439 @@ test('metadata identity mismatch and unknown activity/exit dump formats are inco
   }
 });
 
-test('exit records retain only allowlisted process/reason/timestamp fields', () => {
+test('exit records retain only allowlisted bounded structural metadata', () => {
   const result = capture(
     fixture({
       override: (args) =>
         args[3] === 'exit-info'
           ? ok(
-              `${exitDump(args[4])}ApplicationExitInfo #1:\n pid=888 process=unrelated.package reason=4 (${SECRET}) description=${URI}\n`
+              `${exitDump(args[4])}${exitRecord('unrelated.package', { index: 1, pid: 888, reason: 4 })}`
             )
           : undefined,
     })
   );
   assert.equal(result.captureComplete, true);
   assert.equal(result.packageExitHistory[0].observation.records.length, 1);
+  assert.deepEqual(result.packageExitHistory[0].observation.records[0], {
+    processName: APP,
+    pid: 101,
+    realUid: 10123,
+    packageUid: 10123,
+    definingUid: 0,
+    reason: 'anr',
+    status: 0,
+    statusMeaning: 'uninterpreted',
+    deviceLocalTimestamp: '2026-09-07 20:40:01.000',
+  });
   assert.equal(JSON.stringify(result).includes('unrelated.package'), false);
+});
+
+function captureExitDump(dump) {
+  return capture(
+    fixture({
+      override: (args) =>
+        args[3] === 'exit-info' && args[4] === APP ? ok(dump) : undefined,
+    })
+  );
+}
+
+for (const [reason, expectedReason] of [
+  [0, 'unknown'],
+  [1, 'exit-self'],
+  [2, 'signaled'],
+  [3, 'low-memory'],
+  [4, 'java-crash'],
+  [5, 'native-crash'],
+  [6, 'anr'],
+  [7, 'initialization-failure'],
+  [8, 'permission-change'],
+  [9, 'excessive-resource-usage'],
+  [10, 'user-requested'],
+  [11, 'user-stopped'],
+  [12, 'dependency-died'],
+  [13, 'other'],
+  [14, 'freezer'],
+  [15, 'package-state-change'],
+  [16, 'package-update'],
+]) {
+  test(`v2 reason ${expectedReason} gives status only its documented meaning`, () => {
+    const result = captureExitDump(exitDump(WORKER, { reason, status: 9 }));
+    assert.equal(result.captureComplete, true);
+    const history = result.packageExitHistory[0].observation;
+    const record = history.records[0];
+    assert.equal(record.reason, expectedReason);
+    assert.equal(record.status, 9);
+    assert.equal(
+      record.statusMeaning,
+      reason === 1
+        ? 'exit-code'
+        : reason === 2
+          ? 'signal-number'
+          : 'uninterpreted'
+    );
+    assert.deepEqual(Object.keys(record).sort(), [
+      'definingUid',
+      'deviceLocalTimestamp',
+      'packageUid',
+      'pid',
+      'processName',
+      'realUid',
+      'reason',
+      'status',
+      'statusMeaning',
+    ]);
+    assert.equal(
+      history.meaning,
+      'retained-package-exit-history-not-attempt-attribution'
+    );
+    assert.equal(
+      result.coverage.historicalExitRecordsAreNotAttemptAttributed,
+      true
+    );
+    assert.equal(result.coverage.pidReuseNotExcluded, true);
+    assert.equal(result.coverage.completeAttemptWindow, false);
+    assert.equal(JSON.stringify(record).includes('SIGKILL'), false);
+  });
+}
+
+test('v2 preserves distinct real, package and defining UIDs without assuming ownership or initiator', () => {
+  const result = captureExitDump(
+    exitDump(WORKER, { realUid: 99001, packageUid: 10123, definingUid: 10345 })
+  );
+  assert.equal(result.captureComplete, true);
+  const record = result.packageExitHistory[0].observation.records[0];
+  assert.equal(record.realUid, 99001);
+  assert.equal(record.packageUid, 10123);
+  assert.equal(record.definingUid, 10345);
+});
+
+test('v2 status retains the bounded Java int without a guessed signal or exit-code range', () => {
+  for (const status of [-2_147_483_648, -1, 0, 255, 2_147_483_647]) {
+    const result = captureExitDump(exitDump(APP, { reason: 13, status }));
+    assert.equal(result.captureComplete, true);
+    assert.equal(
+      result.packageExitHistory[0].observation.records[0].status,
+      status
+    );
+    assert.equal(
+      result.packageExitHistory[0].observation.records[0].statusMeaning,
+      'uninterpreted'
+    );
+  }
+});
+
+test('v2 validates local calendar labels without converting device or host clocks', () => {
+  for (const timestamp of [
+    '2000-02-29 00:00:00',
+    '2024-02-29 23:59:59.9',
+    '2026-09-07 20:40:01.000',
+  ]) {
+    const result = captureExitDump(exitDump(APP, { timestamp }));
+    assert.equal(result.captureComplete, true);
+    assert.equal(
+      result.packageExitHistory[0].observation.records[0].deviceLocalTimestamp,
+      timestamp
+    );
+    assert.equal(result.startedAt, new Date(NOW).toISOString());
+  }
+});
+
+test('v2 missing or invalid local timestamp stays null, never becomes a host-time observation', () => {
+  for (const timestamp of [
+    null,
+    'unknown',
+    SECRET,
+    '0000-01-01 00:00:00',
+    '1900-02-29 00:00:00',
+    '2026-02-29 00:00:00',
+    '2026-04-31 00:00:00',
+    '2026-00-01 00:00:00',
+    '2026-13-01 00:00:00',
+    '2026-09-00 00:00:00',
+    '2026-09-07 24:00:00',
+    '2026-09-07 20:60:00',
+    '2026-09-07 20:40:60',
+    '2026-09-07 20:40:01.000Z',
+    '2026-09-07 20:40:01.0000',
+  ]) {
+    const result = captureExitDump(exitDump(APP, { timestamp }));
+    assert.equal(result.captureComplete, true);
+    assert.equal(
+      result.packageExitHistory[0].observation.records[0].deviceLocalTimestamp,
+      null
+    );
+    assert.equal(
+      result.coverage.historicalExitRecordsAreNotAttemptAttributed,
+      true
+    );
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+  }
+});
+
+for (const field of [
+  'pid',
+  'realUid',
+  'packageUid',
+  'definingUid',
+  'reason',
+  'status',
+]) {
+  test(`v2 ${field} rejects missing, duplicate, malformed and payload-spoofed required values`, () => {
+    const expression = new RegExp(`\\b${field}=\\S+`, 'u');
+    const original = exitDump(APP);
+    const token = expression.exec(original)[0];
+    for (const changed of [
+      original.replace(expression, ''),
+      original.replace(expression, `${token} ${token}`),
+      original.replace(expression, `${field}=1oops`),
+      original.replace(expression, `${field}=+1`),
+      original.replace(expression, `${field}=-0`),
+      original.replace(expression, `${field}=1.5`),
+      original.replace(expression, `${field}=1e3`),
+      original.replace(expression, `${field}=2147483648`),
+      original.replace(expression, `${field}=-2147483649`),
+      original.replace(expression, `${field}=9007199254740993`),
+      original
+        .replace(expression, '')
+        .replace('description=', `description=${token} `),
+      original.replace(expression, '').replace('trace=', `trace=${token} `),
+      original.replace(expression, `${field}=${SECRET}`),
+    ]) {
+      const result = captureExitDump(changed);
+      assert.equal(result.captureComplete, false);
+      assert.equal(result.packageExitHistory[0].commandStatus, 'ok');
+      assert.equal(
+        result.packageExitHistory[0].observationStatus,
+        'parse-error'
+      );
+      assert.equal(result.packageExitHistory[0].observation, null);
+      assert.equal(JSON.stringify(result).includes(SECRET), false);
+      assert.equal(JSON.stringify(result).includes(URI), false);
+    }
+  });
+}
+
+test('v2 invalid process, structural boundaries, UID or reason never produce complete partial history', () => {
+  const original = exitDump(APP);
+  const second = exitRecord(WORKER, { index: 1 });
+  for (const dump of [
+    original.replace(`process=${APP}`, ''),
+    original.replace(`process=${APP}`, `process=${APP} process=${WORKER}`),
+    original
+      .replace(`process=${APP}`, '')
+      .replace('description=', `description=process=${APP} `),
+    original.replace(' realUid=10123', ' realUid=-1'),
+    original.replace(' pid=101', ' pid=0'),
+    original.replace(' pid=101', ' pid=4194305'),
+    original.replace('reason=6', 'reason=999'),
+    original.replace('subreason=0', 'subreason=bad'),
+    original.replace('user=0', 'user=-1'),
+    original.replace('    importance=', '    status=9\n    importance='),
+    original.replace('ApplicationExitInfo #0:', 'ApplicationExitInfo #bad:'),
+    original + second.replace(' status=0', ''),
+  ]) {
+    const result = captureExitDump(dump);
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.packageExitHistory[0].observation, null);
+    assert.equal(result.packageExitHistory[0].observationStatus, 'parse-error');
+  }
+});
+
+test('v2 sensitive payload field text cannot override valid metadata', () => {
+  const dump = exitDump(WORKER, { reason: 2, status: 9 }).replace(
+    'description=',
+    `description=pid=999 realUid=888 packageUid=777 definingUid=666 process=${APP} reason=1 status=0 timestamp=2000-01-01 00:00:00 `
+  );
+  const result = captureExitDump(dump);
+  assert.equal(result.captureComplete, true);
+  const record = result.packageExitHistory[0].observation.records[0];
+  assert.equal(record.processName, WORKER);
+  assert.equal(record.pid, 101);
+  assert.equal(record.realUid, 10123);
+  assert.equal(record.reason, 'signaled');
+  assert.equal(record.status, 9);
+  assert.equal(record.deviceLocalTimestamp, '2026-09-07 20:40:01.000');
+  assert.equal(JSON.stringify(result).includes(SECRET), false);
+  assert.equal(JSON.stringify(result).includes(URI), false);
+});
+
+test('v1 and v2 previous snapshots supply PID candidates only, never current exit observations', () => {
+  for (const schemaVersion of [1, 2]) {
+    const fake = fixture({ pids: {} });
+    const result = capture(fake, {
+      previousSnapshot: {
+        schemaVersion,
+        phase: 'before-maestro',
+        attempt: 1,
+        captureComplete: true,
+        processes: [{ name: APP, pid: 333 }],
+        packageExitHistory: [
+          { observation: { records: [{ reason: SECRET, status: URI }] } },
+        ],
+      },
+    });
+    assert.equal(result.schemaVersion, 2);
+    assert.equal(result.previousSnapshotStatus, 'accepted');
+    assert.equal(result.processes[0].crashLogs[0].pid, 333);
+    assert.equal(
+      result.processes[0].crashLogs[0].pidSource,
+      'previous-snapshot'
+    );
+    assert.equal(result.packageExitHistory[0].observation.records[0].pid, 101);
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+    assert.equal(JSON.stringify(result).includes(URI), false);
+  }
+});
+
+test('v2 admits exactly the bounded number of real-shaped records and preserves CRLF input', () => {
+  const dump =
+    exitFrame(APP) +
+    Array.from({ length: LIMITS.maximumExitRecords }, (_, index) =>
+      exitRecord(WORKER, { index, pid: 101 + index })
+    ).join('');
+  const result = captureExitDump(dump.replaceAll('\n', '\r\n'));
+  assert.equal(result.captureComplete, true);
+  assert.equal(
+    result.packageExitHistory[0].observation.observedRecordCount,
+    LIMITS.maximumExitRecords
+  );
+  assert.equal(
+    result.packageExitHistory[0].observation.records.at(-1).pid,
+    132
+  );
+  assert.equal(JSON.stringify(result).includes(SECRET), false);
+});
+
+test('v2 rejects multiline description record-header spoofing before any records can be accepted', () => {
+  const forged =
+    `\n ApplicationExitInfo #1:\n pid=222 realUid=7 packageUid=8 definingUid=9 user=0\n` +
+    ` process=${APP} reason=2 (SIGNALED) subreason=0 (UNKNOWN) status=9\n importance=100`;
+  for (const dump of [
+    exitDump(APP).replace('description=', `description=${forged}`),
+    exitDump(APP).replace('trace=', `trace=${forged}`),
+    exitDump(APP).replace('description=', `description=${SECRET}\n`),
+    exitDump(APP).replace('trace=', `trace=${URI}\n`),
+    exitDump(APP) + `unexpected continuation ${SECRET}\n`,
+    exitDump(APP).replace(
+      '    importance=',
+      '    importance=100\n    importance='
+    ),
+    exitDump(APP) +
+      exitRecord(APP, { index: 1 }).replace(/    importance=.*\n/u, ''),
+  ]) {
+    const result = captureExitDump(dump);
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.packageExitHistory[0].observation, null);
+    assert.equal(result.packageExitHistory[0].observationStatus, 'parse-error');
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+    assert.equal(JSON.stringify(result).includes(URI), false);
+  }
+});
+
+test('v2 requires complete payload lines without retaining their sensitive values', () => {
+  for (const removed of [
+    /importance=100 /u,
+    /pss=4\.0MB /u,
+    /rss=8\.0MB /u,
+    /description=/u,
+    /state=empty /u,
+    /trace=\S+/u,
+  ]) {
+    const result = captureExitDump(exitDump(APP).replace(removed, ''));
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.packageExitHistory[0].observation, null);
+  }
+  const result = captureExitDump(
+    exitDump(APP)
+      .replace('state=empty', 'state=123 bytes')
+      .replace(/trace=\S+/u, 'trace=null')
+  );
+  assert.equal(result.captureComplete, true);
+  assert.equal(
+    Object.hasOwn(result.packageExitHistory[0].observation.records[0], 'trace'),
+    false
+  );
+});
+
+test('v2 rejects absent, ambiguous or mismatched package and UID-group frames', () => {
+  const original = exitDump(APP);
+  for (const dump of [
+    original.replace(/^Last Timestamp.*\n/mu, ''),
+    original.replace(
+      'Persistence Into Persistent Storage: 2026',
+      'Persistence Into Persistent Storage: 99999'
+    ),
+    original.replace(`  package: ${APP}\n`, ''),
+    original.replace(`  package: ${APP}`, `  package: ${DRIVER}`),
+    original.replace(/^   Historical Process Exit.*\n/mu, ''),
+    original.replace(
+      'Historical Process Exit for uid=10123',
+      'Historical Process Exit for uid=bad'
+    ),
+    original.replace('ApplicationExitInfo #0:', 'ApplicationExitInfo #1:'),
+    original + exitRecord(APP, { index: 0 }),
+    original + '   Historical Process Exit for uid=10123\n' + exitRecord(APP),
+    original + `   package: ${APP}\n`,
+    original.replace('    process=', `    ${SECRET}\n    process=`),
+  ]) {
+    const result = captureExitDump(dump);
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.packageExitHistory[0].observation, null);
+  }
+});
+
+test('v2 handles canonical no-package history and separate UID groups without attributing either', () => {
+  const header = exitFrame(APP).split(`  package: ${APP}\n`)[0];
+  const empty = captureExitDump(header);
+  assert.equal(empty.captureComplete, true);
+  assert.equal(empty.packageExitHistory[0].observation.observedRecordCount, 0);
+  assert.equal(empty.coverage.completeAttemptWindow, false);
+  const multiple = captureExitDump(
+    exitDump(APP) +
+      '   Historical Process Exit for uid=20123\n' +
+      exitRecord(APP, { pid: 222, realUid: 20123, packageUid: 20123 })
+  );
+  assert.equal(multiple.captureComplete, true);
+  assert.equal(
+    multiple.packageExitHistory[0].observation.observedRecordCount,
+    2
+  );
+  assert.equal(
+    multiple.coverage.historicalExitRecordsAreNotAttemptAttributed,
+    true
+  );
+});
+
+test('shared timestamp normalizer is pure, calendar-strict and never coerces unknown inputs', () => {
+  for (const value of [
+    null,
+    undefined,
+    0,
+    {},
+    {
+      toString: () => {
+        throw new Error(SECRET);
+      },
+    },
+    '1900-02-29 12:00:00',
+    '2026-04-31 12:00:00',
+    '2026-09-07 20:40:01.000Z',
+    SECRET,
+  ])
+    assert.equal(normalizeAndroidExitTimestamp(value), null);
+  assert.equal(
+    normalizeAndroidExitTimestamp('2000-02-29 23:59:59.123'),
+    '2000-02-29 23:59:59.123'
+  );
 });
 
 test('excessive or unrecognized exit records do not imply zero crashes', () => {
   for (const dump of [
-    `ACTIVITY MANAGER PROCESS EXIT INFO\n${Array(LIMITS.maximumExitRecords + 1)
-      .fill(`ApplicationExitInfo #0:\n pid=101 process=${APP} reason=6 (ANR)\n`)
-      .join('')}`,
-    `ACTIVITY MANAGER PROCESS EXIT INFO\nApplicationExitInfo #0:\n pid=101 process=${APP} reason=999 (${SECRET})\n`,
+    exitFrame(APP) +
+      Array.from({ length: LIMITS.maximumExitRecords + 1 }, (_, index) =>
+        exitRecord(APP, { index })
+      ).join(''),
+    exitDump(APP, { reason: 999 }),
   ]) {
     const result = capture(
       fixture({

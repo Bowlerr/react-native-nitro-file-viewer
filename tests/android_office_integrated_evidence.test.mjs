@@ -232,7 +232,7 @@ function fakeAdb() {
     ].includes(command[4])
   ) {
     process.stdout.write(
-      'ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\n'
+      'ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\nLast Timestamp of Persistence Into Persistent Storage: 2026-09-07 20:40:01.000\n'
     );
   } else if (
     text === 'shell cmd activity get-current-user' ||

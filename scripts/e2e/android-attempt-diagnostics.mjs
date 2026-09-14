@@ -179,31 +179,182 @@ function launchState(text) {
   };
 }
 
+function exitInteger(token, minimum = 0) {
+  if (token === '-0' || !/^-?(?:0|[1-9]\d{0,9})$/u.test(token ?? ''))
+    return null;
+  const value = Number(token);
+  return value >= minimum && value <= 2_147_483_647 ? value : null;
+}
+
+export function normalizeAndroidExitTimestamp(value) {
+  if (typeof value !== 'string' || value.length > 23) return null;
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?$/u.exec(
+      value ?? ''
+    );
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText] =
+    match;
+  const [year, month, day, hour, minute, second] = [
+    yearText,
+    monthText,
+    dayText,
+    hourText,
+    minuteText,
+    secondText,
+  ].map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (
+    year === 0 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > days[month - 1] ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  )
+    return null;
+  // Validate a device-local label only: no timezone, clock conversion, ordering
+  // against host time, or attribution to the current attempt is established.
+  return value;
+}
+
 function exitInfo(text, packageName) {
-  if (!/^ACTIVITY MANAGER PROCESS EXIT INFO\b/mu.test(text)) return null;
-  const blocks = text.split(/ApplicationExitInfo #\d+:/u).slice(1);
-  if (blocks.length > LIMITS.maximumExitRecords) return null;
+  const lines = text.split(/\r?\n/u);
+  if (lines.at(-1) === '') lines.pop();
+  if (
+    lines[0] !==
+      'ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)' ||
+    !lines[1]?.startsWith(
+      'Last Timestamp of Persistence Into Persistent Storage: '
+    ) ||
+    normalizeAndroidExitTimestamp(
+      lines[1].slice(
+        'Last Timestamp of Persistence Into Persistent Storage: '.length
+      )
+    ) === null
+  )
+    return null;
+  // AppExitInfoTracker.dumpHistoryProcessExitInfo() emits this package/UID
+  // framing and resets the sequential record index within each UID group.
+  // https://android.googlesource.com/platform/frameworks/base/+/master/services/core/java/com/android/server/am/AppExitInfoTracker.java
+  let cursor = 2;
+  if (
+    cursor < lines.length &&
+    lines[cursor++].trim() !== `package: ${packageName}`
+  )
+    return null;
+  const groups = new Set();
+  let recordIndex = null;
+  let totalRecords = 0;
   const records = [];
-  for (const block of blocks) {
-    const name = /\bprocess=([^\s]+)/u.exec(block)?.[1];
-    if (!name) return null;
+  while (cursor < lines.length) {
+    const heading = lines[cursor].trim();
+    const group = /^Historical Process Exit for uid=(\S+)$/u.exec(heading);
+    if (group) {
+      const uid = exitInteger(group[1]);
+      if (
+        uid === null ||
+        groups.has(uid) ||
+        groups.size >= LIMITS.maximumExitRecords
+      )
+        return null;
+      groups.add(uid);
+      recordIndex = 0;
+      cursor += 1;
+      continue;
+    }
+    if (
+      recordIndex === null ||
+      heading !== `ApplicationExitInfo #${recordIndex}:` ||
+      totalRecords >= LIMITS.maximumExitRecords
+    )
+      return null;
+    recordIndex += 1;
+    totalRecords += 1;
+    // AOSP ApplicationExitInfo.dump() emits these two structural lines before
+    // the sensitive importance/description/state/trace line. Never search the
+    // latter for fields, even when a required field is absent or malformed.
+    // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ApplicationExitInfo.java
+    const identity =
+      /^(?:timestamp=([^=]*?)\s+)?pid=(\S+)\s+realUid=(\S+)\s+packageUid=(\S+)\s+definingUid=(\S+)\s+user=(\S+)$/u.exec(
+        lines[cursor + 1]?.trim() ?? ''
+      );
+    const process =
+      /^process=(\S+)\s+reason=(\S+)\s+\([^=]*\)\s+subreason=(\S+)\s+\([^=]*\)\s+status=(\S+)$/u.exec(
+        lines[cursor + 2]?.trim() ?? ''
+      );
+    const payload =
+      /^importance=(\S+)\s+pss=\S+\s+rss=\S+\s+description=[^\r\n]*\s+state=(empty|(?:0|[1-9]\d{0,9}) bytes)\s+trace=\S+$/u.exec(
+        lines[cursor + 3]?.trim() ?? ''
+      );
+    if (
+      !identity ||
+      !process ||
+      !payload ||
+      exitInteger(payload[1], -2_147_483_648) === null ||
+      (payload[2] !== 'empty' && exitInteger(payload[2].split(' ')[0]) === null)
+    )
+      return null;
+    // Consume a complete record before considering another header. Multiline
+    // description/trace continuations, incomplete payloads, unexpected trailing
+    // lines and ambiguous group boundaries fail closed. A fully forged but
+    // self-consistent frame is still indistinguishable in unescaped dumpsys
+    // text: framing validation is not record-authenticity or provenance proof.
+    cursor += 4;
+    const [
+      ,
+      timestamp,
+      pidText,
+      realUidText,
+      packageUidText,
+      definingUidText,
+      userText,
+    ] = identity;
+    const [, name, reasonText, subreasonText, statusText] = process;
+    const pid = exitInteger(pidText);
+    const realUid = exitInteger(realUidText);
+    const packageUid = exitInteger(packageUidText);
+    const definingUid = exitInteger(definingUidText);
+    const reason = exitInteger(reasonText);
+    const status = exitInteger(statusText, -2_147_483_648);
+    if (
+      !validPid(pid) ||
+      [
+        realUid,
+        packageUid,
+        definingUid,
+        exitInteger(userText),
+        exitInteger(subreasonText),
+        status,
+      ].includes(null) ||
+      !Object.hasOwn(EXIT_REASONS, reason)
+    )
+      return null;
     if (
       !PROCESS_NAMES.includes(name) ||
       !(name === packageName || name.startsWith(`${packageName}:`))
     )
       continue;
-    const pid = Number(/\bpid=(\d+)\b/u.exec(block)?.[1]);
-    const reason = Number(/\breason=(\d+)\b/u.exec(block)?.[1]);
-    if (!validPid(pid) || !Object.hasOwn(EXIT_REASONS, reason)) return null;
-    const timestamp =
-      /\btimestamp=(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?)(?=\s|$)/u.exec(
-        block
-      )?.[1] ?? null;
     records.push({
       processName: name,
       pid,
+      realUid,
+      packageUid,
+      definingUid,
       reason: EXIT_REASONS[reason],
-      deviceLocalTimestamp: timestamp,
+      status,
+      // getStatus() documents these meanings; neither identifies the initiator
+      // or explains a kill. Other reasons retain the Java int uninterpreted.
+      statusMeaning:
+        reason === 1
+          ? 'exit-code'
+          : reason === 2
+            ? 'signal-number'
+            : 'uninterpreted',
+      deviceLocalTimestamp: normalizeAndroidExitTimestamp(timestamp),
     });
   }
   return {
@@ -218,7 +369,9 @@ function exitInfo(text, packageName) {
  * The callback must honor the timeout/maxBuffer options and return a plain,
  * spawnSync-shaped result; the collector adds no session or background work.
  * previousSnapshot should be the same attempt's before-maestro result; it supplies
- * PID candidates after an app/driver exits. Returned data is JSON-serializable.
+ * PID candidates after an app/driver exits. Both v1 and v2 previous snapshots
+ * supply PID candidates only; no prior exit metadata is promoted or inferred.
+ * Returned data is JSON-serializable.
  * captureComplete means applicable bounded queries succeeded, never zero crashes
  * or complete coverage of an attempt/hang. The caller must inspect observations.
  */
@@ -346,7 +499,7 @@ export function captureAndroidAttemptDiagnostics({
     previousSnapshot === null
       ? 'not-provided'
       : phase === 'after-maestro' &&
-          previousSnapshot.schemaVersion === 1 &&
+          [1, 2].includes(previousSnapshot.schemaVersion) &&
           previousSnapshot.phase === 'before-maestro' &&
           previousSnapshot.attempt === attempt &&
           Array.isArray(previousSnapshot.processes)
@@ -489,7 +642,7 @@ export function captureAndroidAttemptDiagnostics({
   if (!clockValid || finished - started > LIMITS.captureTimeoutMs)
     captureComplete = false;
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     phase,
     attempt,
     startedAt: new Date(started).toISOString(),
