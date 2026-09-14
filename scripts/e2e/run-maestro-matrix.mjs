@@ -97,6 +97,9 @@ const prestartedAndroidDriver =
   process.env.NFV_MAESTRO_PRESTARTED_DRIVER === '1';
 const normalOwnerBridge =
   process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE === '1';
+const expectedPhysicalSerial = normalOwnerBridge
+  ? process.env.NFV_E2E_EXPECTED_PHYSICAL_SERIAL
+  : deviceId;
 if (
   process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE !== undefined &&
   !['0', '1'].includes(process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE)
@@ -169,11 +172,13 @@ if (androidScope && !dryRun) {
   }
   if (
     normalOwnerBridge &&
-    !deviceId.startsWith('emulator-') &&
-    deviceId !== requiredPhysicalAndroidEndpoint
+    (deviceId !== requiredPhysicalAndroidEndpoint ||
+      typeof expectedPhysicalSerial !== 'string' ||
+      !/^[A-Za-z0-9._-]+$/u.test(expectedPhysicalSerial) ||
+      expectedPhysicalSerial.startsWith('emulator-'))
   ) {
     throw new Error(
-      `NFV_MAESTRO_NORMAL_ADB_BRIDGE requires device ${requiredPhysicalAndroidEndpoint}.`
+      `NFV_MAESTRO_NORMAL_ADB_BRIDGE requires device ${requiredPhysicalAndroidEndpoint} and a pinned NFV_E2E_EXPECTED_PHYSICAL_SERIAL.`
     );
   }
   if (allowIsolatedAdbRestart && deviceId.startsWith('emulator-')) {
@@ -989,6 +994,19 @@ function restartOwnedPhysicalAndroidAdbServer() {
     throw new Error('Could not restart the owned isolated Android ADB server.');
   }
 
+  if (normalOwnerBridge) {
+    // A server restart forgets explicit TCP transports. The USB owner and its
+    // forward remain outside this process; reconnect only the pinned endpoint.
+    const connectResult = runIsolatedAdbGlobal(['connect', deviceId], {
+      timeout: 10_000,
+    });
+    if (connectResult.error || connectResult.status !== 0) {
+      throw new Error(
+        'The normal-owner Android bridge could not reconnect after the isolated ADB restart.'
+      );
+    }
+  }
+
   const waitResult = runSelectedAdb(['wait-for-device'], {
     timeout: 30_000,
   });
@@ -1008,17 +1026,20 @@ function restartOwnedPhysicalAndroidAdbServer() {
     .split(/\r?\n/u)
     .map((line) => line.trim().split(/\s+/u))
     .filter((fields) => fields[0] === deviceId);
+  const usbTransport = matchingDevices[0]
+    ?.slice(2)
+    .some((field) => field.startsWith('usb:'));
   if (
     devicesResult.status !== 0 ||
     matchingDevices.length !== 1 ||
     matchingDevices[0][1] !== 'device' ||
-    !matchingDevices[0].slice(2).some((field) => field.startsWith('usb:'))
+    (normalOwnerBridge ? usbTransport : !usbTransport)
   ) {
     process.stderr.write(
       `${devicesResult.stdout ?? ''}\n${devicesResult.stderr ?? ''}`
     );
     throw new Error(
-      'The selected physical Android USB transport was not uniquely restored.'
+      `The selected physical Android ${normalOwnerBridge ? 'bridge' : 'USB'} transport was not uniquely restored.`
     );
   }
 
@@ -1027,13 +1048,14 @@ function restartOwnedPhysicalAndroidAdbServer() {
     if (identityResult.error) throw identityResult.error;
     if (
       identityResult.status !== 0 ||
-      (identityResult.stdout ?? '').trim() !== deviceId
+      (identityResult.stdout ?? '').trim() !== expectedPhysicalSerial
     ) {
       throw new Error(
         `The selected physical Android device changed ${property} after the isolated ADB restart.`
       );
     }
   }
+  assertPhysicalAndroidUserZero();
 }
 
 function runAndroidUnicodePasswordFlow(reportName, environment) {

@@ -878,25 +878,54 @@ test('keeps Android dry-run usable without an ADB contract', () => {
   }
 });
 
-test('uses the normal-owner bridge without isolated forward ownership', () => {
-  const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-maestro-bridge-'));
-  const artifactRoot = join(
-    projectRoot,
-    '.artifacts',
-    `maestro-normal-owner-bridge-${String(process.pid)}`
-  );
-  const fakeAdb = join(temporaryRoot, 'adb');
-  const fakeMaestro = join(temporaryRoot, 'maestro');
-  const adbLogPath = join(temporaryRoot, 'adb.log');
-  const maestroCounterPath = join(temporaryRoot, 'maestro-count.txt');
+for (const scenario of [
+  {
+    name: 'reconnects the normal-owner bridge without taking USB ownership',
+    fault: '',
+    pass: true,
+  },
+  {
+    name: 'rejects a failed bridge connect after restart',
+    fault: 'connect',
+    error: /bridge could not reconnect/u,
+  },
+  {
+    name: 'rejects a changed bridge hardware identity after restart',
+    fault: 'serial',
+    error: /changed ro.serialno/u,
+  },
+  {
+    name: 'rejects USB discovery in a restored bridge server',
+    fault: 'usb',
+    error: /bridge transport was not uniquely restored/u,
+  },
+  {
+    name: 'rejects a bridge without a pinned physical identity',
+    fault: 'missing-pin',
+    error: /EXPECTED_PHYSICAL_SERIAL/u,
+  },
+]) {
+  test(scenario.name, () => {
+    const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-maestro-bridge-'));
+    const artifactRoot = join(
+      projectRoot,
+      '.artifacts',
+      `maestro-normal-owner-bridge-${String(process.pid)}`
+    );
+    const fakeAdb = join(temporaryRoot, 'adb');
+    const fakeMaestro = join(temporaryRoot, 'maestro');
+    const adbLogPath = join(temporaryRoot, 'adb.log');
+    const maestroCounterPath = join(temporaryRoot, 'maestro-count.txt');
+    const bridgeStatePath = join(temporaryRoot, 'bridge-state.txt');
+    writeFileSync(bridgeStatePath, 'connected');
 
-  writeFileSync(
-    fakeAdb,
-    String.raw`#!/usr/bin/env node
-const { appendFileSync } = require('node:fs');
+    writeFileSync(
+      fakeAdb,
+      String.raw`#!/usr/bin/env node
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.NFV_FAKE_ADB_LOG, args.join(' ') + '\n');
-if (args.slice(0, 4).join(' ') !== '-P 5041 -s localhost:56001') {
+if (args.slice(0, 2).join(' ') !== '-P 5041') {
   process.stderr.write('normal-owner bridge must use the isolated localhost endpoint\n');
   process.exit(97);
 }
@@ -904,15 +933,35 @@ if (process.env.ADB_USB !== '0' || process.env.ADB_EMU !== '0') {
   process.stderr.write('bridge ADB must not discover USB or emulators\n');
   process.exit(98);
 }
+const fault = process.env.NFV_FAKE_BRIDGE_FAULT;
+const statePath = process.env.NFV_FAKE_BRIDGE_STATE;
+const global = args.slice(2).join(' ');
+if (global === 'kill-server' || global === 'start-server') {
+  writeFileSync(statePath, 'disconnected');
+  process.exit(0);
+}
+if (global === 'connect localhost:56001') {
+  if (fault === 'connect') process.exit(1);
+  writeFileSync(statePath, 'connected');
+  process.stdout.write('connected to localhost:56001\n');
+  process.exit(0);
+}
+if (global === 'devices -l') {
+  process.stdout.write('List of devices attached\nlocalhost:56001 device product:synthetic' + (fault === 'usb' ? ' usb:1-1' : '') + '\n');
+  process.exit(0);
+}
+if (args.slice(2, 4).join(' ') !== '-s localhost:56001') process.exit(97);
 const command = args.slice(4);
-if (command.includes('wait-for-device')) process.exit(0);
+if (command.includes('wait-for-device')) process.exit(readFileSync(statePath, 'utf8') === 'connected' ? 0 : 1);
 if (command.join(' ') === 'shell am get-current-user') process.stdout.write('0\n');
+if (command.join(' ') === 'shell getprop ro.serialno') process.stdout.write(fault === 'serial' ? 'other-device\n' : 'physical-test-device\n');
+if (command.join(' ') === 'shell getprop ro.boot.serialno') process.stdout.write('physical-test-device\n');
 `,
-    'utf8'
-  );
-  writeFileSync(
-    fakeMaestro,
-    String.raw`#!/usr/bin/env node
+      'utf8'
+    );
+    writeFileSync(
+      fakeMaestro,
+      String.raw`#!/usr/bin/env node
 const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const args = process.argv.slice(2);
@@ -929,6 +978,12 @@ if (process.env.ADB_USB !== '0' || process.env.ADB_EMU !== '0') {
 const count = existsSync(counterPath) ? Number.parseInt(readFileSync(counterPath, 'utf8'), 10) : 0;
 writeFileSync(counterPath, String(count + 1));
 mkdirSync(dirname(output), { recursive: true });
+if (count === 0) {
+  const diagnostic = 'io.grpc.StatusRuntimeException: UNAVAILABLE\nCaused by: dadb.AdbStreamClosed: ADB stream is closed\n';
+  writeFileSync(join(after('--debug-output'), 'maestro.log'), diagnostic);
+  writeFileSync(output, '<testsuite tests="1" failures="1"><testcase><failure>' + diagnostic + '</failure></testcase></testsuite>\n');
+  process.exit(1);
+}
 writeFileSync(output, '<testsuite name="' + reportName + '" tests="1" failures="0" errors="0"><testcase name="bridge"/></testsuite>\n');
 const yaml = readFileSync(flowPath, 'utf8');
 for (const match of yaml.matchAll(/^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)['"]?\s*$/gmu)) {
@@ -938,51 +993,85 @@ for (const match of yaml.matchAll(/^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)[
 }
 process.stdout.write('[Passed] bridge flow\n');
 `,
-    'utf8'
-  );
-  chmodSync(fakeAdb, 0o755);
-  chmodSync(fakeMaestro, 0o755);
+      'utf8'
+    );
+    chmodSync(fakeAdb, 0o755);
+    chmodSync(fakeMaestro, 0o755);
 
-  try {
-    const result = spawnSync(
-      process.execPath,
-      [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
-      {
-        cwd: projectRoot,
-        encoding: 'utf8',
-        timeout: 120_000,
-        env: {
-          ...process.env,
-          ADB_BIN: fakeAdb,
-          ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
-          MAESTRO_BIN: fakeMaestro,
-          NFV_ADB_SERVER_PORT: '5041',
-          NFV_FAKE_ADB_LOG: adbLogPath,
-          NFV_FAKE_MAESTRO_COUNTER: maestroCounterPath,
-          NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
-          NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
-          NFV_MAESTRO_DEVICE_ID: 'localhost:56001',
-          NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
-          NFV_MAESTRO_NORMAL_ADB_BRIDGE: '1',
-          NFV_MAESTRO_PRESTARTED_DRIVER: '0',
-          NFV_MAESTRO_SCOPE: 'android-builtin',
-        },
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
+        {
+          cwd: projectRoot,
+          encoding: 'utf8',
+          timeout: 120_000,
+          env: {
+            ...process.env,
+            ADB_BIN: fakeAdb,
+            ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
+            MAESTRO_BIN: fakeMaestro,
+            NFV_ADB_SERVER_PORT: '5041',
+            NFV_FAKE_ADB_LOG: adbLogPath,
+            NFV_FAKE_MAESTRO_COUNTER: maestroCounterPath,
+            NFV_FAKE_BRIDGE_STATE: bridgeStatePath,
+            NFV_FAKE_BRIDGE_FAULT: scenario.fault,
+            NFV_E2E_EXPECTED_PHYSICAL_SERIAL:
+              scenario.fault === 'missing-pin'
+                ? undefined
+                : 'physical-test-device',
+            NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '1',
+            NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
+            NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
+            NFV_MAESTRO_DEVICE_ID: 'localhost:56001',
+            NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
+            NFV_MAESTRO_NORMAL_ADB_BRIDGE: '1',
+            NFV_MAESTRO_PRESTARTED_DRIVER: '0',
+            NFV_MAESTRO_SCOPE: 'android-builtin',
+          },
+        }
+      );
+      if (!scenario.pass) {
+        assert.notEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+        assert.match(result.stderr, scenario.error);
+        if (scenario.fault === 'missing-pin') {
+          assert.equal(existsSync(adbLogPath), false);
+          assert.equal(existsSync(maestroCounterPath), false);
+        } else {
+          assert.equal(readFileSync(maestroCounterPath, 'utf8'), '1');
+        }
+        return;
       }
-    );
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.match(result.stdout, /Maestro matrix passed 13 flows on localhost:56001/u);
-    const adbLog = readFileSync(adbLogPath, 'utf8');
-    assert.ok(adbLog.length > 0);
-    for (const command of adbLog.trim().split('\n')) {
-      assert.match(command, /^-P 5041 -s localhost:56001 /u, command);
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.match(
+        result.stdout,
+        /Maestro matrix passed 13 flows on localhost:56001/u
+      );
+      const adbLog = readFileSync(adbLogPath, 'utf8');
+      assert.ok(adbLog.length > 0);
+      for (const command of adbLog.trim().split('\n')) {
+        assert.match(
+          command,
+          /^-P 5041 (?:-s localhost:56001 |kill-server$|start-server$|connect localhost:56001$|devices -l$)/u,
+          command
+        );
+      }
+      assert.match(adbLog, /^-P 5041 connect localhost:56001$/mu);
+      assert.match(
+        adbLog,
+        /^-P 5041 -s localhost:56001 shell getprop ro.serialno$/mu
+      );
+      assert.doesNotMatch(adbLog, /forward\b/u);
+      assert.ok(
+        (
+          adbLog.match(
+            /shell am force-stop --user 0 dev[.]mobile[.]maestro\n/gu
+          ) ?? []
+        ).length > 0
+      );
+    } finally {
+      rmSync(artifactRoot, { force: true, recursive: true });
+      rmSync(temporaryRoot, { force: true, recursive: true });
     }
-    assert.doesNotMatch(adbLog, /forward\b/u);
-    assert.ok(
-      (adbLog.match(/shell am force-stop --user 0 dev[.]mobile[.]maestro\n/gu) ?? [])
-        .length > 0
-    );
-  } finally {
-    rmSync(artifactRoot, { force: true, recursive: true });
-    rmSync(temporaryRoot, { force: true, recursive: true });
-  }
-});
+  });
+}

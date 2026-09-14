@@ -102,8 +102,8 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 - The npm-excluded coordinator now has an explicit normal-ADB-owner bridge:
   normal ADB 5037 retains USB ownership, a bounded forward exposes the device
   at `localhost:56001`, and isolated ADB 5041 runs the matrix through that
-  endpoint. Its local regressions pass (22/22 coordinator, 27/27 transport
-  recovery, 10/10 lifecycle, plus 7/39/55 dry-run scopes). The first two
+  endpoint. Its initial local regressions passed (22/22 coordinator, 27/27
+  transport recovery, 10/10 lifecycle, plus 7/39/55 dry-run scopes). The first two
   exact-current bridge DOC/DOCX attempts stopped before flow execution
   (connect timeout and forward visibility), while a manual endpoint trace was
   interrupted during USB cleanup. After adding a bounded normal-owner USB
@@ -113,12 +113,26 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   the two historical Package E DOCX timeouts. On 2026-09-14 the Pixel passed
   USB/unlocked/offline preflight, but ADB logs showed the isolated server
   acquiring USB during the temporary TCP restart. The attempt stopped before
-  installation or product assertions; TCP-zero cleanup was unverified and
-  locks remain retained. The bridge now disables USB/emulator discovery in
+  installation or product assertions; its unverified TCP-zero cleanup seal
+  remains immutable. The bridge now disables USB/emulator discovery in
   isolated ADB and Maestro children while preserving the normal owner's USB
   environment. Regression coverage checks those boundaries, including the
-  standalone runner. Physical proof and successful cleanup remain pending;
-  the failed sealed attempt is not replaced or promoted by this tooling fix.
+  standalone runner. Supplemental recovery B subsequently verified USB-only
+  state and quarantined the three dead-owner locks recoverably. Fresh attempt B
+  connected the bridge and installed both exact APKs, but Maestro failed in
+  `deviceInfo` before product assertions. Its retry omitted the explicit bridge
+  reconnect; cleanup then tried the lost endpoint. Both original failure seals
+  are preserved; supplemental recovery C restored USB-only state and quarantined
+  B's three stale locks. New excluded-tooling fixes explicitly reconnect and
+  recheck the pinned identity, and use the normal USB owner for cleanup. Seven
+  focused regressions pass. Full verification passed 858 tests across 83 files,
+  plus package, fixture, native and 7/39/55 dry-run checks. An unrelated
+  active Maestro session may have prevented Android driver initialization:
+  the installed 2.5.1 session logic matches the reported
+  [cross-platform session defect](https://github.com/mobile-dev-inc/Maestro/issues/3065).
+  This is a likely trigger, not a proven product failure. Do not interrupt other
+  sessions or treat transport recovery as physical acceptance. A fresh bounded
+  DOC/DOCX proof with successful cleanup remains required.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain
@@ -455,9 +469,12 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   DOC/DOCX attempts are separately sealed transport/tooling interruptions and
   do not repair or contradict F. The bridge runner is now implemented and
   tested, including the bounded re-enumeration wait and owner reconnect
-  fallback, but the approved Pixel is
-  currently absent; reconnect it and complete the bounded bridge DOC/DOCX proof
-  before considering a 55-flow run.
+  fallback. The Pixel reconnected; the latest bounded attempt exposed retry
+  and cleanup defects before any product assertions. Finish verification of
+  the excluded-tooling fixes, check for conflicting Maestro sessions without
+  stopping them, and complete a fresh bounded DOC/DOCX proof before considering
+  a 55-flow run. Exact current status and sealed recovery paths are in the
+  primary checkpoint.
   Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,

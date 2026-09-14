@@ -983,7 +983,9 @@ cleanup_selected_device() {
       dev.mobile.maestro \
       dev.mobile.maestro.test; do
       log_event "cleanup-force-stop:${package_name}"
-      if adb_selected shell am force-stop --user 0 "$package_name" \
+      # Inner recovery can drop the bridge endpoint. The exact USB owner remains
+      # the cleanup transport even when the forward/isolated connection is gone.
+      if adb_usb_selected shell am force-stop --user 0 "$package_name" \
           >> "$outer_evidence_root/force-stop.log" 2>&1; then
         command_status=0
       else

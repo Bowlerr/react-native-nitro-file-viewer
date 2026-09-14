@@ -421,6 +421,9 @@ fi
 if [[ "\${NFV_E2E_NORMAL_ADB_BRIDGE:-0}" != 1 ]]; then
   "$ADB_BIN" -P "$NFV_ADB_SERVER_PORT" -s "$device_serial" forward --no-rebind tcp:56001 tcp:5555
 fi
+if [[ "\${NFV_FAKE_INNER_DISCONNECT_BRIDGE:-0}" == 1 ]]; then
+  printf disconnected > "$NFV_FAKE_BRIDGE_STATE"
+fi
 if [[ "\${NFV_FAKE_INNER_HOLD:-0}" == 1 ]]; then
   printf 'running\n' > "$NFV_FAKE_INNER_LIFECYCLE"
   trap 'printf "terminated\\n" > "$NFV_FAKE_INNER_LIFECYCLE"; exit 143' TERM INT HUP
@@ -1180,7 +1183,7 @@ test('uses the normal ADB owner bridge while keeping the isolated runner transpo
     assert.match(adbLog, /^-P 5041 connect localhost:56001$/mu);
     assert.match(
       adbLog,
-      /^-P 5041 -s localhost:56001 shell am force-stop --user 0 nitrofileviewer.example$/mu
+      /^-P 5037 -s physical-test-device shell am force-stop --user 0 nitrofileviewer.example$/mu
     );
     assert.doesNotMatch(
       adbLog,
@@ -1197,6 +1200,31 @@ test('uses the normal ADB owner bridge while keeping the isolated runner transpo
     assert.match(outerResult, /^RESULT=TEST_PASSED$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
     assert.match(outerResult, /^LOCKS_RELEASED=1$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('cleans up through the USB owner after the inner runner loses its bridge', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, {
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_FAKE_INNER_DISCONNECT_BRIDGE: '1',
+      NFV_FAKE_INNER_STATUS: '42',
+    });
+    assert.equal(result.status, 42, `${result.stdout}\n${result.stderr}`);
+    const evidence = readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8');
+    assert.match(evidence, /^RESULT=FAILED$/mu);
+    assert.match(evidence, /^CLEANUP_RESULT=PASS$/mu);
+    assert.match(evidence, /^LOCKS_RELEASED=1$/mu);
+    assert.equal(readFileSync(harness.tcpState, 'utf8'), '0');
+    assert.equal(readFileSync(harness.forwardState, 'utf8'), 'none');
+    assert.doesNotMatch(
+      readFileSync(harness.adbLog, 'utf8'),
+      /^-P 5041 -s localhost:56001 shell am force-stop /mu
+    );
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

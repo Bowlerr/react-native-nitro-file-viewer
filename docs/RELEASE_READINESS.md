@@ -154,10 +154,21 @@ r27b runtime.
   passed USB, unlocked and offline preflight, but the isolated server acquired
   USB during the temporary TCP restart, removing the normal owner's transport.
   The attempt stopped before installation or flow execution; cleanup could
-  not verify TCP port zero, so its failed cleanup seal and locks are retained.
+  not verify TCP port zero; its failed cleanup seal remains immutable.
   Bridge clients now disable USB/emulator discovery (`ADB_USB=0`, `ADB_EMU=0`)
   without changing the normal owner's environment. Ownership regressions cover
-  the coordinator, standalone runner and Maestro children. A fresh bounded
+  the coordinator, standalone runner and Maestro children. Supplemental recovery
+  B restored USB-only state and quarantined the dead-owner locks. Fresh attempt
+  B connected and installed both exact APKs, then failed Maestro initialization
+  before product assertions. Its retry omitted bridge reconnect and cleanup
+  used the lost endpoint. Supplemental recovery C restored USB-only state and
+  quarantined B's stale locks without rewriting either failed seal. New
+  excluded-tooling fixes reconnect and recheck the pinned identity and clean up
+  through the normal USB owner; seven focused regressions and full verification
+  (858 tests across 83 files, plus package/fixture/native/dry-run checks) pass.
+  Check for unrelated active Maestro sessions before the
+  next run; never stop them. See the report for the likely upstream trigger.
+  A fresh bounded
   DOC/DOCX proof with verified USB-only cleanup is still required before a
   55-flow run; local tooling checks are not physical-device acceptance.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
