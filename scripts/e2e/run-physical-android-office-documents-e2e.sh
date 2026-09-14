@@ -655,6 +655,10 @@ bind_inner_evidence() {
   local report_name
   local required_line
   local required_line_count
+  local matrix_device_id=$physical_serial
+  if [[ "$normal_owner_bridge" == 1 ]]; then
+    matrix_device_id=$required_maestro_endpoint
+  fi
   if [[ ! -d "$inner_evidence_root" || -L "$inner_evidence_root" ||
         ! -f "$inner_evidence_root/evidence-tree-sha256.txt" ||
         -L "$inner_evidence_root/evidence-tree-sha256.txt" ||
@@ -816,7 +820,7 @@ bind_inner_evidence() {
       fi
     done
     if [[ $(grep -Fxc \
-        "Maestro matrix passed $expected_flow_count flows on $physical_serial with scope $maestro_scope." \
+        "Maestro matrix passed $expected_flow_count flows on $matrix_device_id with scope $maestro_scope." \
         "$outer_evidence_root/inner-runner.log" || true) != 1 ]]; then
       inner_binding_status=FLOW_COUNT_MISMATCH
       return 1

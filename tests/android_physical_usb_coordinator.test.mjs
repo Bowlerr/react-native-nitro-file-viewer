@@ -516,7 +516,12 @@ if [[ "$status" == 0 ]]; then
   fi
   "$NFV_E2E_NODE_BIN" "$NFV_FAKE_PROOF_HELPER" "$inner_root"
   "$NFV_E2E_NODE_BIN" "$NFV_FAKE_SEALER" "$inner_root" >/dev/null
-  printf 'Maestro matrix passed 7 flows on %s with scope android-office-documents.\n' "$device_serial"
+  matrix_device=$device_serial
+  if [[ "\${NFV_E2E_NORMAL_ADB_BRIDGE:-0}" == 1 ]]; then
+    matrix_device=localhost:56001
+  fi
+  matrix_device=\${NFV_FAKE_INNER_REPORTED_MATRIX_DEVICE:-$matrix_device}
+  printf 'Maestro matrix passed 7 flows on %s with scope android-office-documents.\n' "$matrix_device"
 else
   printf '%s\n' 'SCHEMA_VERSION=1' 'RESULT=FAILED_OR_INTERRUPTED' > "$inner_root/result.env"
   "$NFV_E2E_NODE_BIN" "$NFV_FAKE_SEALER" "$inner_root" >/dev/null
@@ -1200,6 +1205,26 @@ test('uses the normal ADB owner bridge while keeping the isolated runner transpo
     assert.match(outerResult, /^RESULT=TEST_PASSED$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
     assert.match(outerResult, /^LOCKS_RELEASED=1$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('rejects a bridge success summary naming the physical serial instead of its pinned endpoint', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, {
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_FAKE_INNER_REPORTED_MATRIX_DEVICE: 'physical-test-device',
+    });
+    assert.equal(result.status, 74, [result.stdout, result.stderr].join('\n'));
+    const evidence = readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8');
+    assert.match(evidence, /^RESULT=FAILED$/mu);
+    assert.match(evidence, /^PRIMARY_EXIT_STATUS=0$/mu);
+    assert.match(evidence, /^INNER_BINDING_STATUS=FLOW_COUNT_MISMATCH$/mu);
+    assert.match(evidence, /^CLEANUP_RESULT=PASS$/mu);
+    assert.match(evidence, /^LOCKS_RELEASED=1$/mu);
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

@@ -141,6 +141,22 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   and the seven-record launcher packet binds the observed overlap. This confirms
   overlap, not the exact driver-skip branch. A dedicated Maestro test window is
   required before another run; a brief idle gap between other tests is not enough.
+  After the earlier job and launcher ended, fresh bridge E completed all seven
+  inner flows: ordinary DOC/DOCX render/search, standard-password and Unicode
+  password cases, and fixture-source integrity. All five Maestro attempts passed
+  first time; seven reports and nine screenshots were retained. Exact installed
+  APK/helper, frozen npm, tooling-source and pre/post inputs passed, as did final
+  USB-only cleanup and lock release. The 72 read-only host observations recorded
+  no iOS overlap. The original outer result is nevertheless FAILED/exit 74:
+  its success-log check compared the bridge endpoint to the hardware serial.
+  Keep that seal unchanged. The bridge-aware comparison fix and additive evidence
+  reconciliation are recorded separately in the checkpoint; this metadata-only
+  defect does not justify repeating the seven device flows or promote COR-01.
+  The corrected binding function replays the retained proof successfully in an
+  additive packet, including a read-only inner copy. Independent review verified
+  every ledger entry and all nine screenshots. Four worker `signaled` exit-history
+  records remain unattributed; the bounded snapshots exclude Unicode flows and
+  cannot establish complete crash-free coverage.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain

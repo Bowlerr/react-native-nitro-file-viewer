@@ -30,7 +30,8 @@ r27b runtime.
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger
   `1453fa8fa99c6a247b7b62efbf2d00a596fcbff8fc1e6f29a475addb2b57feec`, with
   installed APK `43457d6d…` matching the frozen Package E host and npm binding.
-  PSS/RSS budget and trend checks failed; no release gate is promoted.
+  PSS/RSS family and lifecycle caps passed, but both conservative no-growth
+  trends failed; attribution remains unresolved and no release gate is promoted.
 - Prospective exact-current DOC/DOCX follow-up (`physical-usb-coordinator-docx-followup-20260910-d`)
   sealed and replayed 7/7 flows, 7 reports, 9 screenshots, and 16 flow-evidence
   files. Five scoped attempt diagnostics all passed with no timeout; exact APK,
@@ -79,9 +80,9 @@ r27b runtime.
   execution at the same forward race, and attempt E stopped during baseline
   normalization because the phone had been left in temporary TCP mode and did
   not re-enumerate USB within the guard window. These packets are
-  non-accepting diagnostics, not a repair of Package E run F. The latest
-  read-only probe found no Pixel in USB or normal ADB, so the bounded bridge
-  proof remains pending reconnection.
+  non-accepting diagnostics, not a repair of Package E run F. The Sep10
+  read-only probe found no Pixel in USB or normal ADB; the current connection
+  and later bridge proof are recorded in the primary checkpoint.
 - The primary checkpoint is
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`; historical
   candidates and sealed failures remain immutable.
@@ -173,9 +174,19 @@ r27b runtime.
   assertions; four bridge recoveries, final USB-only cleanup and lock release
   passed. Preserve the sealed attempt and obtain a dedicated Maestro window
   before retrying; an idle-gap preflight alone cannot prevent a later overlap.
-  A fresh bounded
-  DOC/DOCX proof with verified USB-only cleanup is still required before a
-  55-flow run; local tooling checks are not physical-device acceptance.
+  After that iOS job and its launcher ended, fresh bridge E passed all seven
+  inner flows with five first-attempt Maestro passes, seven reports and nine
+  screenshots. Exact installed app/helper, source/input checks and USB-only
+  cleanup passed; 72 host observations recorded no iOS overlap. The outer seal
+  remains FAILED: its final log comparison expected the hardware serial instead
+  of the correctly reported bridge endpoint. The excluded coordinator fix and
+  additive reconciliation are tracked in the checkpoint; do not rewrite that
+  original seal or rerun the device solely for this metadata mismatch.
+  The corrected binding function independently replays the saved seven-flow
+  proof in an additive packet with a read-only inner copy; original bytes and
+  modes remain unchanged. This closes the bounded bridge-proof prerequisite,
+  not COR-01 or the full matrix. Four worker `signaled` exit-history records
+  remain unattributed; bounded snapshots are not complete crash-free evidence.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real
