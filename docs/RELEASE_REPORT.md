@@ -110,8 +110,15 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   re-enumeration wait, attempt C stopped at the same forward race and attempt
   E stopped during baseline normalization after the phone remained in
   temporary TCP mode. They are diagnostics only and do not explain or replace
-  the two historical Package E DOCX timeouts. The latest read-only probe finds
-  no Pixel in USB or normal ADB, so the bounded bridge proof is still pending.
+  the two historical Package E DOCX timeouts. On 2026-09-14 the Pixel passed
+  USB/unlocked/offline preflight, but ADB logs showed the isolated server
+  acquiring USB during the temporary TCP restart. The attempt stopped before
+  installation or product assertions; TCP-zero cleanup was unverified and
+  locks remain retained. The bridge now disables USB/emulator discovery in
+  isolated ADB and Maestro children while preserving the normal owner's USB
+  environment. Regression coverage checks those boundaries, including the
+  standalone runner. Physical proof and successful cleanup remain pending;
+  the failed sealed attempt is not replaced or promoted by this tooling fix.
 - These refreshes update evidence only. The release remains HOLD at 7 PASS /
   31 PARTIAL / 4 OPEN; physical iOS matrices, broader Android matrices,
   licensing, public native resolution, signing and publication approval remain

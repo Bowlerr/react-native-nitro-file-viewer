@@ -68,6 +68,14 @@ if [[ "$normal_owner_bridge" != 0 && "$normal_owner_bridge" != 1 ]]; then
   echo 'NFV_E2E_NORMAL_ADB_BRIDGE must be 0 or 1' >&2
   exit 64
 fi
+# Only the normal server may discover USB in bridge mode, including after an
+# adbd restart. Keep this environment scoped away from the normal owner.
+isolated_adb_usb=${ADB_USB-1}
+isolated_adb_emu=${ADB_EMU-1}
+if [[ "$normal_owner_bridge" == 1 ]]; then
+  isolated_adb_usb=0
+  isolated_adb_emu=0
+fi
 if [[ -n ${NFV_E2E_BRIDGE_DEVICE_ID:-} &&
       ${NFV_E2E_BRIDGE_DEVICE_ID} != "$required_maestro_endpoint" ]]; then
   echo "NFV_E2E_BRIDGE_DEVICE_ID must be $required_maestro_endpoint" >&2
@@ -321,7 +329,8 @@ log_event() {
 }
 
 adb_global() {
-  "$adb_bin" -P "$required_adb_port" "$@"
+  ADB_USB="$isolated_adb_usb" ADB_EMU="$isolated_adb_emu" \
+    "$adb_bin" -P "$required_adb_port" "$@"
 }
 
 adb_owner_global() {
@@ -335,12 +344,12 @@ adb_owner_selected() {
 adb_selected() {
   if [[ "$normal_owner_bridge" == 1 ]]; then
     if (( bridge_connected == 1 )); then
-      "$adb_bin" -P "$required_adb_port" -s "$required_maestro_endpoint" "$@"
+      adb_global -s "$required_maestro_endpoint" "$@"
     else
       adb_owner_selected "$@"
     fi
   else
-    "$adb_bin" -P "$required_adb_port" -s "$physical_serial" "$@"
+    adb_global -s "$physical_serial" "$@"
   fi
 }
 
@@ -1572,6 +1581,8 @@ trap 'queue_runner_launch_signal HUP 129' HUP
 trap 'queue_runner_launch_signal INT 130' INT
 trap 'queue_runner_launch_signal TERM 143' TERM
 ADB_BIN="$adb_bin" \
+ADB_USB="$isolated_adb_usb" \
+ADB_EMU="$isolated_adb_emu" \
 ADB_SERVER_SOCKET="$required_adb_socket" \
 MAESTRO_BIN="$maestro_bin" \
 NFV_ADB_SERVER_PORT="$required_adb_port" \

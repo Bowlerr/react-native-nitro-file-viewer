@@ -900,6 +900,10 @@ if (args.slice(0, 4).join(' ') !== '-P 5041 -s localhost:56001') {
   process.stderr.write('normal-owner bridge must use the isolated localhost endpoint\n');
   process.exit(97);
 }
+if (process.env.ADB_USB !== '0' || process.env.ADB_EMU !== '0') {
+  process.stderr.write('bridge ADB must not discover USB or emulators\n');
+  process.exit(98);
+}
 const command = args.slice(4);
 if (command.includes('wait-for-device')) process.exit(0);
 if (command.join(' ') === 'shell am get-current-user') process.stdout.write('0\n');
@@ -918,6 +922,10 @@ const testOutput = after('--test-output-dir');
 const reportName = after('--test-suite-name');
 const flowPath = args.at(-1);
 const counterPath = process.env.NFV_FAKE_MAESTRO_COUNTER;
+if (process.env.ADB_USB !== '0' || process.env.ADB_EMU !== '0') {
+  process.stderr.write('bridge Maestro must inherit discovery isolation\n');
+  process.exit(98);
+}
 const count = existsSync(counterPath) ? Number.parseInt(readFileSync(counterPath, 'utf8'), 10) : 0;
 writeFileSync(counterPath, String(count + 1));
 mkdirSync(dirname(output), { recursive: true });

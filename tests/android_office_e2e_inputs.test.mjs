@@ -89,13 +89,19 @@ if (args[0] === '-Z1') {
     adbPath,
     String.raw`#!/usr/bin/env node
 const args = process.argv.slice(2);
-if (args.slice(0, 4).join(' ') !== '-P 5041 -s physical-test-device') {
+const bridge = process.env.NFV_E2E_NORMAL_ADB_BRIDGE === '1';
+const endpoint = bridge ? 'localhost:56001' : 'physical-test-device';
+if (bridge && (process.env.ADB_USB !== '0' || process.env.ADB_EMU !== '0')) {
+  process.stderr.write('bridge discovery isolation missing\n');
+  process.exit(98);
+}
+if (args.slice(0, 4).join(' ') !== '-P 5041 -s ' + endpoint) {
   process.stderr.write('isolated ADB prefix missing\n');
   process.exit(97);
 }
 const command = args.slice(4);
 if (command[0] === 'get-state') process.stdout.write('device\n');
-else if (command[0] === 'get-serialno') process.stdout.write('physical-test-device\n');
+else if (command[0] === 'get-serialno') process.stdout.write(endpoint + '\n');
 else if (command[0] === 'shell' && command[1] === 'getprop') {
   const property = command[2];
   const values = {
@@ -304,6 +310,37 @@ test('rejects unsafe or missing candidate tarballs', () => {
       );
     }
   } finally {
+    rmSync(harness.temporaryRoot, { force: true, recursive: true });
+  }
+});
+
+test('standalone bridge runner disables discovery before its first ADB call', () => {
+  const harness = createHarness();
+  const runId = `device-free-bridge-inputs-${String(process.pid)}`;
+  const evidenceRoot = join(
+    projectRoot,
+    '.artifacts',
+    `android-office-document-physical-test-device-${runId}`
+  );
+  try {
+    const result = run(harness, {
+      ADB_USB: '1',
+      ADB_EMU: '1',
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_E2E_BRIDGE_DEVICE_ID: 'localhost:56001',
+      NFV_E2E_CANDIDATE_TARBALL: harness.candidatePath,
+      NFV_E2E_RUN_ID: runId,
+      NFV_E2E_UNICODE_INPUT_APK: harness.helperPath,
+    });
+    // Reach the intentional fake install refusal, not a transport/identity error.
+    assert.equal(result.status, 42, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /synthetic install refusal/u);
+    assert.match(
+      readFileSync(join(evidenceRoot, 'adb-transport.env'), 'utf8'),
+      /^NORMAL_OWNER_BRIDGE=1$/mu
+    );
+  } finally {
+    rmSync(evidenceRoot, { force: true, recursive: true });
     rmSync(harness.temporaryRoot, { force: true, recursive: true });
   }
 });

@@ -140,6 +140,13 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.NFV_FAKE_ADB_LOG, args.join(' ') + '\n');
 const normalOwnerBridge = process.env.NFV_E2E_NORMAL_ADB_BRIDGE === '1';
 const isNormalOwner = args[0] === '-P' && args[1] === '5037';
+if (normalOwnerBridge && process.env.NFV_FAKE_REQUIRE_BRIDGE_DISCOVERY_ISOLATION === '1') {
+  const discoveryDisabled = process.env.ADB_USB === '0' && process.env.ADB_EMU === '0';
+  if (isNormalOwner ? process.env.ADB_USB === '0' : !discoveryDisabled) {
+    process.stderr.write('bridge USB ownership isolation violated\n');
+    process.exit(98);
+  }
+}
 if (args[0] !== '-P' || (args[1] !== '5041' && !(normalOwnerBridge && isNormalOwner))) {
   process.stderr.write('isolated ADB port missing\n');
   process.exit(97);
@@ -402,6 +409,9 @@ process.stdout.write(digest + '  ' + file + '\n');
     `#!/usr/bin/env bash
 set -euo pipefail
 device_serial=$1
+if [[ "\${NFV_FAKE_REQUIRE_BRIDGE_DISCOVERY_ISOLATION:-0}" == 1 ]]; then
+  [[ "\${ADB_USB:-}" == 0 && "\${ADB_EMU:-}" == 0 ]] || exit 98
+fi
 reported_app_sha=\${NFV_E2E_EXPECTED_APP_APK_SHA256}
 reported_helper_sha=\${NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256}
 reported_candidate_sha=\${NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256}
@@ -1150,7 +1160,12 @@ test('rejects inner evidence that drifts from an explicitly pinned identity', ()
 test('uses the normal ADB owner bridge while keeping the isolated runner transport', () => {
   const harness = createHarness();
   try {
-    const result = run(harness, { NFV_E2E_NORMAL_ADB_BRIDGE: '1' });
+    const result = run(harness, {
+      NFV_E2E_NORMAL_ADB_BRIDGE: '1',
+      NFV_FAKE_REQUIRE_BRIDGE_DISCOVERY_ISOLATION: '1',
+      ADB_USB: '1',
+      ADB_EMU: '1',
+    });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     const adbLog = readFileSync(harness.adbLog, 'utf8');
     assert.match(adbLog, /^-P 5037 start-server$/mu);

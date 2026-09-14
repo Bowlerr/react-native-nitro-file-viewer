@@ -183,6 +183,13 @@ if (androidScope && !dryRun) {
   }
 }
 
+if (normalOwnerBridge) {
+  // Apply to ADB and Maestro children, including implicit server restarts.
+  // The normal USB owner is managed by the parent coordinator, not this process.
+  process.env.ADB_USB = '0';
+  process.env.ADB_EMU = '0';
+}
+
 let physicalAndroidForwardCreated = false;
 class SelectedAndroidTransportError extends Error {}
 process.once('exit', () => {

@@ -150,11 +150,16 @@ r27b runtime.
   The later exact-current `android-release-all` packets e/f/g and the first two
   normal-owner bridge attempts are separately sealed transport/tooling
   interruptions and do not repair or contradict F. The bridge implementation
-  is committed in the npm-excluded runner, but the approved Pixel is currently
-  absent; reconnect it and complete the bounded DOC/DOCX bridge proof before
-  considering a 55-flow run. The pre-forward re-enumeration wait and bounded
-  owner `adb reconnect device` fallback are covered by 22/22 coordinator tests
-  but have not yet produced a product assertion on the physical device.
+  remains limited to npm-excluded tooling. On 2026-09-14 the approved Pixel
+  passed USB, unlocked and offline preflight, but the isolated server acquired
+  USB during the temporary TCP restart, removing the normal owner's transport.
+  The attempt stopped before installation or flow execution; cleanup could
+  not verify TCP port zero, so its failed cleanup seal and locks are retained.
+  Bridge clients now disable USB/emulator discovery (`ADB_USB=0`, `ADB_EMU=0`)
+  without changing the normal owner's environment. Ownership regressions cover
+  the coordinator, standalone runner and Maestro children. A fresh bounded
+  DOC/DOCX proof with verified USB-only cleanup is still required before a
+  55-flow run; local tooling checks are not physical-device acceptance.
   Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
   longer the blocker. Remaining Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real

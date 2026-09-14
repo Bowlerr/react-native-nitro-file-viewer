@@ -71,6 +71,9 @@ if [[ "$normal_owner_bridge" == 1 ]]; then
     echo "NFV_E2E_NORMAL_ADB_BRIDGE=1 requires the physical localhost:56001 bridge" >&2
     exit 64
   fi
+  # This process and its children use only the isolated localhost transport.
+  # Prevent an implicit server start from competing with the USB owner.
+  export ADB_USB=0 ADB_EMU=0
 else
   bridge_device_id=
 fi
