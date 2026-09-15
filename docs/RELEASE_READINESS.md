@@ -116,6 +116,14 @@ are spent; they must not be retried or interpreted as acceptance runs.
 No memory-growth fix or gate promotion is established. All 354 package payloads
 and native identities remain frozen; no engine was rebuilt.
 
+An additional offline field inspection of the same heaps found six closed text
+adapters, logically empty page caches/pending maps and closed readers with invalid
+descriptors in each snapshot. The six distinct page-offset arrays total 14,688
+element bytes per snapshot. This narrows the memory investigation: large retained
+page contents are not supported by these fields, while native ownership and
+causal memory-growth attribution remain open. Evidence is retained at
+`.artifacts/closed-text-payload-20260915-a`; no new device test or gate change.
+
 ## Exact-current evidence refresh — 2026-09-10
 
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger

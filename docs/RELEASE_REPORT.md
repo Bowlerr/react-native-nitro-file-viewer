@@ -201,6 +201,17 @@ Exact hashes and evidence paths are in the primary checkpoint's
 `.artifacts/ownership-six-root-analysis-20260915-a`. Engines and frozen Package E
 are unchanged, and the completed DOC/DOCX checks were not repeated.
 
+Further offline field inspection of those same two heaps found all six retained
+text adapters closed, with logically empty page caches and pending-page maps.
+Their readers were closed and file descriptors invalid. Each document retained
+306 page offsets (2,448 element bytes); the six distinct arrays total 14,688
+element bytes per snapshot. RecyclerView adapters were null, with no children,
+cached views or attached scrap. This does not account for backing-array contents,
+all holder references, native allocations or the complete retained subgraph.
+It does not support large retained page contents as the memory-growth explanation
+in these snapshots. Evidence: `.artifacts/closed-text-payload-20260915-a`.
+No additional device run, product fix, package change or gate promotion occurred.
+
 ## Exact-current refresh — 2026-09-10
 
 - The approved Pixel 7a diagnostic used an isolated weak-wrapper host based on
