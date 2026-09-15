@@ -479,11 +479,17 @@ export async function collectRetainedRun({
     return result;
   } catch (error) {
     barrier.abort();
-    await persist('failure', {
-      message: error instanceof Error ? error.message : String(error),
-      completedSamples: samples.length,
-      barrier: barrier.snapshot(),
-    });
+    try {
+      await persist('failure', {
+        message: error instanceof Error ? error.message : String(error),
+        completedSamples: samples.length,
+        barrier: barrier.snapshot(),
+      });
+    } catch {
+      // A failed write poisons the evidence writer. Preserve the original
+      // collection/storage error even when its failure record cannot be saved.
+      // The caller still owns failed sealing; never resume or report success.
+    }
     throw error;
   }
 }

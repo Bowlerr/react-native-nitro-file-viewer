@@ -93,6 +93,21 @@ holds the deduplicated actionable backlog and decision dependencies.
 No gate is promoted, no artifact is repacked or rebuilt, and no signing or
 publication approval is implied by this documentation-only refresh.
 
+## Collector reliability correction — 2026-09-15
+
+The excluded retained-memory collector now preserves the original collection or
+storage error if saving its failure report also fails. Four regression tests
+cover error masking, complete collection with the real evidence writer, and
+early/final destination loss without a false complete seal. Focused verification
+passed 97 tests; the single full verification passed 923 tests across 83 files,
+with zero failures. Logs and source-bound results are retained at
+`.artifacts/memory-collector-error-preservation-20260915-a/sealed-success`.
+
+This is a test-tooling correction, not a product memory-growth fix or proof of
+the historical SSD failure cause. No device tests were repeated. All 354 frozen
+package payloads, npm/SBOM identities and gate states remain unchanged; no engine
+or consumer rebuild is required.
+
 ## Exact-current refresh — 2026-09-10
 
 - The approved Pixel 7a diagnostic used an isolated weak-wrapper host based on

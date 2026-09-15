@@ -57,6 +57,14 @@ or rerun successful flows merely to reconstruct missing historical causality.
 The primary checkpoint maps the 35 unresolved gates to shared blockers and owners;
 they are not 35 confirmed product defects.
 
+The excluded memory collector's secondary-write error masking is corrected:
+97 focused tests and one full verification (923 tests across 83 files) pass.
+The source-bound batch is retained at
+`.artifacts/memory-collector-error-preservation-20260915-a/sealed-success`.
+This does not resolve product memory growth, establish historical SSD causality,
+or promote a gate. No physical-device tests or native/consumer rebuilds were run;
+all frozen package payloads and npm/SBOM identities remain unchanged.
+
 ## Exact-current evidence refresh — 2026-09-10
 
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger

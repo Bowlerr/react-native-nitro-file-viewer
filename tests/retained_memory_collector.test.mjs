@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { mkdtemp, realpath, rename, readFile, readdir, chmod, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createEvidenceWriter } from '../scripts/repository/android/retained-memory/evidence-writer.mjs';
 import {
   collectRetainedRun,
   parseMemory,
@@ -359,6 +364,97 @@ test('raw hierarchy persistence failure stops before parsing, further observatio
   assert.equal(f.records[0].record.message, failure.message);
   assert.equal(f.records[0].record.completedSamples, 0);
 });
+
+test('failure-report persistence cannot replace the original collector error', async () => {
+  const f = fake();
+  const original = Object.assign(new Error('synthetic command timeout'), { code: 'ETIMEDOUT' });
+  const reporting = Object.assign(new Error('synthetic unavailable evidence volume'), { code: 'ENOSPC' });
+  const writes = [];
+  f.options.client.text = async () => { throw original; };
+  f.options.persist = async (name, record) => {
+    writes.push({ name, record });
+    throw reporting;
+  };
+  await assert.rejects(collectRetainedRun(f.options), error => error === original);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].name, 'failure');
+  assert.equal(writes[0].record.completedSamples, 0);
+  assert.equal(writes[0].record.barrier.phase, 'failed');
+});
+
+async function diskWriter(t) {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'nfv-collector-disk-')));
+  const writer = await createEvidenceWriter({ root, runId });
+  t.after(async () => {
+    // Only the fresh synthetic test directory is writable/removable here.
+    for (const name of await readdir(root)) await chmod(path.join(root, name), 0o700);
+    await rm(root, { recursive: true });
+  });
+  return writer;
+}
+
+async function replayDiskSeal(writer, seal) {
+  const bytes = await readFile(path.join(writer.directory, 'ledger.json'));
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  assert.equal(hash(bytes), seal.ledgerSha256);
+  const ledger = JSON.parse(bytes);
+  assert.equal(ledger.status, seal.status);
+  for (const record of ledger.records) {
+    const saved = await readFile(path.join(writer.directory, record.name));
+    assert.equal(saved.length, record.bytes);
+    assert.equal(hash(saved), record.sha256);
+  }
+  assert.deepEqual((await readdir(writer.directory)).sort(),
+    [...ledger.records.map(record => record.name), 'ledger.json', 'seal.json'].sort());
+  return ledger;
+}
+
+test('complete fake host composes with real durable writer and replays all 55 samples and acknowledgements', async t => {
+  const f = fake(), writer = await diskWriter(t), persist = f.options.persist;
+  f.options.persist = async (name, record) => {
+    await writer.persist(name, record);
+    await persist(name, record);
+  };
+  const result = await collectRetainedRun(f.options);
+  assert.equal(result.warmupSamples, 5);
+  assert.equal(result.measuredSamples, 50);
+  assert.equal(result.releaseAcceptance, false);
+  const seal = await writer.seal({ status: 'complete' });
+  const ledger = await replayDiskSeal(writer, seal);
+  assert.equal(ledger.records.filter(record => /^sample-\d+\.json$/.test(record.name)).length, 55);
+  assert.equal(ledger.records.filter(record => /^ack-\d+\.json$/.test(record.name)).length, 55);
+  assert.equal(ledger.records.filter(record => record.name === 'final.json').length, 1);
+  assert.equal(ledger.records.some(record => record.name === 'failure.json'), false);
+});
+
+for (const interruptedRecord of ['hierarchy-observation-000001', 'final']) {
+  test(`real writer destination loss at ${interruptedRecord} preserves original error and never seals complete`, async t => {
+    const f = fake(), writer = await diskWriter(t), persist = f.options.persist;
+    const detached = writer.directory + '-detached';
+    const names = [];
+    let original;
+    f.options.persist = async (name, record) => {
+      names.push(name);
+      if (name === interruptedRecord) await rename(writer.directory, detached);
+      try { await writer.persist(name, record); }
+      catch (error) { if (name === interruptedRecord) original = error; throw error; }
+      await persist(name, record);
+    };
+    try {
+      await assert.rejects(collectRetainedRun(f.options), error => error === original && error.code === 'ENOENT');
+    } finally {
+      await rename(detached, writer.directory);
+    }
+    assert.deepEqual(names.slice(-2), [interruptedRecord, 'failure']);
+    if (interruptedRecord.startsWith('hierarchy-')) assert.equal(f.calls.length, 1);
+    await assert.rejects(writer.seal({ status: 'complete' }));
+    const seal = await writer.seal({ status: 'failed' });
+    const ledger = await replayDiskSeal(writer, seal);
+    assert.equal(ledger.records.some(record => record.name === 'final.json'), false);
+    assert.equal(ledger.records.filter(record => /^sample-\d+\.json$/.test(record.name)).length,
+      interruptedRecord === 'final' ? 55 : 0);
+  });
+}
 
 test('delayed raw hierarchy persistence remains inside the existing open deadline', async () => {
   const f = fake(), persist = f.options.persist;
