@@ -62,10 +62,10 @@ Both failures are retained. Explicit desktop-Java tool resolution and the pinned
 native packaging CLI complete the cache; the separate offline build passes in
 7m13s, with 213 executed and ten up-to-date tasks. No engine is rebuilt.
 
-| Unsigned output | Bytes | SHA-256 |
-| --- | ---: | --- |
-| APK | 1,382,481,668 | `3e1c855308bfbd6936dc2b5040b479eb71d89233fde18f837544382822c7d2e9` |
-| AAB | 479,809,771 | `616af4a503f18fe31fc0a614d821ac2664d94cf1a76fb7bd11a3552386c8b1c6` |
+| Unsigned output |         Bytes | SHA-256                                                            |
+| --------------- | ------------: | ------------------------------------------------------------------ |
+| APK             | 1,382,481,668 | `3e1c855308bfbd6936dc2b5040b479eb71d89233fde18f837544382822c7d2e9` |
+| AAB             |   479,809,771 | `616af4a503f18fe31fc0a614d821ac2664d94cf1a76fb7bd11a3552386c8b1c6` |
 
 Both outputs pass declared-fixture filename exclusion, R8/name-bound JNI,
 packaged Hermes/source binding and strict r27b composite verification across
@@ -154,7 +154,7 @@ or consumer rebuild is required.
 ## Six-cycle diagnostic tooling — 2026-09-15
 
 A separate, fixed six-cycle text ownership protocol and isolated host overlay
-are prepared to investigate unresolved memory growth. This is not a USB recovery
+were prepared to investigate unresolved memory growth. This is not a USB recovery
 retest or a shortened acceptance run: the existing 55-cycle protocol and all
 memory thresholds remain unchanged. The collector now rejects a terminal
 acknowledgement with a different process identity before saving it. Two failing
@@ -181,8 +181,25 @@ diagnostic APK build is claimed by this tooling batch. A subsequent isolated
 diagnostic APK build and static binding are retained separately at
 `.artifacts/ownership-six-cycle-20260915-a/sealed-diagnostic-apk` (32 records,
 ledger `f5ff20fbf0aa872ddf75f7bbdcb73162f4ad1c37ec79b97e076275b9106a12b5`).
-Guarded live hooks, scoped cleanup approval and a fresh registration remain;
-there has been no six-cycle device run or memory-growth fix. Engines are unchanged.
+The separately registered Pixel run subsequently completed all six cycles,
+with six durable sample/acknowledgement pairs, 31 journal records and unchanged
+process/APK identity. Its 269-record seal (`ad90eac6…`) independently replays.
+Two separately approved managed heaps then completed and passed independent
+1,186-record capture replay (`a0e766ed…`). The capture's successful outer return
+was verified; neither the run nor the captures may be retried.
+
+In each heap, all six detached `NitroViewerLayout` instances have a reported
+strong path from `JNI_GLOBAL` through `HybridNitroFileViewer.container`; all six
+detached `PagedTextView` instances follow through `ViewGroup.mChildren[0]`.
+All targets are represented and all three live positive controls have paths.
+The analyzer matches its retained nine-file checksum inventory and eight prior
+control dependencies. This establishes a managed retaining path, not the native
+owner behind the JNI reference, Hermes/GC completion, or the cause of canonical
+PSS/RSS growth. No memory-growth fix or gate promotion is claimed.
+Exact hashes and evidence paths are in the primary checkpoint's
+`activeWork.currentPairedCapture`; local analyses are under
+`.artifacts/ownership-six-root-analysis-20260915-a`. Engines and frozen Package E
+are unchanged, and the completed DOC/DOCX checks were not repeated.
 
 ## Exact-current refresh — 2026-09-10
 
@@ -627,11 +644,13 @@ there has been no six-cycle device run or memory-growth fix. Engines are unchang
   PSS/RSS growth cause, a production fix, or proof of Hermes collection.
   The sealed baseline/weak comparison retains 55 versus 14 detached instances
   per custom class; probe and collector/transport differences prevent
-  wrapper-only attribution. The missing baseline managed-root observation
-  remains a prospective diagnostic, with current execution state recorded in
-  the primary checkpoint, under
-  `.artifacts/retained-memory-baseline-comparison-20260914-a/PROTOCOL.md`;
-  existing comparison results are sealed in that packet's `RESULTS.md`.
+  wrapper-only attribution. The new completed six-cycle baseline now supplies
+  the missing managed-root observation: six containers/text views in each heap
+  are strongly reachable through JNI-global-rooted `HybridNitroFileViewer`
+  instances. This does not identify the native owner or establish a matched
+  wrapper-only causal comparison. The historical comparison protocol/results
+  remain unchanged under `.artifacts/retained-memory-baseline-comparison-20260914-a`;
+  the primary checkpoint binds the new run, paired captures and analyses.
   Exact evidence paths, hashes, and current recovery status are recorded in
   `.artifacts/repository-hygiene/current/RELEASE_STATE.json`. PERF-02 and
   LIFE-01 remain PARTIAL; the frozen npm and native identities are unchanged.
