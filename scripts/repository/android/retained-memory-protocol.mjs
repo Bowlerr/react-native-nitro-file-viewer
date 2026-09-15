@@ -21,6 +21,15 @@ function timestamp(value) {
 // The adapter must call every transition from actual host acknowledgements and
 // an injected monotonic clock. A timer alone must never authorize reopening.
 export function createRetainedMemoryBarrier({ runId, processIdentity }) {
+  return createBarrier({ runId, processIdentity }, false);
+}
+
+// Fixed, diagnostic-only ownership workload. Never a shorter acceptance run.
+export function createOwnershipDiagnosticBarrier({ runId, processIdentity }) {
+  return createBarrier({ runId, processIdentity }, true);
+}
+
+function createBarrier({ runId, processIdentity }, ownershipDiagnostic) {
   requireValue(
     typeof runId === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(runId),
     'invalid run identity'
@@ -116,6 +125,7 @@ export function createRetainedMemoryBarrier({ runId, processIdentity }) {
         const record = Object.freeze({
           cycle,
           phase:
+            ownershipDiagnostic ? 'diagnostic' :
             cycle <= RETAINED_MEMORY_PROTOCOL.warmupCycles
               ? 'warmup'
               : 'measured',
@@ -126,7 +136,7 @@ export function createRetainedMemoryBarrier({ runId, processIdentity }) {
         });
         records.push(record);
         cycle += 1;
-        phase = cycle > 55 ? 'complete' : 'open';
+        phase = cycle > (ownershipDiagnostic ? 6 : 55) ? 'complete' : 'open';
         return record;
       });
     },

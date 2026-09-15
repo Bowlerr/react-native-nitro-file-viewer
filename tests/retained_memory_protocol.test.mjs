@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createRetainedMemoryBarrier,
+  createOwnershipDiagnosticBarrier,
   evaluateRetainedMemoryTrend,
 } from '../scripts/repository/android/retained-memory-protocol.mjs';
 
@@ -14,6 +15,35 @@ const input = (cycle, atMs, extra = {}) => ({
   cycle,
   atMs,
   ...extra,
+});
+
+test('ownership barrier completes exactly six diagnostic cycles without changing acceptance defaults', () => {
+  const short = createOwnershipDiagnosticBarrier(identity);
+  const full = createRetainedMemoryBarrier({ ...identity, cycles: 6, ownershipDiagnostic: true });
+  for (let cycle = 1; cycle <= 6; cycle++) {
+    for (const barrier of [short, full]) {
+      const time = cycle * 20_000;
+      barrier.close(input(cycle, time, { cleanupComplete: true }));
+      barrier.beginSample(input(cycle, time + 10_000, { hostStillClosed: true }));
+      barrier.completeSample(input(cycle, time + 10_050, { hostStillClosed: true, coverageComplete: true }));
+      barrier.acknowledge(input(cycle, time + 10_100, { hostStillClosed: true }));
+    }
+  }
+  assert.equal(short.snapshot().phase, 'complete');
+  assert.equal(full.snapshot().phase, 'open');
+  assert.equal(short.snapshot().records.length, 6);
+  assert(short.snapshot().records.every(r => r.phase === 'diagnostic'));
+  assert.equal(full.snapshot().records.filter(r => r.phase === 'measured').length, 1);
+  assert.throws(() => short.close(input(7, 140_000, { cleanupComplete: true })));
+  assert.throws(() => evaluateRetainedMemoryTrend(Array(6).fill(0)), /50 measurements/u);
+});
+
+test('ownership diagnostic retains ten-second delay and irreversible abort', () => {
+  const barrier = createOwnershipDiagnosticBarrier(identity);
+  barrier.close(input(1, 0, { cleanupComplete: true }));
+  assert.throws(() => barrier.beginSample(input(1, 9999, { hostStillClosed: true })), /ten-second/u);
+  assert.equal(barrier.snapshot().phase, 'failed');
+  assert.throws(() => barrier.beginSample(input(1, 10_000, { hostStillClosed: true })));
 });
 
 test('55 complete cycles retain five warmups and fifty measured barriers', () => {

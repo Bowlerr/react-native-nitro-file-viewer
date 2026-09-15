@@ -54,6 +54,7 @@ const STRINGS = new Set([
   'fixture',
   'sample_phase',
   'native_cleanup_scope',
+  'protocol',
 ]);
 function requireValue(ok, message) {
   if (!ok) throw new Error(message);
@@ -169,7 +170,7 @@ export function nodesFromXml(raw) {
   );
   return nodes;
 }
-function fieldsFromLine(line, expected) {
+function fieldsFromLine(line, expected, ownershipDiagnostic) {
   requireValue(
     line.length <= 8192 && /^NFV_LIFECYCLE /u.test(line) &&
       !/[^\x20-\x7e]/u.test(line),
@@ -187,7 +188,11 @@ function fieldsFromLine(line, expected) {
     fields[match[1]] = match[2];
   }
   requireValue(fields.result !== 'failed', 'host reported failed');
-  const schema = SCHEMAS[fields.result];
+  let schema = SCHEMAS[fields.result];
+  if (schema && ownershipDiagnostic && fields.result !== 'starting') {
+    schema = [...schema.filter(key => !['warmup_cycles', 'measured_cycles'].includes(key)), 'protocol'];
+    if (fields.result === 'complete') schema.push('diagnostic_cycles');
+  }
   requireValue(
     schema &&
       JSON.stringify(Object.keys(fields).sort()) ===
@@ -195,15 +200,17 @@ function fieldsFromLine(line, expected) {
     'unexpected lifecycle result or field schema'
   );
   if (fields.result === 'starting') return fields;
+  if (ownershipDiagnostic) requireValue(fields.protocol === 'ownership6', 'wrong ownership protocol');
   requireValue(
     fields.run === expected.runId && fields.fixture === expected.fixture,
     'foreign run or fixture'
   );
   for (const key of Object.keys(fields))
     if (!STRINGS.has(key)) fields[key] = integer(fields[key]);
-  requireValue(fields.cycles === 55, 'wrong cycle count');
+  const cycles = ownershipDiagnostic ? 6 : 55;
+  requireValue(fields.cycles === cycles, 'wrong cycle count');
   if (['running', 'open', 'closed'].includes(fields.result)) {
-    requireValue(fields.cycle >= 1 && fields.cycle <= 55, 'cycle out of range');
+    requireValue(fields.cycle >= 1 && fields.cycle <= cycles, 'cycle out of range');
     requireValue(
       fields.acknowledged_cycles === fields.cycle - 1,
       'inconsistent acknowledged cycles'
@@ -217,7 +224,7 @@ function fieldsFromLine(line, expected) {
     );
   }
   if (fields.result !== 'running') {
-    const count = fields.result === 'baseline' ? 0 : fields.result === 'complete' ? 55 : fields.cycle - (fields.result === 'open' ? 1 : 0);
+    const count = fields.result === 'baseline' ? 0 : fields.result === 'complete' ? cycles : fields.cycle - (fields.result === 'open' ? 1 : 0);
     requireValue(
       fields.fixture_cleanup_acks === count &&
         fields.cache_zero_acks === count &&
@@ -233,7 +240,7 @@ function fieldsFromLine(line, expected) {
   }
   if (fields.result === 'closed' || fields.result === 'open') {
     requireValue(
-      fields.sample_phase === (fields.cycle <= 5 ? 'warmup' : 'measured'),
+      fields.sample_phase === (ownershipDiagnostic ? 'diagnostic' : fields.cycle <= 5 ? 'warmup' : 'measured'),
       'wrong sample phase'
     );
     requireValue(
@@ -243,10 +250,10 @@ function fieldsFromLine(line, expected) {
   }
   if (fields.result === 'complete') {
     requireValue(
-      fields.warmup_cycles === 5 &&
-        fields.measured_cycles === 50 &&
-        fields.acknowledged_cycles === 55 &&
-        COUNTS.every((key) => fields[key] === 55) &&
+      (ownershipDiagnostic ? fields.diagnostic_cycles === 6 :
+        fields.warmup_cycles === 5 && fields.measured_cycles === 50) &&
+        fields.acknowledged_cycles === cycles &&
+        COUNTS.every((key) => fields[key] === cycles) &&
         fields.native_cleanup_scope === 'known_viewer_cache_dirs',
       'incomplete lifecycle totals'
     );
@@ -255,6 +262,17 @@ function fieldsFromLine(line, expected) {
 }
 
 export function parseRetainedHierarchy(raw, expected) {
+  return parseHierarchy(raw, expected, false);
+}
+
+// Explicit protocol marker and fixed text workload prevent reinterpretation of
+// a partial acceptance run as a completed short ownership diagnostic.
+export function parseOwnershipDiagnosticHierarchy(raw, expected) {
+  requireValue(expected?.fixture === 'benchmark-text-5mb.txt', 'ownership diagnostic requires registered text fixture');
+  return parseHierarchy(raw, expected, true);
+}
+
+function parseHierarchy(raw, expected, ownershipDiagnostic) {
   requireValue(
     expected &&
       typeof expected.runId === 'string' &&
@@ -283,7 +301,7 @@ export function parseRetainedHierarchy(raw, expected) {
   }
   if (!candidates.length) return null;
   requireValue(candidates.length === 1, 'ambiguous lifecycle nodes');
-  const fields = fieldsFromLine(candidates[0], expected);
+  const fields = fieldsFromLine(candidates[0], expected, ownershipDiagnostic);
   if (!['baseline', 'open', 'closed'].includes(fields.result)) return fields;
   const prefix = fields.result === 'baseline' ? 'NFV_BASELINE_ACK' : fields.result === 'open' ? 'NFV_OPEN_ACK' : 'NFV_SAMPLE_ACK';
   const label = fields.result === 'baseline'

@@ -65,6 +65,20 @@ This does not resolve product memory growth, establish historical SSD causality,
 or promote a gate. No physical-device tests or native/consumer rebuilds were run;
 all frozen package payloads and npm/SBOM identities remain unchanged.
 
+The separate six-cycle ownership diagnostic is prepared in an isolated host.
+Its fixed protocol cannot count as the unchanged 55-cycle memory acceptance
+protocol. Collector acknowledgement checks now reject a different process
+identity before persisting success; terminal handling verifies six durable
+sample/acknowledgement pairs and journal/post-run checks before one seal attempt.
+Focused verification passed 230 tests; full verification passed 989 tests across
+84 files. An earlier disposable-key test failure is preserved; the unchanged
+test and full suite passed with approved host permissions. The exact original
+failure cause is not established. Source-bound tooling evidence is retained at
+`.artifacts/ownership-six-cycle-20260915-a/sealed-success`.
+This batch includes no diagnostic APK build or physical-device run, establishes
+no memory-growth fix, and promotes no gate. All 354 package payloads and native
+identities remain frozen; the future isolated host build does not rebuild engines.
+
 ## Exact-current evidence refresh — 2026-09-10
 
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger

@@ -2,9 +2,10 @@ import { performance } from 'node:perf_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import {
   createRetainedMemoryBarrier,
+  createOwnershipDiagnosticBarrier,
   evaluateRetainedMemoryTrend,
 } from '../retained-memory-protocol.mjs';
-import { parseRetainedHierarchy } from './hierarchy.mjs';
+import { parseRetainedHierarchy, parseOwnershipDiagnosticHierarchy } from './hierarchy.mjs';
 import { parseScopeTable, observeOpenScope, verifyObservedWorkersExited } from './process-scope.mjs';
 import { evaluateRetainedBudget } from './budgets.mjs';
 
@@ -102,7 +103,17 @@ export function parseMemory(raw, expectedPid, expectedName = PACKAGE) {
 // No install, launch, device selection or cleanup occurs in this adapter. The
 // owner must supply an already guarded, bounded, isolated client and exact host
 // binding. Failure never authorizes another run or device mutation.
-export async function collectRetainedRun({
+export function collectRetainedRun(options) {
+  return collectRun(options, false);
+}
+
+// This entry point is deliberately separate from the 5+50 acceptance collector.
+// It cannot evaluate trend/family acceptance or authorize a release gate.
+export function collectOwnershipDiagnosticRun(options) {
+  return collectRun(options, true);
+}
+
+async function collectRun({
   client,
   runId,
   fixture,
@@ -112,7 +123,11 @@ export async function collectRetainedRun({
   persist,
   now = () => Math.floor(performance.now()),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-}) {
+}, ownershipDiagnostic) {
+  requireValue(!ownershipDiagnostic || fixture === 'benchmark-text-5mb.txt',
+    'ownership diagnostic requires registered text fixture');
+  const cycles = ownershipDiagnostic ? 6 : 55;
+  const parseHierarchy = ownershipDiagnostic ? parseOwnershipDiagnosticHierarchy : parseRetainedHierarchy;
   requireValue(
     Number.isSafeInteger(expectedPid) &&
       expectedPid > 0 &&
@@ -128,7 +143,7 @@ export async function collectRetainedRun({
     runId,
     processIdentity: String(expectedPid) + ':' + String(expectedStartTicks),
   };
-  const barrier = createRetainedMemoryBarrier(identity);
+  const barrier = ownershipDiagnostic ? createOwnershipDiagnosticBarrier(identity) : createRetainedMemoryBarrier(identity);
   const samples = [];
   const renderer = fixture === 'benchmark-pdf-10mb.pdf' ? 'pdf' :
     /\.(docx|xlsx|pptx)$/u.test(fixture) ? 'office' : 'in-process';
@@ -174,7 +189,7 @@ export async function collectRetainedRun({
     });
     return {
       raw,
-      value: parseRetainedHierarchy(normalizeHierarchyOutput(raw), {
+      value: parseHierarchy(normalizeHierarchyOutput(raw), {
         runId,
         fixture,
       }),
@@ -236,7 +251,7 @@ export async function collectRetainedRun({
     await persist('baseline-release',{scope:baselineFinalScope,raw:baselineRelease.raw,
       dispatchedAtMs:baselineDispatchedAtMs,commandCompletedAtMs:clock(),
       claim:'ACK_DISPATCH_ONLY_HOST_ADVANCE_VERIFIED_BY_NEXT_OPEN'});
-    for (let cycle = 1; cycle <= 55; cycle += 1) {
+    for (let cycle = 1; cycle <= cycles; cycle += 1) {
       const openDeadline = clock() + 240_000;
       let open;
       while (clock() < openDeadline) {
@@ -370,7 +385,7 @@ export async function collectRetainedRun({
       });
       const record = {
         cycle,
-        phase: cycle <= 5 ? 'warmup' : 'measured',
+        phase: ownershipDiagnostic ? 'diagnostic' : cycle <= 5 ? 'warmup' : 'measured',
         observedAtMs,
         sampleStartedAtMs,
         sampleCompletedAtMs,
@@ -417,11 +432,19 @@ export async function collectRetainedRun({
         requireValue(clock() < ackDeadline, 'acknowledgement observation arrived after deadline');
         if (
           next.value?.acknowledged_cycles === cycle &&
-          (cycle === 55
+          (cycle === cycles
             ? next.value.result === 'complete'
             : ['running', 'open'].includes(next.value.result) &&
               next.value.cycle === cycle + 1)
         ) {
+          // An ACK is evidence from this process generation, not merely a
+          // matching cycle counter. Do not mask a foreign terminal observation
+          // by accepting a later hierarchy from the expected process.
+          if (['open', 'complete'].includes(next.value.result)) {
+            requireValue(next.value.process_pid === expectedPid &&
+              next.value.process_started_ms === hostStartedAt,
+            'host acknowledgement identity changed');
+          }
           confirmed = next;
           break;
         }
@@ -448,14 +471,20 @@ export async function collectRetainedRun({
     }
     requireValue(
       final?.value?.result === 'complete' &&
-        final.value.acknowledged_cycles === 55 &&
+        final.value.acknowledged_cycles === cycles &&
         final.value.process_pid === expectedPid &&
         final.value.process_started_ms === hostStartedAt,
       'final acknowledgement missing'
     );
     await processState();
     const measured = samples.slice(5);
-    const result = {
+    const result = ownershipDiagnostic ? {
+      claim: 'SIX_CYCLE_OWNERSHIP_DIAGNOSTIC_ONLY',
+      diagnosticCycles: 6,
+      completedSamples: samples.length,
+      releaseAcceptance: false,
+      limitations: 'Completed short workload only; no trend or budget evaluation, ownership attribution, heap-capture eligibility, artifact binding, or release acceptance is established by this adapter.',
+    } : {
       claim: 'SINGLE_RUN_KNOWN_PROCESS_SCOPE_TIMING_AND_TREND_ONLY',
       warmupSamples: 5,
       measuredSamples: 50,

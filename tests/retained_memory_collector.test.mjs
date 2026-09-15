@@ -5,8 +5,10 @@ import { mkdtemp, realpath, rename, readFile, readdir, chmod, rm } from 'node:fs
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createEvidenceWriter } from '../scripts/repository/android/retained-memory/evidence-writer.mjs';
+import { completeOwnershipDiagnostic } from '../scripts/repository/android/retained-memory/ownership-completion.mjs';
 import {
   collectRetainedRun,
+  collectOwnershipDiagnosticRun,
   parseMemory,
   parseClosedProcessState,
   normalizeHierarchyOutput,
@@ -24,6 +26,7 @@ const table = 'PID NAME\n11 ' + packageName + '\n';
 function fake({
   worker = false,
   loseAck = false,
+  loseAckAt = 0,
   restart = false,
   malformedMemory = false,
   reopenDuringSample = false,
@@ -38,7 +41,9 @@ function fake({
   skipBaseline = false,
   delayBaselinePersistence = false,
   retainedDelta = 0,
+  ownershipDiagnostic = false,
 } = {}) {
+  const totalCycles = ownershipDiagnostic ? 6 : 55;
   const fixture = scenarioFixture;
   const rendererWorker = /\.(docx|pdf)$/u.test(fixture);
   const workerName = packageName + (fixture.endsWith('.pdf') ? ':nitro_file_viewer_pdf' : ':nitro_file_viewer_office');
@@ -51,9 +56,9 @@ function fake({
   let awaitingAck = false;
   const calls = [];
   const records = [];
-  const line = () => {
+  const legacyLine = () => {
     if(phase==='baseline') return `NFV_LIFECYCLE result=baseline run=synthetic fixture=${fixture} cycles=55 baseline_at_ms=100 process_pid=11 process_started_ms=1 staged_files=0 staged_bytes=0 staged_symlinks=0 known_cache_files=0 known_cache_bytes=0 known_cache_symlinks=0 acknowledged_cycles=0 ready=0 clear_calls=0 unmounts=0 fixture_cleanup_acks=0 cache_zero_acks=0 cleanup_failures=0 errors=0`;
-    if (cycle === 56)
+    if (cycle === totalCycles + 1)
       return (
         'NFV_LIFECYCLE result=complete run=synthetic fixture=' +
         fixture +
@@ -82,6 +87,14 @@ function fake({
       (cycle - (phase === 'open' ? 1 : 0)) +
       ' cleanup_failures=0 errors=0'
     );
+  };
+  const line = () => {
+    const text = legacyLine();
+    return ownershipDiagnostic ? text
+      .replace('NFV_LIFECYCLE ', 'NFV_LIFECYCLE protocol=ownership6 ')
+      .replace(/\b(cycles|acknowledged_cycles|ready|clear_calls|unmounts|fixture_cleanup_acks|cache_zero_acks)=55\b/gu, '$1=6')
+      .replace('warmup_cycles=5 measured_cycles=50', 'diagnostic_cycles=6')
+      .replace(/sample_phase=(warmup|measured)/u, 'sample_phase=diagnostic') : text;
   };
   return {
     calls,
@@ -114,14 +127,14 @@ function fake({
             if (lateObservation === 'open' && phase === 'open' && !openPersisted) clock += 240_000;
             if (lateObservation === 'closed' && phase === 'closed' && !captured) clock += 240_000;
             if (lateObservation === 'ack' && awaitingAck) clock += 30_000;
-            if (lateObservation === 'final' && cycle === 56 && !awaitingAck) clock += 30_000;
+            if (lateObservation === 'final' && cycle === totalCycles + 1 && !awaitingAck) clock += 30_000;
             awaitingAck = false;
             if (persisted && changeDuringPersist)
               return '<hierarchy><node text="NFV_LIFECYCLE result=failed run=synthetic" /></hierarchy>';
             if (captured && reopenDuringSample)
               return '<hierarchy><node text="NFV_LIFECYCLE result=failed run=synthetic" /></hierarchy>';
             const button =
-              phase === 'baseline' ? '<node content-desc="NFV_BASELINE_ACK run=synthetic baseline_at_ms=100" clickable="true" enabled="true" bounds="[0,90][100,130]" />' : cycle > 55
+              phase === 'baseline' ? '<node content-desc="NFV_BASELINE_ACK run=synthetic baseline_at_ms=100" clickable="true" enabled="true" bounds="[0,90][100,130]" />' : cycle > totalCycles
                 ? ''
                 : '<node content-desc="' + (phase === 'open' ? 'NFV_OPEN_ACK' : 'NFV_SAMPLE_ACK') + ' run=synthetic cycle=' +
                   cycle +
@@ -142,7 +155,7 @@ function fake({
           if (args[1] === 'ps')
             return (
               table +
-              (worker || rendererWorker && cycle <= 55 && (phase === 'open' || phase === 'closed' && workerSurvives)
+              (worker || rendererWorker && cycle <= totalCycles && (phase === 'open' || phase === 'closed' && workerSurvives)
                 ? '12 ' + workerName + '\n'
                 : rendererWorker && workerReused ? '12 unrelated\n' : '')
             );
@@ -165,7 +178,7 @@ function fake({
             if (phase === 'baseline') {phase='open';return '';}
             if (phase === 'open') { phase = 'closed'; return ''; }
             awaitingAck = true;
-            if (!loseAck) {
+            if (!loseAck && cycle !== loseAckAt) {
               cycle += 1;
               phase = 'open';
               openPersisted = false;
@@ -425,6 +438,125 @@ test('complete fake host composes with real durable writer and replays all 55 sa
   assert.equal(ledger.records.filter(record => /^ack-\d+\.json$/.test(record.name)).length, 55);
   assert.equal(ledger.records.filter(record => record.name === 'final.json').length, 1);
   assert.equal(ledger.records.some(record => record.name === 'failure.json'), false);
+});
+
+test('ownership diagnostic completes six real-writer sample/ACK pairs with no acceptance evaluator or warmup labels', async t => {
+  const f = fake({ ownershipDiagnostic: true, retainedDelta: 1_000_000 });
+  const writer = await diskWriter(t), persist = f.options.persist;
+  f.options.persist = async (name, record) => { await writer.persist(name, record); await persist(name, record); };
+  const result = await collectOwnershipDiagnosticRun(f.options);
+  assert.equal(result.claim, 'SIX_CYCLE_OWNERSHIP_DIAGNOSTIC_ONLY');
+  assert.equal(result.diagnosticCycles, 6);
+  assert.equal(result.completedSamples, 6);
+  assert.equal(result.releaseAcceptance, false);
+  for (const key of ['passed', 'pss', 'rss', 'familyBudgets', 'nativeHeapTrends', 'warmupSamples', 'measuredSamples']) {
+    assert.equal(Object.hasOwn(result, key), false, key);
+  }
+  const ledger = await replayDiskSeal(writer, await writer.seal({ status: 'complete' }));
+  assert.equal(ledger.records.filter(r => /^sample-\d+\.json$/u.test(r.name)).length, 6);
+  assert.equal(ledger.records.filter(r => /^ack-\d+\.json$/u.test(r.name)).length, 6);
+  assert.equal(f.calls.filter(r => r.args[1] === 'input').length, 13);
+  for (const { record } of f.records.filter(r => r.name.startsWith('sample-'))) {
+    assert.equal(record.phase, 'diagnostic');
+    assert(record.sampleStartedAtMs - record.observedAtMs >= 10_000);
+  }
+  for (const { record } of f.records.filter(r => /^ack-\d/u.test(r.name))) assert.equal(record.collectorRelease.phase, 'diagnostic');
+});
+
+for (const failureAt of [null, 'journal', 'identity']) {
+  test(`six-cycle collector and durable terminal composition: ${failureAt ?? 'complete'}`, async t => {
+    const f = fake({ ownershipDiagnostic: true }), writer = await diskWriter(t);
+    const fakePersist = f.options.persist, primary = new Error('synthetic post-workload failure');
+    let report;
+    const operation = completeOwnershipDiagnostic({
+      writer,
+      workload: ({ persist }) => collectOwnershipDiagnosticRun({ ...f.options,
+        persist: async (name, value) => { await persist(name, value); await fakePersist(name, value); },
+      }),
+      verifyJournal: async () => {
+        if (failureAt === 'journal') throw primary;
+        return { verified: true, records: 31, claim: 'SYNTHETIC_JOURNAL_CHECK_ONLY' };
+      },
+      verifyPostIdentity: async () => {
+        if (failureAt === 'identity') throw primary;
+        return { verified: true, pid: 11, startTicks: 123, uid: 10001, claim: 'SYNTHETIC_IDENTITY_CHECK_ONLY' };
+      },
+      report: async value => { report = value; throw new Error('synthetic reporter failure'); },
+    });
+    if (failureAt) await assert.rejects(operation, error => error === primary);
+    else assert.equal((await operation).status, 'complete');
+    const seal = JSON.parse(await readFile(path.join(writer.directory, 'seal.json')));
+    const ledger = await replayDiskSeal(writer, seal);
+    assert.equal(seal.status, failureAt ? 'failed' : 'complete');
+    assert.equal(ledger.records.filter(r => /^sample-\d+\.json$/u.test(r.name)).length, 6);
+    assert.equal(ledger.records.filter(r => /^ack-\d+\.json$/u.test(r.name)).length, 6);
+    assert.equal(ledger.records.some(r => r.name === 'diagnostic-summary.json'), failureAt === null);
+    assert.equal(report.releaseAcceptance, false);
+    assert.equal(report.heapCaptureEligible, false);
+  });
+}
+
+test('explicit collectors reject opposite host protocols without advancing baseline', async () => {
+  for (const [collect, ownershipDiagnostic] of [[collectRetainedRun, true], [collectOwnershipDiagnosticRun, false]]) {
+    const f = fake({ ownershipDiagnostic });
+    await assert.rejects(collect({ ...f.options, ownershipDiagnostic, cycles: 6 }));
+    assert.equal(f.calls.some(r => r.args[1] === 'input'), false);
+    assert.equal(f.records.some(r => r.name === 'final'), false);
+  }
+});
+
+test('ownership collector rejects any fixture other than its fixed text workload before device access', async () => {
+  const f = fake({ ownershipDiagnostic: true, scenarioFixture: 'benchmark-pdf-10mb.pdf' });
+  await assert.rejects(collectOwnershipDiagnosticRun(f.options), /registered text fixture/u);
+  assert.equal(f.calls.length, 0);
+});
+
+for (const options of [{ loseAck: true }, { restart: true }, { worker: true }, { skipBaseline: true },
+  { reopenDuringSample: true }, { lateObservation: 'final' }, { changeDuringPersist: true }]) {
+  test(`ownership diagnostic never completes after ${Object.keys(options)[0]}`, async () => {
+    const f = fake({ ownershipDiagnostic: true, ...options });
+    await assert.rejects(collectOwnershipDiagnosticRun(f.options));
+    assert.equal(f.records.some(r => r.name === 'final'), false);
+    assert.equal(f.records.at(-1).name, 'failure');
+    assert.equal(f.records.at(-1).record.barrier.phase, 'failed');
+  });
+}
+
+test('ownership diagnostic preserves original failure when reporting also fails', async () => {
+  const f = fake({ ownershipDiagnostic: true });
+  const original = new Error('synthetic original');
+  f.options.client.text = async () => { throw original; };
+  f.options.persist = async () => { throw new Error('synthetic reporting'); };
+  await assert.rejects(collectOwnershipDiagnosticRun(f.options), error => error === original);
+});
+
+test('ownership diagnostic missing sixth ACK never turns a five-cycle prefix into completion', async () => {
+  const f = fake({ ownershipDiagnostic: true, loseAckAt: 6 });
+  await assert.rejects(collectOwnershipDiagnosticRun(f.options), /did not acknowledge/u);
+  assert.equal(f.records.filter(r => r.name.startsWith('sample-')).length, 6);
+  assert.equal(f.records.filter(r => /^ack-\d/u.test(r.name)).length, 5);
+  assert.equal(f.records.some(r => r.name === 'final'), false);
+  assert.equal(f.records.at(-1).record.completedSamples, 5);
+  assert.equal(f.records.at(-1).record.barrier.phase, 'failed');
+});
+
+for (const ownershipDiagnostic of [true, false]) test(`terminal ACK identity is checked before saving ${ownershipDiagnostic ? 'six' : '55'} completed acknowledgements`, async () => {
+  const f = fake({ ownershipDiagnostic });
+  const text = f.options.client.text;
+  let changed = false;
+  f.options.client.text = async args => {
+    const raw = await text(args);
+    if (!changed && args[0] === 'exec-out' && raw.includes('result=complete')) {
+      changed = true;
+      return raw.replaceAll('process_pid=11', 'process_pid=12');
+    }
+    return raw;
+  };
+  await assert.rejects((ownershipDiagnostic ? collectOwnershipDiagnosticRun : collectRetainedRun)(f.options), /acknowledgement identity/u);
+  const cycles = ownershipDiagnostic ? 6 : 55;
+  assert.equal(f.records.some(r => r.name === 'ack-' + String(cycles).padStart(2, '0')), false);
+  assert.equal(f.records.some(r => r.name === 'final'), false);
+  assert.equal(f.records.at(-1).record.completedSamples, cycles - 1);
 });
 
 for (const interruptedRecord of ['hierarchy-observation-000001', 'final']) {

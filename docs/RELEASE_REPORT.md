@@ -108,6 +108,36 @@ the historical SSD failure cause. No device tests were repeated. All 354 frozen
 package payloads, npm/SBOM identities and gate states remain unchanged; no engine
 or consumer rebuild is required.
 
+## Six-cycle diagnostic tooling — 2026-09-15
+
+A separate, fixed six-cycle text ownership protocol and isolated host overlay
+are prepared to investigate unresolved memory growth. This is not a USB recovery
+retest or a shortened acceptance run: the existing 55-cycle protocol and all
+memory thresholds remain unchanged. The collector now rejects a terminal
+acknowledgement with a different process identity before saving it. Two failing
+regressions demonstrated that tooling gap before the correction; they do not
+establish that it caused an earlier device failure.
+
+The one-shot completion helper checks the six durable sample/acknowledgement
+pairs and final result, requires journal and post-run identity verification,
+and attempts one terminal seal. Reporting failures cannot change its outcome.
+Device dispatch, cancellation/draining and heap-capture eligibility remain
+separate guards; a successful short diagnostic cannot grant release acceptance.
+
+Focused verification passed 230 tests. Full verification passed 989 tests across
+84 files, with zero failures or skips. The earlier sandbox run failed while a
+test generated a disposable synthetic signing key; its logs remain preserved.
+The unchanged scoped test and full suite passed with approved host permissions.
+This supports an environment-related explanation, but the original test did not
+retain enough diagnostics to establish the cause. No production signing occurred.
+
+The tooling batch is retained at
+`.artifacts/ownership-six-cycle-20260915-a/sealed-success`. All 354 frozen npm
+payloads, npm/SBOM hashes and 42 gate states remain unchanged. No device run or
+diagnostic APK build is claimed by this batch. The isolated host still needs its
+own build, output binding and guarded registration; unchanged native engines
+must not be rebuilt for it.
+
 ## Exact-current refresh — 2026-09-10
 
 - The approved Pixel 7a diagnostic used an isolated weak-wrapper host based on

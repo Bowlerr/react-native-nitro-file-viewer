@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRetainedHierarchy as parse } from '../scripts/repository/android/retained-memory/hierarchy.mjs';
+import { parseRetainedHierarchy as parse, parseOwnershipDiagnosticHierarchy as parseOwnership } from '../scripts/repository/android/retained-memory/hierarchy.mjs';
 const expected = {
   runId: 'synthetic-run',
   fixture: 'benchmark-document-50-pages.docx',
@@ -62,6 +62,48 @@ const xml = (content) =>
   '</hierarchy>';
 const hierarchy = (fields = closed, ack = button(fields)) =>
   xml(resultNode(fields) + ack);
+
+const ownershipExpected = { ...expected, fixture: 'benchmark-text-5mb.txt' };
+const ownershipClosed = { ...closed, fixture: ownershipExpected.fixture,
+  protocol: 'ownership6', cycles: 6, sample_phase: 'diagnostic' };
+const ownershipComplete = {
+  result: 'complete', run: expected.runId, fixture: ownershipExpected.fixture,
+  protocol: 'ownership6', cycles: 6, diagnostic_cycles: 6, acknowledged_cycles: 6,
+  ready: 6, clear_calls: 6, unmounts: 6, fixture_cleanup_acks: 6, cache_zero_acks: 6,
+  cleanup_failures: 0, errors: 0, process_pid: 123, process_started_ms: 1,
+  duration_ms: 100_000, native_cleanup_scope: 'known_viewer_cache_dirs',
+};
+
+test('ownership protocol parses six-cycle diagnostic boundary and true terminal only', () => {
+  assert.equal(parseOwnership(hierarchy(ownershipClosed), ownershipExpected).sample_phase, 'diagnostic');
+  assert.deepEqual(parseOwnership(hierarchy(ownershipComplete, ''), ownershipExpected), ownershipComplete);
+  assert.throws(() => parse(hierarchy(ownershipClosed), ownershipExpected));
+  assert.throws(() => parse(hierarchy(ownershipComplete, ''), ownershipExpected));
+  assert.throws(() => parseOwnership(hierarchy(), expected), /registered text fixture/u);
+});
+
+for (const [name, changes] of [
+  ['legacy count', { cycles: 55 }], ['wrong marker', { protocol: 'ownership5' }],
+  ['acceptance phase', { sample_phase: 'measured' }], ['warmup phase', { sample_phase: 'warmup' }],
+  ['seventh cycle', { cycle: 7 }], ['missing cleanup', { cache_zero_acks: 5 }],
+]) test('ownership boundary rejects ' + name, () => {
+  assert.throws(() => parseOwnership(hierarchy({ ...ownershipClosed, ...changes }), ownershipExpected));
+});
+
+for (const [name, changes] of [
+  ['partial counter', { acknowledged_cycles: 5 }], ['wrong total', { diagnostic_cycles: 5 }],
+  ['missing unmount', { unmounts: 5 }], ['cleanup failure', { cleanup_failures: 1 }],
+  ['legacy warmup', { warmup_cycles: 5 }], ['legacy measured', { measured_cycles: 50 }],
+  ['product error', { errors: 1 }],
+]) test('ownership terminal rejects ' + name, () => {
+  assert.throws(() => parseOwnership(hierarchy({ ...ownershipComplete, ...changes }, ''), ownershipExpected));
+});
+
+test('ownership host cannot omit its marker or add acceptance fields', () => {
+  const { protocol, ...missing } = ownershipComplete;
+  assert.throws(() => parseOwnership(hierarchy(missing, ''), ownershipExpected));
+  assert.throws(() => parse(hierarchy({ ...closed, cycles: 6 }), { ...expected, cycles: 6, ownershipDiagnostic: true }));
+});
 
 function baselineHierarchy(overrides={}) {
   const fields={result:'baseline',run:expected.runId,fixture:expected.fixture,cycles:55,
