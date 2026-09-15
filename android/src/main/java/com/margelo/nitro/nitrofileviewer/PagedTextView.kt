@@ -84,6 +84,7 @@ internal class PagedTextView(
     private var searchByPage = emptyMap<Int, List<IndexedValue<PagedTextSearchHit>>>()
     private var currentSearchIndex = -1
     private val cacheGeneration = AtomicInteger(0)
+    private val cacheLock = Any()
     @Volatile private var closed = false
 
     override fun getItemCount(): Int = document.pageCount
@@ -145,17 +146,21 @@ internal class PagedTextView(
     }
 
     fun close() {
-      closed = true
-      cacheGeneration.incrementAndGet()
-      pendingPages.clear()
-      pageCache.evictAll()
+      synchronized(cacheLock) {
+        closed = true
+        cacheGeneration.incrementAndGet()
+        pendingPages.clear()
+        pageCache.evictAll()
+      }
       searchByPage = emptyMap()
     }
 
     fun purgeCaches() {
-      cacheGeneration.incrementAndGet()
-      pendingPages.clear()
-      pageCache.evictAll()
+      synchronized(cacheLock) {
+        cacheGeneration.incrementAndGet()
+        pendingPages.clear()
+        pageCache.evictAll()
+      }
     }
 
     private fun requestPage(page: Int, holder: PageHolder) {
@@ -164,13 +169,17 @@ internal class PagedTextView(
       pageLoader.execute {
         val content = runCatching { document.readPage(page) }.getOrNull()
         pendingPages.remove(page)
-        if (closed ||
-          taskGeneration != cacheGeneration.get() ||
-          content == null
-        ) {
-          return@execute
+        if (content == null) return@execute
+        // Teardown cannot evict between validation and cache publication.
+        // Disk reads and view callbacks deliberately stay outside this lock.
+        synchronized(cacheLock) {
+          if (closed ||
+            taskGeneration != cacheGeneration.get()
+          ) {
+            return@execute
+          }
+          pageCache.put(page, content)
         }
-        pageCache.put(page, content)
         holder.content.post {
           if (!closed &&
             taskGeneration == cacheGeneration.get() &&

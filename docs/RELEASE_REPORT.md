@@ -2,15 +2,46 @@
 
 Status: **HOLD — unpublished, unsigned, and not approved**
 
-Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
+Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
 
-Last reconciled: 2026-09-15 (bounded evidence refresh; gate states unchanged)
+Last reconciled: 2026-09-15 (Package F frozen; exact-candidate builds and CI pending)
 
-This report summarizes the current candidate. The authoritative gate register
-is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
+This report summarizes frozen Package F and retained historical evidence. The
+authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
+raw logs, manifests, capture
 sets, and historical inventories remain under ignored `.artifacts/` paths.
 
-## Frozen current candidate
+## Cache integration fix and frozen Package F — 2026-09-15
+
+A deterministic JVM regression compiling the actual production text-view code
+reproduced late cache insertion after both close and purge. A shared-lock fix now
+passes the same two schedules with zero stale entries, no stale callback updates,
+and successful fresh-generation loading after purge. Three source-contract checks
+also pass. The JVM fixture uses platform stubs: it is not Android device or memory
+performance acceptance. Evidence: `.artifacts/paged-text-cache-race-20260915-a`.
+
+This is a genuine integration-change exception to the freeze. Only
+`PagedTextView.kt` changes within the npm payload. Full verification passes 992
+tests across 85 files with zero failures. The new 354-file archive and its SBOM
+are frozen; 353 extracted files remain byte-identical to E. Replacement release
+manifest and affected downstream binding remain required. DIST-09 and CI-01 are
+PARTIAL pending F-specific cached builds and hosted CI, not inherited E passes.
+The historical E sealed evidence remains unchanged; LibreOffice,
+NDK and other native-runtime identities do not need rebuilding for this fix.
+The canonical PSS/RSS growth cause remains unresolved.
+
+| Artifact                         |   Bytes | SHA-256                                                            |
+| -------------------------------- | ------: | ------------------------------------------------------------------ |
+| Package F npm archive, 354 files | 524,084 | `0168f05c1d52b0517ada9ca5ee1d339ff61d8b2d5374962fd12efdadc5f61d8c` |
+| Package F CycloneDX SBOM         |  10,844 | `4e480f2cc675e1faa9b2329a7b366f312f359190de01a68848f03c9faafffd06` |
+
+The one-pack result and exact extracted inventory are retained under
+`.artifacts/package-cache-fix-f-20260915-a/frozen`. The archive is 204 bytes below
+the unchanged 512 KiB limit; separate pack reproducibility is not claimed.
+All consumer/device evidence below keeps its original candidate scope. None is
+promoted to Package F acceptance. No release or publication approval is implied.
+
+## Historical Package E and unchanged native identities
 
 | Artifact                        |       Bytes | SHA-256                                                            | State                                                                       |
 | ------------------------------- | ----------: | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
@@ -37,7 +68,7 @@ failed attempts remain immutable history; Candidate P is not relabelled as the
 fresh r27b runtime. Manifest AC grants no release, signing, upload, or
 publication authority.
 
-The current additive HOLD Manifest AD `46fa3d84…` is retained at
+The historical Package E additive HOLD Manifest AD `46fa3d84…` is retained at
 `.artifacts/release-evidence-bowlerr-identity-20260908-ad`. It preserves AC and
 the inherited native/Maven/source/provenance references, adding cached AAB/APK
 proof C with default settings and exact-source core CI at `4ec7238e…`.
