@@ -47,6 +47,42 @@ The new consumer outputs remain byte-identical to the explicitly reused static
 evidence. This is not a full predecessor binary replay or new device acceptance.
 AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
 
+## Exact Package E Yarn/RN 0.82 Android consumer — 2026-09-15
+
+A source-only isolated React Native 0.82.1 consumer installs frozen Package E
+with Yarn 4.11.0. All 354 installed files match before and after the build;
+836 generated Android files are counted separately. Only the intended Package
+A-to-E descriptor, resolution and checksum changed in the copied lockfile.
+The subsequent network-disabled immutable lock/cache installation check passes.
+
+Public dependency hydration is recorded separately from the offline build.
+An initial offline attempt stopped before app compilation because release-lint
+was uncached; a tool-hydration attempt then exposed an ambiguous Java variant.
+Both failures are retained. Explicit desktop-Java tool resolution and the pinned
+native packaging CLI complete the cache; the separate offline build passes in
+7m13s, with 213 executed and ten up-to-date tasks. No engine is rebuilt.
+
+| Unsigned output | Bytes | SHA-256 |
+| --- | ---: | --- |
+| APK | 1,382,481,668 | `3e1c855308bfbd6936dc2b5040b479eb71d89233fde18f837544382822c7d2e9` |
+| AAB | 479,809,771 | `616af4a503f18fe31fc0a614d821ac2664d94cf1a76fb7bd11a3552386c8b1c6` |
+
+Both outputs pass declared-fixture filename exclusion, R8/name-bound JNI,
+packaged Hermes/source binding and strict r27b composite verification across
+four ABIs. The APK passes ZIP alignment for 112 native libraries and ELF LOAD
+alignment for all 56 64-bit libraries. The merged and actual APK manifests pass
+offline checks; the AAB manifest is retained as protobuf, not separately decoded.
+Unsigned status is verified for both outputs. Tooling peer warnings concern
+unchanged template development dependencies, not NFV's required peers.
+
+The 99-record proof is retained at
+`.artifacts/clean-consumer-yarn-rn082-package-e-20260915-a-evidence/sealed-success`,
+ledger `31b33ee1080e795f575845562132f5324dc84ba16e4d90cb12ada493785ce584`.
+It binds the frozen npm/SBOM and private local Maven artifacts, inheriting
+unchanged source/provenance references from Manifest AD. This is build-only
+evidence, not public native resolution, physical-device acceptance, a full
+package-manager/platform matrix, or release approval. Gate states are unchanged.
+
 ## Latest bounded Android result — 2026-09-15
 
 The fresh exit-diagnostics C run passed all seven DOC/DOCX checks: ordinary
@@ -134,9 +170,12 @@ retain enough diagnostics to establish the cause. No production signing occurred
 The tooling batch is retained at
 `.artifacts/ownership-six-cycle-20260915-a/sealed-success`. All 354 frozen npm
 payloads, npm/SBOM hashes and 42 gate states remain unchanged. No device run or
-diagnostic APK build is claimed by this batch. The isolated host still needs its
-own build, output binding and guarded registration; unchanged native engines
-must not be rebuilt for it.
+diagnostic APK build is claimed by this tooling batch. A subsequent isolated
+diagnostic APK build and static binding are retained separately at
+`.artifacts/ownership-six-cycle-20260915-a/sealed-diagnostic-apk` (32 records,
+ledger `f5ff20fbf0aa872ddf75f7bbdcb73162f4ad1c37ec79b97e076275b9106a12b5`).
+Guarded live hooks, scoped cleanup approval and a fresh registration remain;
+there has been no six-cycle device run or memory-growth fix. Engines are unchanged.
 
 ## Exact-current refresh — 2026-09-10
 
