@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
 
-Last reconciled: 2026-09-15 (F Yarn/RN 0.82 Android proof sealed; remaining F lanes pending)
+Last reconciled: 2026-09-15 (F Android and four-configuration iOS build-only proofs sealed; runtime and remaining lanes pending)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
@@ -23,8 +23,8 @@ performance acceptance. Evidence: `.artifacts/paged-text-cache-race-20260915-a`.
 This is a genuine integration-change exception to the freeze. Only
 `PagedTextView.kt` changes within the npm payload. Full verification passes 992
 tests across 85 files with zero failures. The new 354-file archive and its SBOM
-are frozen; 353 extracted files remain byte-identical to E. Replacement release
-manifest and affected downstream binding remain required. DIST-09 and CI-01 are
+are frozen; 353 extracted files remain byte-identical to E. Final RC consolidation
+and remaining downstream binding are required. DIST-09 and CI-01 are
 PARTIAL pending F-specific cached builds and hosted CI, not inherited E passes.
 The historical E sealed evidence remains unchanged; LibreOffice,
 NDK and other native-runtime identities do not need rebuilding for this fix.
@@ -71,12 +71,55 @@ It binds F npm/SBOM, installed/source files, consumer configuration, APK/AAB,
 unchanged AAR/Maven artifacts, and four corresponding-source/provenance files.
 Manifest AD supplies unchanged native provenance only, not F runtime acceptance.
 
-This is build-only proof. Exact-F iOS and remaining consumer/device lanes,
-public native resolution, legal/signing/release approval and the consolidated
-release manifest remain pending. Hosted CI run `35005751856` for source
+This is build-only proof. Remaining exact-F consumer/device lanes,
+public native resolution, legal/signing/release approval and final RC
+consolidation remain pending. Hosted CI run `35005751856` for source
 `711818f4…` stopped before any job step because of the account billing/spending
 limit; owner action is required, not an unchanged retry. All gate states remain
 **5 PASS / 33 PARTIAL / 4 OPEN**.
+
+## Exact Package F npm/RN 0.87 iOS consumer — 2026-09-15
+
+The fresh npm 10.9.4/RN 0.87 consumer installs F offline with lifecycle scripts
+disabled. All 354 installed files match the archive; no transitive dependency
+changes occur. Four sequential generic builds pass with network operations
+denied to build children and production signing disabled. Static checks cover
+architectures, linkage, resources, notices and unsigned-device/ad-hoc-Simulator
+status. Release bundles are present; Debug explicitly skips JS bundling.
+
+| Configuration | SDK             | App files | Principal SHA-256 prefix |
+| ------------- | --------------- | --------: | ------------------------ |
+| Release       | iphoneos        |     2,329 | `d6da23fa…`              |
+| Release       | iphonesimulator |     2,351 | `e2a20b37…`              |
+| Debug         | iphoneos        |     2,331 | `cc3fd051…`              |
+| Debug         | iphonesimulator |     2,352 | `52677cbc…`              |
+
+The final host comparison and all 354 package files remain exact within the
+recorded generated-code/Hermes-mode boundary. Runtime archive `32525c29…`
+and pinned native dependencies are reused unchanged. No engine rebuild,
+phone installation, Simulator boot or public dependency-resolution proof occurs.
+Simulator engine slices remain explicitly unavailable-engine stubs.
+
+All 59 focused checks and one full verification pass: 992 tests across 85 files,
+zero failures. The read-only seal at
+`.artifacts/clean-consumer-npm-rn087-package-f-ios-buildonly-20260915-c-evidence/sealed-success`
+independently replays 10,232 records / 2,496,798,189 bytes; its ledger is
+`3cf047f08ce7029d2bdb3757ee46a51fe59a4a2c8bb9795685e39d75cfb1a095`.
+Attempt A's copied symlink-mode failure and B's missing host package-name
+metadata failure remain preserved. Successful C adds only excluded test-host
+configuration and verifies the actual React Native configuration before compiling.
+
+The additive manifest
+`.artifacts/release-evidence-package-f-20260915-a/manifest.json`
+is 25,730 bytes, SHA-256
+`093c2f4c561ef91771da938ceeb1256b3e0be9ca8a641d538f31c36789ce58da`.
+All 66 identity references bind to the Android/iOS seals or their independently
+checked replay records. It connects frozen npm/SBOM, consumer outputs,
+APK/AAB, Maven/AAR, iOS runtime, corresponding source and provenance.
+Historical AD supplies unchanged provenance only; E/K/P evidence is not F
+runtime acceptance. All 42 gate states remain unchanged: **5 PASS / 33 PARTIAL /
+4 OPEN**. iPhone use is approved, but development-team/provisioning permission
+and a fresh exact-F physical test harness remain outstanding.
 
 ## Historical Package E and unchanged native identities
 
