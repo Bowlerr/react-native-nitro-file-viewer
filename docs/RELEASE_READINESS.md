@@ -33,8 +33,13 @@ installation check, and unsigned offline four-ABI APK/AAB compilation.
 The APK `3e1c8553…` and AAB `616af4a5…` pass fixture-name exclusion,
 R8/JNI, bundled-source and strict r27b composite checks. All 112 APK native
 libraries pass ZIP alignment; all 56 64-bit libraries pass ELF LOAD alignment.
-The merged and actual APK manifests pass offline checks; the AAB protobuf is
-retained without a separate manifest-decoding claim.
+The merged and actual APK manifests pass offline checks. A separate cached
+bundletool audit now decodes the exact AAB manifest and passes the same offline
+validator; all 12 compared fields match the APK and merged manifest. Its
+19-record addendum is retained at
+`.artifacts/aab-manifest-yarn-rn082-package-e-20260915-a/sealed-success`,
+ledger `00e3e2e1e3a5f995d43f2658c891422fa9c153cc619cb794bd047b743467f554`.
+Five related validator tests pass. This adds static evidence only.
 
 The 99-record seal is
 `.artifacts/clean-consumer-yarn-rn082-package-e-20260915-a-evidence/sealed-success`,

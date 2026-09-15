@@ -71,7 +71,14 @@ Both outputs pass declared-fixture filename exclusion, R8/name-bound JNI,
 packaged Hermes/source binding and strict r27b composite verification across
 four ABIs. The APK passes ZIP alignment for 112 native libraries and ELF LOAD
 alignment for all 56 64-bit libraries. The merged and actual APK manifests pass
-offline checks; the AAB manifest is retained as protobuf, not separately decoded.
+offline checks. A separate bundletool audit now decodes the exact AAB manifest
+and passes the existing offline validator. Twelve package, SDK, application and
+permission/service-count fields match both the APK and merged manifest; all
+five related validator tests pass. The 19-record static addendum is retained at
+`.artifacts/aab-manifest-yarn-rn082-package-e-20260915-a/sealed-success`,
+ledger `00e3e2e1e3a5f995d43f2658c891422fa9c153cc619cb794bd047b743467f554`.
+The original 99-record proof and its historical decoding limitation are
+preserved unchanged. No build, device or signing operation was repeated.
 Unsigned status is verified for both outputs. Tooling peer warnings concern
 unchanged template development dependencies, not NFV's required peers.
 

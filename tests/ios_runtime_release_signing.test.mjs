@@ -474,7 +474,12 @@ test('disposable GPG key signs and public-key-only reopen verifies', (t) => {
         'sign',
         '0',
       ],
-      { stdio: 'ignore' }
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 30_000,
+        maxBuffer: 64 * 1024,
+      }
     );
     const listing = execFileSync(
       'gpg',
