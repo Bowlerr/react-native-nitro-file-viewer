@@ -35,8 +35,12 @@ r27b runtime.
   results; this is not a complete raster-fidelity or PDF-capture assessment.
 - The inner 78-record seal passed, but the outer 57-record seal remains
   **FAILED / exit 74** because USB-only cleanup could not reverify the device.
-  The pending cleanup must not trigger another document-test run or rewrite
-  either seal. Current connection/lock state is in the primary checkpoint.
+  Additive recovery now verifies USB-only/offline state without changing device
+  settings, and archives the three exact-owner stale locks recoverably. Its
+  11-record seal replays at
+  `.artifacts/android-docx-exit-v2-20260915-c-cleanup-recovery`, ledger
+  `604536be1296c230b6cbc6b719df053d981931340ae8615c9614777fd91b3b26`.
+  Both original seals remain unchanged. No document checks were repeated.
 - Four worker signal-9 exit records were newly observed across the successful
   password flows' before/after snapshots. Ten frozen-source comparisons support an
   intentional failed-open teardown path, but do not prove the initiating branch
@@ -45,6 +49,13 @@ r27b runtime.
 - Evidence references: `.artifacts/android-docx-exit-v2-20260915-c-dispatch`
   and `.artifacts/android-password-exit-attribution-20260915-c`. Historical
   failures, all 42 gate states, frozen artifacts and release holds are unchanged.
+
+Confirmed USB-only interruptions do not invalidate completed, saved product
+assertions. The owner explicitly excludes fresh document proof for cleanup alone.
+Retained unexplained findings remain labelled as such; do not invent a USB cause
+or rerun successful flows merely to reconstruct missing historical causality.
+The primary checkpoint maps the 35 unresolved gates to shared blockers and owners;
+they are not 35 confirmed product defects.
 
 ## Exact-current evidence refresh — 2026-09-10
 
@@ -219,9 +230,10 @@ r27b runtime.
   remain unattributed; bounded snapshots are not complete crash-free evidence.
   Sealed attempts D/E and all F retries remain immutable. The later Sep15
   exit-diagnostics C run also passed seven inner checks, but its outer cleanup
-  failed; see the latest bounded evidence above. Finish only its pending USB
-  cleanup, then use the source/clock audit to plan missing attribution evidence.
-  Do not repeat the passed document checks merely to repair cleanup. Remaining
+  failed; additive USB-only cleanup now passes, as detailed above. Preserve the
+  completed document assertions and historical uncertainty. Only a distinct
+  missing acceptance case or observed product failure justifies a new test.
+  Remaining
   Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,

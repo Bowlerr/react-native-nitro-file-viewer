@@ -62,8 +62,12 @@ sources and 16 pre/post tooling-source bindings passed.
 The inner result is PASSED, but the overall run is **FAILED / exit 74**:
 USB-only cleanup did not observe the device return. The original 57-record
 outer seal and 78-record inner seal independently replay. They must remain
-unchanged; finish the pending cleanup additively without repeating the passed
-document checks. The eight-record dispatch audit is retained at
+unchanged. Additive recovery now verifies USB-only/offline state without any
+device-setting changes and archives three exact-owner stale locks recoverably.
+No passed document checks were repeated. Its 11-record seal independently
+replays at `.artifacts/android-docx-exit-v2-20260915-c-cleanup-recovery`, ledger
+`604536be1296c230b6cbc6b719df053d981931340ae8615c9614777fd91b3b26`.
+The eight-record dispatch audit is retained at
 `.artifacts/android-docx-exit-v2-20260915-c-dispatch`, ledger
 `89911777caa1115fecb0477bd7d4a89a7dcc1a43578face5e762ef5d2f465352`.
 Live connection and retained-lock status belong in the primary checkpoint.
@@ -79,6 +83,13 @@ audit is `.artifacts/android-password-exit-attribution-20260915-c`, ledger
 `c0742ad35a28df27fac7dbd195143eed907dd7a4db542f0027dc5ef50b928835`.
 
 Historical DOCX timeouts and failed/interrupted memory runs remain unresolved.
+The owner permits preserved historical findings with prospective acceptance,
+without waiving new failures or relaxing thresholds, and explicitly requires
+no fresh document proof for confirmed USB-only interruptions. Completed, saved
+assertions retain their scope. Missing kill attribution alone does not justify
+repeating successful password flows; any new test must address a distinct
+product failure or required missing acceptance case. The primary checkpoint
+holds the deduplicated actionable backlog and decision dependencies.
 No gate is promoted, no artifact is repacked or rebuilt, and no signing or
 publication approval is implied by this documentation-only refresh.
 
@@ -545,11 +556,11 @@ publication approval is implied by this documentation-only refresh.
   tested, including the bounded re-enumeration wait and owner reconnect
   fallback. The earlier retry/cleanup fixes and additive bridge proof are
   preserved. The later Sep15 exit-diagnostics C run passed all seven inner
-  checks, but failed final USB-only re-verification. Finish that cleanup without
-  rerunning its passed flows. The new source/clock audit narrows the worker-exit
+  checks, but failed final USB-only re-verification. Additive cleanup now passes
+  without rerunning those flows. The source/clock audit narrows the worker-exit
   evidence gap but does not prove kill initiation or repair historical failures.
   Exact current status and sealed recovery paths are in the primary checkpoint;
-  do not start a broad matrix while cleanup remains pending.
+  confirmed USB-only interruptions require no fresh document proof.
   Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
