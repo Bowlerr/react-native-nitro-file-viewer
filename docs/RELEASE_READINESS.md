@@ -6,7 +6,7 @@ Candidate: `1.0.0-rc.1`
 
 Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
 
-Last reconciled: 2026-09-10
+Last reconciled: 2026-09-15 (bounded evidence refresh; gate states unchanged)
 
 This is the authoritative 42-gate checklist. Detailed logs, raw captures,
 historical inventories, and immutable candidate manifests remain under the
@@ -24,6 +24,27 @@ r27b runtime.
 | Android LibreOffice AAR, four ABIs | 444,325,053 | `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c` |
 | Android Pdfium AAR                 |  12,448,019 | `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625` |
 | iOS LibreOffice runtime archive    | 244,179,244 | `32525c29898f1b802d0eb13ebdfe079d40dd2636f5b032f8203c5f303713884c` |
+
+## Latest bounded Android evidence — 2026-09-15
+
+- The fresh exit-diagnostics C run completed 7/7 DOC/DOCX, standard-password,
+  Unicode-password and fixture-integrity checks: seven reports, nine screenshots,
+  five first-attempt Maestro passes and two separate instrumented Unicode flows.
+  The installed APK/helper, frozen npm and 16 tooling-source bindings passed.
+  Two inspected Word screenshots show document content and highlighted search
+  results; this is not a complete raster-fidelity or PDF-capture assessment.
+- The inner 78-record seal passed, but the outer 57-record seal remains
+  **FAILED / exit 74** because USB-only cleanup could not reverify the device.
+  The pending cleanup must not trigger another document-test run or rewrite
+  either seal. Current connection/lock state is in the primary checkpoint.
+- Four worker signal-9 exit records were newly observed across the successful
+  password flows' before/after snapshots. Ten frozen-source comparisons support an
+  intentional failed-open teardown path, but do not prove the initiating branch
+  for those exits. Host/device clocks are not aligned by timezone alone, and the
+  bounded snapshots do not establish complete crash-free execution.
+- Evidence references: `.artifacts/android-docx-exit-v2-20260915-c-dispatch`
+  and `.artifacts/android-password-exit-attribution-20260915-c`. Historical
+  failures, all 42 gate states, frozen artifacts and release holds are unchanged.
 
 ## Exact-current evidence refresh — 2026-09-10
 
@@ -196,8 +217,12 @@ r27b runtime.
   modes remain unchanged. This closes the bounded bridge-proof prerequisite,
   not COR-01 or the full matrix. Four worker `signaled` exit-history records
   remain unattributed; bounded snapshots are not complete crash-free evidence.
-  Sealed attempts D/E and all F retries remain immutable. MTP/data mode is no
-  longer the blocker. Remaining Android device-wide packet capture,
+  Sealed attempts D/E and all F retries remain immutable. The later Sep15
+  exit-diagnostics C run also passed seven inner checks, but its outer cleanup
+  failed; see the latest bounded evidence above. Finish only its pending USB
+  cleanup, then use the source/clock audit to plan missing attribution evidence.
+  Do not repeat the passed document checks merely to repair cleanup. Remaining
+  Android device-wide packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
   Writer/Calc and built-in cache-pressure coverage, and compatibility matrices;

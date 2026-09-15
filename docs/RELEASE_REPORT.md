@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **7 PASS / 31 PARTIAL / 4 OPEN (35 blockers)**
 
-Last reconciled: 2026-09-10
+Last reconciled: 2026-09-15 (bounded evidence refresh; gate states unchanged)
 
 This report summarizes the current candidate. The authoritative gate register
 is [`RELEASE_READINESS.md`](RELEASE_READINESS.md); raw logs, manifests, capture
@@ -46,6 +46,41 @@ files pass bounded verification; its six-file root ledger is `3c23a171…`.
 The new consumer outputs remain byte-identical to the explicitly reused static
 evidence. This is not a full predecessor binary replay or new device acceptance.
 AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
+
+## Latest bounded Android result — 2026-09-15
+
+The fresh exit-diagnostics C run passed all seven DOC/DOCX checks: ordinary
+render/search, standard and Unicode passwords, and fixture-source integrity.
+All seven reports have zero failures, errors or skips. Five Maestro flows
+passed on their first attempt; two Unicode flows use separate instrumentation.
+Nine screenshots and 16 flow-evidence files are retained. Two inspected Word
+screenshots visibly show the documents and highlighted search results; neither
+complete raster fidelity nor the earlier black PDF-capture issue is resolved.
+Exact installed APK/helper hashes, frozen npm identity, six unchanged fixture
+sources and 16 pre/post tooling-source bindings passed.
+
+The inner result is PASSED, but the overall run is **FAILED / exit 74**:
+USB-only cleanup did not observe the device return. The original 57-record
+outer seal and 78-record inner seal independently replay. They must remain
+unchanged; finish the pending cleanup additively without repeating the passed
+document checks. The eight-record dispatch audit is retained at
+`.artifacts/android-docx-exit-v2-20260915-c-dispatch`, ledger
+`89911777caa1115fecb0477bd7d4a89a7dcc1a43578face5e762ef5d2f465352`.
+Live connection and retained-lock status belong in the primary checkpoint.
+
+Four new worker signal-9 exit records appear across the successful standard-password
+flows' before/after snapshots; different workers survived successful rendering.
+The ten-file frozen-source audit supports intentional failed-open service
+teardown as a compatible explanation, not proven kill initiation or PID-to-request
+attribution. Timezone conversion alone demonstrably fails to align the host and
+device clocks. The bounded snapshots do not cover every intermediate worker's
+crash buffer and cannot establish complete crash-free execution. The three-record
+audit is `.artifacts/android-password-exit-attribution-20260915-c`, ledger
+`c0742ad35a28df27fac7dbd195143eed907dd7a4db542f0027dc5ef50b928835`.
+
+Historical DOCX timeouts and failed/interrupted memory runs remain unresolved.
+No gate is promoted, no artifact is repacked or rebuilt, and no signing or
+publication approval is implied by this documentation-only refresh.
 
 ## Exact-current refresh — 2026-09-10
 
@@ -508,12 +543,13 @@ AD retains HOLD, 7 PASS / 31 PARTIAL / 4 OPEN, and every approval boundary.
   DOC/DOCX attempts are separately sealed transport/tooling interruptions and
   do not repair or contradict F. The bridge runner is now implemented and
   tested, including the bounded re-enumeration wait and owner reconnect
-  fallback. The Pixel reconnected; the latest bounded attempt exposed retry
-  and cleanup defects before any product assertions. Finish verification of
-  the excluded-tooling fixes, check for conflicting Maestro sessions without
-  stopping them, and complete a fresh bounded DOC/DOCX proof before considering
-  a 55-flow run. Exact current status and sealed recovery paths are in the
-  primary checkpoint.
+  fallback. The earlier retry/cleanup fixes and additive bridge proof are
+  preserved. The later Sep15 exit-diagnostics C run passed all seven inner
+  checks, but failed final USB-only re-verification. Finish that cleanup without
+  rerunning its passed flows. The new source/clock audit narrows the worker-exit
+  evidence gap but does not prove kill initiation or repair historical failures.
+  Exact current status and sealed recovery paths are in the primary checkpoint;
+  do not start a broad matrix while cleanup remains pending.
   Remaining Android packet capture,
   complete-format runtime security, broader accessibility, real
   frame/complex-PDF and built-in/lower-API/multi-run thresholded performance,
