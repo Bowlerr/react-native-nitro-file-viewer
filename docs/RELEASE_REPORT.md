@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
 
-Last reconciled: 2026-09-15 (Package F frozen; exact-candidate builds and CI pending)
+Last reconciled: 2026-09-15 (F Yarn/RN 0.82 Android proof sealed; remaining F lanes pending)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
@@ -38,8 +38,45 @@ The canonical PSS/RSS growth cause remains unresolved.
 The one-pack result and exact extracted inventory are retained under
 `.artifacts/package-cache-fix-f-20260915-a/frozen`. The archive is 204 bytes below
 the unchanged 512 KiB limit; separate pack reproducibility is not claimed.
-All consumer/device evidence below keeps its original candidate scope. None is
-promoted to Package F acceptance. No release or publication approval is implied.
+Historical consumer/device evidence below keeps its original candidate scope.
+The new F proof is separately identified; no release or publication approval is implied.
+
+## Exact Package F Yarn/RN 0.82 Android consumer — 2026-09-15
+
+The isolated Yarn 4.11.0/RN 0.82.1 consumer passes exact-F installation and a
+subsequent network-disabled immutable lock/cache check. All 354 installed files
+match before and after compilation; 836 generated Android files are counted
+separately. The lockfile changes only NFV's E-to-F binding, with no transitive
+dependency changes. An initial cache-naming configuration failure is retained;
+the successful retry uses the existing copied cache without downloads.
+
+The unsigned, offline four-ABI build passes in 6m50s with all 223 tasks executed.
+Both outputs pass manifest checks, R8/name-bound JNI, fixture-name exclusion,
+packaged-source binding, and strict r27b composite C++ runtime verification.
+Each contains 112 native libraries across four ABIs. APK ZIP alignment and all
+64-bit ELF LOAD alignment checks pass. The actual F AAB manifest is separately
+decoded; 12 fields agree with the APK and merged manifest. No engine is rebuilt.
+
+| Unsigned output |         Bytes | SHA-256                                                            |
+| --------------- | ------------: | ------------------------------------------------------------------ |
+| APK             | 1,382,481,668 | `aa178e17fcf53865af6913314b4ad6f6a015ba1f357063da1af9c0cec16009d6` |
+| AAB             |   479,810,445 | `0a4c3768c4d5aa81810df9b4c42110e67a8ae6b3f8163ab8747e37987465426c` |
+
+All 48 focused adapter tests pass, followed by one full verification: 992 tests
+across 85 files, zero failures. The 867-record read-only seal independently
+replays 2,857,467,476 retained bytes at
+`.artifacts/clean-consumer-yarn-rn082-package-f-20260915-a-evidence/sealed-success`,
+ledger `140c38ffc8b8a1fd5b1a37bc98f91ce2e32642436c889fa9ee01798c576db139`.
+It binds F npm/SBOM, installed/source files, consumer configuration, APK/AAB,
+unchanged AAR/Maven artifacts, and four corresponding-source/provenance files.
+Manifest AD supplies unchanged native provenance only, not F runtime acceptance.
+
+This is build-only proof. Exact-F iOS and remaining consumer/device lanes,
+public native resolution, legal/signing/release approval and the consolidated
+release manifest remain pending. Hosted CI run `35005751856` for source
+`711818f4…` stopped before any job step because of the account billing/spending
+limit; owner action is required, not an unchanged retry. All gate states remain
+**5 PASS / 33 PARTIAL / 4 OPEN**.
 
 ## Historical Package E and unchanged native identities
 
