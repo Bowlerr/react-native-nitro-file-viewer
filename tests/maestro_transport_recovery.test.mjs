@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -15,6 +16,167 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 const projectRoot = resolve(import.meta.dirname, '..');
+const successfulFlowPauses = Array.from({ length: 13 }, () => [
+  1_000, 2_000,
+]).flat();
+
+function recordedMatrixPauses(temporaryRoot, expected) {
+  const entrypoint = join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs');
+  const preload = join(temporaryRoot, 'matrix-pauses.mjs');
+  const log = join(temporaryRoot, 'matrix-pauses.jsonl');
+  const executables = ['adb', 'maestro'].map((name) => {
+    const path = join(temporaryRoot, name);
+    const source = readFileSync(path);
+    assert.match(source.toString('utf8'), /NFV_FAKE_/u);
+    return { path, sha256: createHash('sha256').update(source).digest('hex') };
+  });
+  writeFileSync(log, '', { flag: 'wx' });
+  // Explicit --import applies only to this synthetic matrix process. Nothing is
+  // inherited through NODE_OPTIONS, and production pause/deadline code is unchanged.
+  writeFileSync(
+    preload,
+    `import assert from 'node:assert/strict';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+assert.equal(process.argv[1], ${JSON.stringify(entrypoint)}, 'Synthetic matrix entrypoint required');
+const executables = ${JSON.stringify(executables)};
+for (const [index, variable] of ['ADB_BIN', 'MAESTRO_BIN'].entries()) {
+  const expected = executables[index];
+  assert.equal(process.env[variable], expected.path, 'Test-owned executable required');
+  assert(lstatSync(expected.path).isFile(), 'Regular synthetic executable required');
+  assert.equal(createHash('sha256').update(readFileSync(expected.path)).digest('hex'), expected.sha256, 'Synthetic executable changed');
+}
+const expectedPauses = ${JSON.stringify(expected)};
+let next = 0;
+Atomics.wait = (array, index, value, milliseconds) => {
+  assert(array instanceof Int32Array && array.buffer instanceof SharedArrayBuffer, 'Unexpected wait storage');
+  assert.equal(array.length, 1);
+  assert.equal(array.byteOffset, 0);
+  assert.equal(array.buffer.byteLength, 4);
+  assert.equal(array[0], 0);
+  assert.equal(index, 0);
+  assert.equal(value, 0);
+  assert(Number.isFinite(milliseconds) && [1000, 2000, 5000].includes(milliseconds), 'Unexpected wait duration');
+  assert.equal(milliseconds, expectedPauses[next], 'Unexpected pause sequence');
+  next += 1;
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(milliseconds) + '\\n');
+  return 'timed-out';
+};
+`,
+    { flag: 'wx' }
+  );
+  return {
+    arguments: ['--import', preload, entrypoint],
+    assertComplete() {
+      const lines = readFileSync(log, 'utf8').trim();
+      assert.deepEqual(
+        lines ? lines.split('\n').map(JSON.parse) : [],
+        expected
+      );
+    },
+  };
+}
+
+test('recorded pauses reject a different entrypoint or non-test executables', () => {
+  for (const fault of ['entrypoint', 'adb', 'maestro', 'changed-source']) {
+    const temporaryRoot = mkdtempSync(
+      join(tmpdir(), 'nfv-matrix-pause-scope-')
+    );
+    const fakeAdb = join(temporaryRoot, 'adb');
+    const fakeMaestro = join(temporaryRoot, 'maestro');
+    try {
+      for (const file of [fakeAdb, fakeMaestro]) {
+        writeFileSync(file, '// NFV_FAKE_SCOPE\nprocess.exit(99);\n');
+      }
+      const pauses = recordedMatrixPauses(temporaryRoot, []);
+      const args = [...pauses.arguments];
+      if (fault === 'entrypoint') args[2] = fakeMaestro;
+      if (fault === 'changed-source') writeFileSync(fakeAdb, '// changed\n');
+      const result = spawnSync(process.execPath, args, {
+        encoding: 'utf8',
+        timeout: 10_000,
+        env: {
+          ...process.env,
+          ADB_BIN: fault === 'adb' ? process.execPath : fakeAdb,
+          MAESTRO_BIN: fault === 'maestro' ? process.execPath : fakeMaestro,
+        },
+      });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(
+        result.stderr,
+        fault === 'entrypoint'
+          ? /Synthetic matrix entrypoint required/u
+          : fault === 'changed-source'
+            ? /Synthetic executable changed/u
+            : /Test-owned executable required/u
+      );
+      pauses.assertComplete();
+    } finally {
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
+  }
+});
+
+test('recorded pauses preserve return values and reject missing or unexpected waits', () => {
+  for (const scenario of [
+    {
+      body: "const result = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); if (result !== 'timed-out') throw Error('Wrong wait result'); process.exit(0);",
+    },
+    {
+      body: 'Atomics.wait(new Int32Array(1), 0, 0, 1000);',
+      error: /Unexpected wait storage/u,
+    },
+    {
+      body: 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);',
+      error: /Unexpected wait duration/u,
+    },
+    {
+      body: 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);',
+      error: /Unexpected pause sequence/u,
+    },
+    { body: 'process.exit(0);', missing: true },
+  ]) {
+    const temporaryRoot = mkdtempSync(
+      join(tmpdir(), 'nfv-matrix-pause-shape-')
+    );
+    try {
+      for (const name of ['adb', 'maestro']) {
+        writeFileSync(
+          join(temporaryRoot, name),
+          '// NFV_FAKE_SHAPE\nprocess.exit(99);\n'
+        );
+      }
+      const pauses = recordedMatrixPauses(temporaryRoot, [1_000]);
+      const result = spawnSync(
+        process.execPath,
+        [
+          ...pauses.arguments.slice(0, 2),
+          '--import',
+          `data:text/javascript,${encodeURIComponent(scenario.body)}`,
+          pauses.arguments[2],
+        ],
+        {
+          encoding: 'utf8',
+          timeout: 10_000,
+          env: {
+            ...process.env,
+            ADB_BIN: join(temporaryRoot, 'adb'),
+            MAESTRO_BIN: join(temporaryRoot, 'maestro'),
+          },
+        }
+      );
+      assert.equal(result.status, scenario.error ? 1 : 0, result.stderr);
+      if (scenario.error) assert.match(result.stderr, scenario.error);
+      if (scenario.error || scenario.missing) {
+        assert.throws(() => pauses.assertComplete(), assert.AssertionError);
+      } else {
+        pauses.assertComplete();
+      }
+    } finally {
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
+  }
+});
 
 test('centralizes instrumentation, pulls, and cleanup on isolated ADB arguments', () => {
   const source = readFileSync(
@@ -181,40 +343,43 @@ if (command.join(' ') === 'shell am get-current-user') {
     mkdirSync(dirname(artifactRoot), { recursive: true });
 
     try {
-      const result = spawnSync(
-        process.execPath,
-        [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
-        {
-          cwd: projectRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            ADB_BIN: fakeAdb,
-            ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
-            MAESTRO_BIN: fakeMaestro,
-            NFV_ADB_SERVER_PORT: '5041',
-            NFV_FAKE_ADB_LOG: adbLogPath,
-            NFV_FAKE_ADB_FORWARD_STATE: join(
-              temporaryRoot,
-              'adb-forward-state.txt'
-            ),
-            NFV_FAKE_ADB_WAIT_COUNTER: adbWaitCounterPath,
-            NFV_FAKE_MAESTRO_COUNTER: counterPath,
-            NFV_FAKE_MAESTRO_DIAGNOSTIC: diagnostic,
-            NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '0',
-            NFV_MAESTRO_DRY_RUN: '0',
-            NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
-            NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
-            NFV_MAESTRO_DEVICE_ID: 'physical-test-device',
-            NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
-            NFV_MAESTRO_PRESTARTED_DRIVER: '1',
-            NFV_MAESTRO_SCOPE: 'android-builtin',
-          },
-          timeout: 90_000,
-        }
-      );
+      const pauses = recordedMatrixPauses(temporaryRoot, [
+        5_000,
+        1_000,
+        5_000,
+        ...successfulFlowPauses,
+      ]);
+      const result = spawnSync(process.execPath, pauses.arguments, {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          ADB_BIN: fakeAdb,
+          ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
+          MAESTRO_BIN: fakeMaestro,
+          NFV_ADB_SERVER_PORT: '5041',
+          NFV_FAKE_ADB_LOG: adbLogPath,
+          NFV_FAKE_ADB_FORWARD_STATE: join(
+            temporaryRoot,
+            'adb-forward-state.txt'
+          ),
+          NFV_FAKE_ADB_WAIT_COUNTER: adbWaitCounterPath,
+          NFV_FAKE_MAESTRO_COUNTER: counterPath,
+          NFV_FAKE_MAESTRO_DIAGNOSTIC: diagnostic,
+          NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '0',
+          NFV_MAESTRO_DRY_RUN: '0',
+          NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
+          NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
+          NFV_MAESTRO_DEVICE_ID: 'physical-test-device',
+          NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
+          NFV_MAESTRO_PRESTARTED_DRIVER: '1',
+          NFV_MAESTRO_SCOPE: 'android-builtin',
+        },
+        timeout: 90_000,
+      });
 
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      pauses.assertComplete();
       assert.match(
         result.stdout,
         /Retrying open-document[.]pdf after a transient Maestro transport failure/u
@@ -268,18 +433,21 @@ for (const scenario of [
     name: 'recovers a selected ADB command failure on only the owned isolated server',
     forceStopFailure: true,
     restarts: 1,
+    pauses: successfulFlowPauses,
   },
   {
     id: 'proactive-refusal',
     name: 'proactively restarts opted-in isolated ADB after a dadb connection refusal with healthy ADB commands',
     diagnostic: dadbRefusal,
     restarts: 1,
+    pauses: [1_000, 5_000, ...successfulFlowPauses],
   },
   {
     id: 'proactive-eof',
     name: 'proactively restarts opted-in isolated ADB after a dadb EOF',
     diagnostic: dadbEof,
     restarts: 1,
+    pauses: [1_000, 5_000, ...successfulFlowPauses],
   },
   {
     id: 'no-opt-in',
@@ -287,12 +455,14 @@ for (const scenario of [
     diagnostic: dadbRefusal,
     optIn: false,
     restarts: 0,
+    pauses: [1_000, 5_000, ...successfulFlowPauses],
   },
   {
     id: 'generic-refusal',
     name: 'retries an unattributed connection refusal without restarting healthy ADB',
     diagnostic: 'java.net.ConnectException: Connection refused\n',
     restarts: 0,
+    pauses: [1_000, 5_000, ...successfulFlowPauses],
   },
   ...[
     ['stop', /Could not stop the owned isolated Android ADB server/u],
@@ -307,6 +477,7 @@ for (const scenario of [
     startCalls: restartFailureMode === 'stop' ? 0 : 1,
     maestroCount: 1,
     failure,
+    pauses: [1_000],
   })),
   ...['missing', 'extra', 'empty'].map((screenshotMode) => ({
     id: 'invalid-screenshots-' + screenshotMode,
@@ -316,6 +487,7 @@ for (const scenario of [
       ' screenshot evidence before publishing canonical XML or screenshots',
     screenshotMode,
     restarts: 0,
+    pauses: [1_000],
     maestroCount: 1,
     noRetry: true,
     failure:
@@ -334,6 +506,7 @@ for (const scenario of [
     maestroCount: 1,
     noRetry: true,
     failure: /Maestro flow failed: open-document[.]pdf/u,
+    pauses: [1_000],
   })),
   ...['serial', 'boot-serial', 'non-usb'].map((identityMode) => ({
     id: 'proactive-identity-' + identityMode,
@@ -341,6 +514,7 @@ for (const scenario of [
     diagnostic: dadbRefusal,
     identityMode,
     restarts: 1,
+    pauses: [1_000],
     maestroCount: 1,
     failure:
       identityMode === 'non-usb'
@@ -355,6 +529,7 @@ for (const scenario of [
     restarts: 1,
     maestroCount: 0,
     failure: /device changed ro[.]serialno/u,
+    pauses: [],
   },
   {
     id: 'active-user-contract',
@@ -363,6 +538,7 @@ for (const scenario of [
     restarts: 0,
     maestroCount: 0,
     failure: /must remain on active user 0/u,
+    pauses: [],
   },
   {
     id: 'stale-diagnostic',
@@ -372,6 +548,7 @@ for (const scenario of [
     restarts: 1,
     maestroCount: 2,
     failure: /Maestro flow failed: open-document[.]pdf/u,
+    pauses: [1_000, 5_000, 1_000],
   },
   {
     id: 'assertion-with-teardown-noise',
@@ -382,6 +559,7 @@ for (const scenario of [
     restarts: 0,
     maestroCount: 1,
     failure: /Maestro flow failed: open-document[.]pdf/u,
+    pauses: [1_000],
   },
 ]) {
   test(scenario.name, () => {
@@ -546,48 +724,46 @@ if (selected.join(' ') === 'shell am get-current-user') {
     writeFileSync(serverStatePath, 'running\n');
 
     try {
-      const result = spawnSync(
-        process.execPath,
-        [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
-        {
-          cwd: projectRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            ADB_BIN: fakeAdb,
-            ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
-            MAESTRO_BIN: fakeMaestro,
-            NFV_ADB_SERVER_PORT: '5041',
-            NFV_FAKE_ADB_FORWARD_STATE: forwardStatePath,
-            NFV_FAKE_ADB_FORCE_STOP_FAILURE: forceStopFailurePath,
-            NFV_FAKE_ADB_LOG: adbLogPath,
-            NFV_FAKE_ADB_SERVER_STATE: serverStatePath,
-            NFV_FAKE_ADB_RESTART_FAILURE: scenario.restartFailureMode ?? '',
-            NFV_FAKE_ADB_RESTARTED: join(temporaryRoot, 'server-restarted.txt'),
-            NFV_FAKE_SCREENSHOT_MODE: scenario.screenshotMode ?? '',
-            NFV_FAKE_ACTIVE_USER: scenario.activeUser ?? '0',
-            NFV_FAKE_ASSERTION_FAILURE: scenario.assertionFailure ? '1' : '0',
-            NFV_FAKE_FORCE_STOP_FAILURE: scenario.forceStopFailure ? '1' : '0',
-            NFV_FAKE_IDENTITY_MODE: scenario.identityMode ?? '',
-            NFV_FAKE_MAESTRO_COUNTER: counterPath,
-            NFV_FAKE_MAESTRO_DIAGNOSTIC: scenario.diagnostic ?? '',
-            NFV_FAKE_MAESTRO_INVOCATIONS: invocationPath,
-            NFV_FAKE_SECOND_FAILURE: scenario.secondFailure ? '1' : '0',
-            NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART:
-              scenario.optIn === false ? undefined : '1',
-            NFV_MAESTRO_DRY_RUN: '0',
-            NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
-            NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
-            NFV_MAESTRO_DEVICE_ID: 'physical-test-device',
-            NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
-            NFV_MAESTRO_PRESTARTED_DRIVER: '1',
-            NFV_MAESTRO_SCOPE: 'android-builtin',
-          },
-          timeout: 90_000,
-        }
-      );
+      const pauses = recordedMatrixPauses(temporaryRoot, scenario.pauses);
+      const result = spawnSync(process.execPath, pauses.arguments, {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          ADB_BIN: fakeAdb,
+          ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
+          MAESTRO_BIN: fakeMaestro,
+          NFV_ADB_SERVER_PORT: '5041',
+          NFV_FAKE_ADB_FORWARD_STATE: forwardStatePath,
+          NFV_FAKE_ADB_FORCE_STOP_FAILURE: forceStopFailurePath,
+          NFV_FAKE_ADB_LOG: adbLogPath,
+          NFV_FAKE_ADB_SERVER_STATE: serverStatePath,
+          NFV_FAKE_ADB_RESTART_FAILURE: scenario.restartFailureMode ?? '',
+          NFV_FAKE_ADB_RESTARTED: join(temporaryRoot, 'server-restarted.txt'),
+          NFV_FAKE_SCREENSHOT_MODE: scenario.screenshotMode ?? '',
+          NFV_FAKE_ACTIVE_USER: scenario.activeUser ?? '0',
+          NFV_FAKE_ASSERTION_FAILURE: scenario.assertionFailure ? '1' : '0',
+          NFV_FAKE_FORCE_STOP_FAILURE: scenario.forceStopFailure ? '1' : '0',
+          NFV_FAKE_IDENTITY_MODE: scenario.identityMode ?? '',
+          NFV_FAKE_MAESTRO_COUNTER: counterPath,
+          NFV_FAKE_MAESTRO_DIAGNOSTIC: scenario.diagnostic ?? '',
+          NFV_FAKE_MAESTRO_INVOCATIONS: invocationPath,
+          NFV_FAKE_SECOND_FAILURE: scenario.secondFailure ? '1' : '0',
+          NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART:
+            scenario.optIn === false ? undefined : '1',
+          NFV_MAESTRO_DRY_RUN: '0',
+          NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
+          NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
+          NFV_MAESTRO_DEVICE_ID: 'physical-test-device',
+          NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
+          NFV_MAESTRO_PRESTARTED_DRIVER: '1',
+          NFV_MAESTRO_SCOPE: 'android-builtin',
+        },
+        timeout: 90_000,
+      });
 
       const diagnostics = `${result.stdout}\n${result.stderr}`;
+      pauses.assertComplete();
       const adbLog = readFileSync(adbLogPath, 'utf8');
       const maestroCount = existsSync(counterPath)
         ? Number.parseInt(readFileSync(counterPath, 'utf8'), 10)
@@ -883,26 +1059,31 @@ for (const scenario of [
     name: 'reconnects the normal-owner bridge without taking USB ownership',
     fault: '',
     pass: true,
+    pauses: [1_000, 5_000, ...successfulFlowPauses],
   },
   {
     name: 'rejects a failed bridge connect after restart',
     fault: 'connect',
     error: /bridge could not reconnect/u,
+    pauses: [1_000],
   },
   {
     name: 'rejects a changed bridge hardware identity after restart',
     fault: 'serial',
     error: /changed ro.serialno/u,
+    pauses: [1_000],
   },
   {
     name: 'rejects USB discovery in a restored bridge server',
     fault: 'usb',
     error: /bridge transport was not uniquely restored/u,
+    pauses: [1_000],
   },
   {
     name: 'rejects a bridge without a pinned physical identity',
     fault: 'missing-pin',
     error: /EXPECTED_PHYSICAL_SERIAL/u,
+    pauses: [],
   },
 ]) {
   test(scenario.name, () => {
@@ -999,38 +1180,36 @@ process.stdout.write('[Passed] bridge flow\n');
     chmodSync(fakeMaestro, 0o755);
 
     try {
-      const result = spawnSync(
-        process.execPath,
-        [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')],
-        {
-          cwd: projectRoot,
-          encoding: 'utf8',
-          timeout: 120_000,
-          env: {
-            ...process.env,
-            ADB_BIN: fakeAdb,
-            ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
-            MAESTRO_BIN: fakeMaestro,
-            NFV_ADB_SERVER_PORT: '5041',
-            NFV_FAKE_ADB_LOG: adbLogPath,
-            NFV_FAKE_MAESTRO_COUNTER: maestroCounterPath,
-            NFV_FAKE_BRIDGE_STATE: bridgeStatePath,
-            NFV_FAKE_BRIDGE_FAULT: scenario.fault,
-            NFV_E2E_EXPECTED_PHYSICAL_SERIAL:
-              scenario.fault === 'missing-pin'
-                ? undefined
-                : 'physical-test-device',
-            NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '1',
-            NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
-            NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
-            NFV_MAESTRO_DEVICE_ID: 'localhost:56001',
-            NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
-            NFV_MAESTRO_NORMAL_ADB_BRIDGE: '1',
-            NFV_MAESTRO_PRESTARTED_DRIVER: '0',
-            NFV_MAESTRO_SCOPE: 'android-builtin',
-          },
-        }
-      );
+      const pauses = recordedMatrixPauses(temporaryRoot, scenario.pauses);
+      const result = spawnSync(process.execPath, pauses.arguments, {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        timeout: 120_000,
+        env: {
+          ...process.env,
+          ADB_BIN: fakeAdb,
+          ADB_SERVER_SOCKET: 'tcp:127.0.0.1:5041',
+          MAESTRO_BIN: fakeMaestro,
+          NFV_ADB_SERVER_PORT: '5041',
+          NFV_FAKE_ADB_LOG: adbLogPath,
+          NFV_FAKE_MAESTRO_COUNTER: maestroCounterPath,
+          NFV_FAKE_BRIDGE_STATE: bridgeStatePath,
+          NFV_FAKE_BRIDGE_FAULT: scenario.fault,
+          NFV_E2E_EXPECTED_PHYSICAL_SERIAL:
+            scenario.fault === 'missing-pin'
+              ? undefined
+              : 'physical-test-device',
+          NFV_MAESTRO_ALLOW_ISOLATED_ADB_RESTART: '1',
+          NFV_MAESTRO_ANDROID_ENDPOINT: 'localhost:56001',
+          NFV_MAESTRO_ARTIFACT_ROOT: artifactRoot,
+          NFV_MAESTRO_DEVICE_ID: 'localhost:56001',
+          NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///dry-run-fixtures',
+          NFV_MAESTRO_NORMAL_ADB_BRIDGE: '1',
+          NFV_MAESTRO_PRESTARTED_DRIVER: '0',
+          NFV_MAESTRO_SCOPE: 'android-builtin',
+        },
+      });
+      pauses.assertComplete();
       if (!scenario.pass) {
         assert.notEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
         assert.match(result.stderr, scenario.error);
