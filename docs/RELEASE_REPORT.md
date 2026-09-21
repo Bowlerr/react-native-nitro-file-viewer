@@ -1,10 +1,10 @@
 # Nitro File Viewer 1.0.0-rc.1 release report
 
-Status: **HOLD — unpublished, unsigned, and not approved**
+Status: **HOLD — unpublished, not production-signed, and not release-approved**
 
 Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
 
-Last reconciled: 2026-09-21 (exact-F physical iOS test host prepared offline; signing and runtime acceptance pending)
+Last reconciled: 2026-09-21 (F development-signed iOS test build passed; physical tests blocked by device certificate trust)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
@@ -121,8 +121,8 @@ runtime acceptance. All 42 gate states remain unchanged: **5 PASS / 33 PARTIAL /
 4 OPEN**. iPhone use and test-only use of the existing development team are
 approved. Its development certificate is available, but matching local test-app
 and runner profiles were absent at preflight. The owner has now approved creating
-or refreshing development profiles for those two test targets only. Successful
-provisioning remains unproved. The fresh physical test host has been staged and its
+or refreshing development profiles for those two test targets only; both profiles
+were subsequently provisioned. The fresh physical test host has been staged and its
 Pods/autolinking regenerated offline. All 354 F package files match before and
 after setup; none of the pre-existing host source files changed. The 89 installed
 pods use pinned local Release inputs, with network access denied and writes
@@ -130,7 +130,18 @@ restricted to the isolated host/evidence directories. Installed CocoaPods was
 used directly; this is not a new Bundler/Gemfile resolution or a clean dependency
 installation. The staged LibreOffice runtime matches its pinned archive.
 Evidence: `.artifacts/physical-ios-package-f-20260915-a-evidence`.
-This host has not yet been compiled, signed, installed or run on the iPhone.
+The fresh Release test build succeeded. Both app and runner pass deep/strict
+signature verification with development-only profiles for the approved iPhone.
+The device rejected the test-runner launch because the developer certificate is
+not trusted. Xcode records one infrastructure launch failure, zero passed tests
+and zero fixture tests executed. The failed result and compiled artifacts are
+preserved for a fresh test-only continuation after the owner trusts the profile.
+The 2,374-file app tree hashes to
+`eb23adb28d4acddf48ebddb31c91c8c1726dd1804f036f2f9fc9983748730edd`;
+the 40-file runner tree hashes to
+`246a8bd69bbcd2992529ac2c892407bee0275bf4f3e663a7733038dbc74a4c27`.
+These are tree-inventory hashes, not packaged archive hashes. Evidence:
+`.artifacts/physical-ios-package-f-20260915-a-evidence/physical-attempt-20260921.json`.
 
 The excluded iOS test runner now defaults to existing-profile-only signing,
 requires explicit opt-in for provisioning updates, handles empty optional arrays
