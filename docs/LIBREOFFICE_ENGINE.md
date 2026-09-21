@@ -7,44 +7,13 @@ engine for Office and OpenDocument evaluation. It is free/open-source and can
 render locally. It is not a small drop-in npm dependency: each platform needs a
 large native engine build and a package-specific adapter.
 
-The cross-platform bridge and platform tile providers are implemented, and
-prior pinned arm64 runtimes passed the full Android and iOS physical-device
-fixture matrices. Android compatibility identity
-`2dfb255c110f2ed21b40e7c82750555752cc996f39d89154776f7bb700693da1`
-supersedes that Android runtime evidence. Fresh r27b builds now pass for
-`arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`; two deterministic merges of
-the same verified inputs are byte-identical across 2,008 files and 56 native
-libraries, with runtime-tree SHA-256
-`954128e6c1d8c381a334285ddeeeed8697f9079085c282209a1876d3098e6c57`
-and exact-file SBOM SHA-256
-`9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c`.
-Earlier Android results below remain historical unless explicitly rebound to
-this identity. This still does **not** make the target formats
-production-supported: the native candidates are not public, and the remaining
-distribution, legal, security, accessibility, performance, and lifecycle gates
-are tracked in `docs/RELEASE_READINESS.md`.
-
-The pinned arm64 iOS engine has completed a fresh local Xcode 26.0.1 build,
-security attestation, zero-unattributed-input source-link reconciliation,
-runtime assembly, CocoaPods integration, generic device Release link, and the
-complete physical iPhone fixture matrix. The following Android paragraph is
-retained as explicitly historical device and regression evidence: the earlier
-pinned arm64 engine completed a Linux/amd64 container build hosted on macOS
-with its data on the external SSD, followed by full Release matrices on the
-project-owned emulator and physical Pixel 7a. That historical build used NDK 29,
-SDK/build-tools 36, JDK 17, and Node 22.22.1; its relocatable runtime contains
-1,959 files, has runtime-tree SHA-256
-`d3e9111d32cd52a68e15bce1cc59c348668b6e83536ea6742fc3f2e68845b012`,
-includes a CycloneDX sidecar, and independently passes the 16 KB ELF gate for
-all 14 arm64 libraries. The isolated builder previously completed all four
-Android ABIs at NDK 29 and cumulative compatibility patch
-`05cde9ed8ec564592b949dc4ace0f4782d25c2004945a249d9d08dba5a93dde5`.
-Their verified merge contains 2,008 files and 56 native libraries, with four
-embedded source-link SBOMs and runtime-tree SHA-256
-`95211c0fa01d679a96227beb1c67147676e0dfc5807e1aa6af27fe3000894ae2`.
-Those artifacts are superseded by the current offline-feature and source-path
-hardening identity and are retained only as historical evidence. Exact rebuilt
-binary-package physical-device reruns remain open.
+Native candidates are staged locally, not published or production-approved.
+Current artifact identities and installation constraints follow. Superseded
+build and device history is preserved in the repository-only
+[release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/RELEASE_REPORT.md#historical-engine-integration-record).
+Historical passes do not qualify a different native identity or package RC.
+Distribution, legal, security, accessibility, performance and lifecycle gates
+remain governed by the repository's release-readiness register.
 
 ## 1.0 binary distribution staging
 

@@ -48,6 +48,25 @@ struct ZipDirectory {
   std::vector<ZipEntry> entries;
 };
 
+struct OfficeSourceReader {
+  OfficeContainerSource source;
+  const OfficePreflightLimits &limits;
+  Clock::time_point started;
+  bool failed{false};
+};
+
+bool timedOut(const Clock::time_point &started,
+              const OfficePreflightLimits &limits) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
+                                                               started)
+             .count() > limits.maxProcessingTimeMilliseconds;
+}
+
+bool validPreflightLimits(const OfficePreflightLimits &limits) {
+  return limits.maxDecompressedSizeBytes != 0 && limits.maxXmlDepth != 0 &&
+         limits.maxProcessingTimeMilliseconds != 0;
+}
+
 bool checkedAdd(std::uint64_t left, std::uint64_t right,
                 std::uint64_t &output) {
   if (right > std::numeric_limits<std::uint64_t>::max() - left)
@@ -84,29 +103,43 @@ std::uint16_t big16(std::span<const std::uint8_t> bytes,
          static_cast<std::uint16_t>(bytes[offset + 1]);
 }
 
-bool readAt(std::ifstream &stream, std::uint64_t offset,
-            std::span<std::uint8_t> output) {
+std::size_t readFileRange(void *context, std::uint64_t offset,
+                          std::span<std::uint8_t> output) {
+  auto &stream = *static_cast<std::ifstream *>(context);
   if (offset > static_cast<std::uint64_t>(
                    std::numeric_limits<std::streamoff>::max()) ||
       output.size() > static_cast<std::size_t>(
                           std::numeric_limits<std::streamsize>::max())) {
-    return false;
+    return 0;
   }
   stream.clear();
   stream.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
   if (!stream)
-    return false;
+    return 0;
   stream.read(reinterpret_cast<char *>(output.data()),
               static_cast<std::streamsize>(output.size()));
-  return stream.good() ||
-         stream.gcount() == static_cast<std::streamsize>(output.size());
+  return static_cast<std::size_t>(stream.gcount());
 }
 
-bool timedOut(const Clock::time_point &started,
-              const OfficePreflightLimits &limits) {
-  return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
-                                                               started)
-             .count() > limits.maxProcessingTimeMilliseconds;
+bool readAt(OfficeSourceReader &reader, std::uint64_t offset,
+            std::span<std::uint8_t> output) {
+  const auto &source = reader.source;
+  if (reader.failed || timedOut(reader.started, reader.limits) ||
+      !source.readAt || offset > source.size ||
+      output.size() > source.size - offset) {
+    reader.failed = true;
+    return false;
+  }
+  if (output.empty())
+    return true;
+  try {
+    reader.failed = source.readAt(source.context, offset, output) != output.size() ||
+                    timedOut(reader.started, reader.limits);
+  } catch (...) {
+    // Never leak engine/stream exception text, or continue on partial input.
+    reader.failed = true;
+  }
+  return !reader.failed;
 }
 
 std::string lowerAscii(std::string_view value) {
@@ -144,7 +177,7 @@ bool safeArchivePath(std::string_view path) {
   return true;
 }
 
-std::optional<ZipDirectory> readZipDirectory(std::ifstream &stream,
+std::optional<ZipDirectory> readZipDirectory(OfficeSourceReader &stream,
                                              std::uint64_t fileSize) {
   constexpr std::uint64_t minimumEocdSize = 22;
   constexpr std::uint64_t maximumTailSize = 65'535 + minimumEocdSize;
@@ -718,7 +751,7 @@ std::optional<OoxmlStructuredSelection> parseOoxmlStructuredSelection(
   std::size_t start = 0;
   while (start <= normalized.size()) {
     const auto comma = normalized.find(',', start);
-    auto token = trimAscii(normalized.substr(
+    auto token = trimAscii(std::string_view(normalized).substr(
         start, comma == std::string::npos ? std::string::npos : comma - start));
     if (!token.empty() && token.front() == '@') {
       selection.scope = OoxmlStructuredSelection::Scope::thisRow;
@@ -3458,7 +3491,7 @@ bool activeContentPath(std::string_view path) {
 }
 
 OfficePreflightCode streamEntry(
-    std::ifstream &stream, const ZipEntry &entry, std::uint64_t dataOffset,
+    OfficeSourceReader &stream, const ZipEntry &entry, std::uint64_t dataOffset,
     const Clock::time_point &started, const OfficePreflightLimits &limits,
     const std::function<OfficePreflightCode(std::span<const std::uint8_t>)>
         &consume,
@@ -3552,26 +3585,21 @@ OfficePreflightCode streamEntry(
   return OfficePreflightCode::success;
 }
 
-} // namespace
-
-OfficePreflightResult preflightOfficeContainer(
-    const std::filesystem::path &path, const OfficePreflightLimits &limits) {
+OfficePreflightResult preflightOfficeSource(
+    OfficeSourceReader &stream, const OfficePreflightLimits &limits,
+    const Clock::time_point &started) {
   OfficePreflightResult result;
-  const auto started = Clock::now();
-  if (limits.maxDecompressedSizeBytes == 0 || limits.maxXmlDepth == 0 ||
-      limits.maxProcessingTimeMilliseconds == 0) {
+  if (!validPreflightLimits(limits)) {
     result.code = OfficePreflightCode::corruptedContainer;
     return result;
   }
-  std::error_code fileError;
-  const auto fileSize = std::filesystem::file_size(path, fileError);
-  if (fileError || fileSize < 4) {
+  const auto fileSize = stream.source.size;
+  if (!stream.source.readAt || fileSize < 4) {
     result.code = OfficePreflightCode::corruptedContainer;
     return result;
   }
-  std::ifstream stream(path, std::ios::binary);
   std::array<std::uint8_t, 4> signature{};
-  if (!stream || !readAt(stream, 0, signature)) {
+  if (!readAt(stream, 0, signature)) {
     result.code = OfficePreflightCode::corruptedContainer;
     return result;
   }
@@ -3715,6 +3743,39 @@ OfficePreflightResult preflightOfficeContainer(
   if (result.code == OfficePreflightCode::success)
     result.code = formulaGraph.validate(started, limits);
   return result;
+}
+
+OfficePreflightResult runPreflight(
+    const OfficeContainerSource &source, const OfficePreflightLimits &limits,
+    const Clock::time_point &started) {
+  OfficeSourceReader reader{source, limits, started};
+  auto result = preflightOfficeSource(reader, limits, started);
+  // A callback can exhaust the deadline on the final read or a failure path.
+  if (timedOut(started, limits))
+    result.code = OfficePreflightCode::processingTimeout;
+  return result;
+}
+
+} // namespace
+
+OfficePreflightResult preflightOfficeContainer(
+    const OfficeContainerSource &source, const OfficePreflightLimits &limits) {
+  return runPreflight(source, limits, Clock::now());
+}
+
+OfficePreflightResult preflightOfficeContainer(
+    const std::filesystem::path &path, const OfficePreflightLimits &limits) {
+  const auto started = Clock::now();
+  if (!validPreflightLimits(limits))
+    return {OfficePreflightCode::corruptedContainer};
+  std::error_code error;
+  const auto size = std::filesystem::file_size(path, error);
+  if (error || size < 4)
+    return {OfficePreflightCode::corruptedContainer};
+  std::ifstream stream(path, std::ios::binary);
+  if (!stream)
+    return {OfficePreflightCode::corruptedContainer};
+  return runPreflight({&stream, size, &readFileRange}, limits, started);
 }
 
 const char *officePreflightMessage(OfficePreflightCode code) {

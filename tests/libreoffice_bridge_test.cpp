@@ -4,14 +4,26 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
+#include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <zlib.h>
 
@@ -144,6 +156,100 @@ void corruptByte(const std::filesystem::path &path, std::uint64_t offset) {
   assert(file.good());
 }
 
+std::vector<std::uint8_t> readBinaryFile(const std::filesystem::path &path) {
+  std::ifstream input(path, std::ios::binary | std::ios::ate);
+  assert(input.good());
+  const auto size = input.tellg();
+  assert(size >= 0);
+  std::vector<std::uint8_t> content(static_cast<std::size_t>(size));
+  input.seekg(0);
+  input.read(reinterpret_cast<char *>(content.data()),
+             static_cast<std::streamsize>(content.size()));
+  assert(input.good());
+  return content;
+}
+
+struct MemoryOfficeSource {
+  enum class Failure { none, shortRead, overreportedRead, throwingRead };
+
+  explicit MemoryOfficeSource(std::span<const std::uint8_t> bytes)
+      : content(bytes) {}
+
+  std::span<const std::uint8_t> content;
+  Failure failure{Failure::none};
+  std::size_t failOnRead{0};
+  std::size_t slowOnRead{0};
+  std::size_t readCount{0};
+  bool failed{false};
+
+  parsing::OfficeContainerSource source() {
+    return {.context = this, .size = content.size(), .readAt = read};
+  }
+
+  static std::size_t read(void *context, std::uint64_t offset,
+                          std::span<std::uint8_t> output) {
+    auto &reader = *static_cast<MemoryOfficeSource *>(context);
+    // Verify the public source wrapper bounds-checks before invoking us, and
+    // never reuses a reader after it has reported a failed read.
+    assert(!reader.failed);
+    assert(offset <= reader.content.size());
+    assert(output.size() <= reader.content.size() - offset);
+    assert(!output.empty());
+    ++reader.readCount;
+    if (reader.readCount == reader.slowOnRead)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto input = reader.content.subspan(
+        static_cast<std::size_t>(offset), output.size());
+    if (reader.readCount == reader.failOnRead) {
+      reader.failed = true;
+      switch (reader.failure) {
+      case Failure::shortRead:
+        std::copy_n(input.begin(), output.size() - 1, output.begin());
+        return output.size() - 1;
+      case Failure::overreportedRead:
+        std::copy(input.begin(), input.end(), output.begin());
+        return output.size() + 1;
+      case Failure::throwingRead:
+        throw std::runtime_error("test source read failure");
+      case Failure::none:
+        assert(false);
+      }
+    }
+    std::copy(input.begin(), input.end(), output.begin());
+    return output.size();
+  }
+};
+
+void assertSamePreflightResult(const parsing::OfficePreflightResult &actual,
+                               const parsing::OfficePreflightResult &expected) {
+  assert(actual.code == expected.code);
+  assert(actual.decompressedBytes == expected.decompressedBytes);
+  assert(actual.relationshipCount == expected.relationshipCount);
+  assert(actual.sharedStringCount == expected.sharedStringCount);
+  assert(actual.styleCount == expected.styleCount);
+  assert(actual.formulaCount == expected.formulaCount);
+  assert(actual.populatedCellCount == expected.populatedCellCount);
+  assert(actual.embeddedObjectCount == expected.embeddedObjectCount);
+  assert(actual.activeContentCount == expected.activeContentCount);
+  assert(actual.externalRelationshipCount == expected.externalRelationshipCount);
+}
+
+void assertMemoryPreflightParity(const std::filesystem::path &path,
+                                const parsing::OfficePreflightLimits &limits) {
+  const auto content = readBinaryFile(path);
+  MemoryOfficeSource reader(content);
+  assertSamePreflightResult(
+      parsing::preflightOfficeContainer(reader.source(), limits),
+      parsing::preflightOfficeContainer(path, limits));
+}
+
+void replace32(std::vector<std::uint8_t> &content, std::size_t offset,
+               std::uint32_t value) {
+  assert(offset <= content.size() && content.size() - offset >= 4);
+  for (std::size_t index = 0; index < 4; ++index)
+    content[offset + index] = static_cast<std::uint8_t>(value >> (8U * index));
+}
+
 parsing::OfficePreflightLimits generousPreflightLimits() {
   return {
       .maxDecompressedSizeBytes = 1024U * 1024U,
@@ -160,6 +266,148 @@ parsing::OfficePreflightLimits generousPreflightLimits() {
       .maxDecodedImagePixels = 1'000'000,
       .maxProcessingTimeMilliseconds = 10'000,
   };
+}
+
+void testMemoryOfficeSource(std::span<const std::uint8_t> validZip) {
+  const auto limits = generousPreflightLimits();
+  MemoryOfficeSource healthy(validZip);
+  const auto expected = parsing::preflightOfficeContainer(healthy.source(), limits);
+  assert(expected.code == parsing::OfficePreflightCode::success);
+  assert(healthy.readCount > 1);
+
+  // Fail each read position, including directory/header/content reads. A valid
+  // prefix, or a filled buffer with an invalid count, must never be accepted.
+  for (const auto failure : {MemoryOfficeSource::Failure::shortRead,
+                             MemoryOfficeSource::Failure::overreportedRead,
+                             MemoryOfficeSource::Failure::throwingRead}) {
+    for (std::size_t position = 1; position <= healthy.readCount; ++position) {
+      MemoryOfficeSource reader(validZip);
+      reader.failure = failure;
+      reader.failOnRead = position;
+      assert(parsing::preflightOfficeContainer(reader.source(), limits).code ==
+             parsing::OfficePreflightCode::corruptedContainer);
+      assert(reader.failed && reader.readCount == position);
+      MemoryOfficeSource recovery(validZip);
+      assertSamePreflightResult(
+          parsing::preflightOfficeContainer(recovery.source(), limits), expected);
+      assert(reader.readCount == position);
+    }
+  }
+
+  const parsing::OfficeContainerSource missingReader{
+      .context = nullptr, .size = validZip.size(), .readAt = nullptr};
+  assert(parsing::preflightOfficeContainer(missingReader, limits).code ==
+         parsing::OfficePreflightCode::corruptedContainer);
+
+  for (const auto &content : {std::vector<std::uint8_t>{}, bytes("P"), bytes("PK"),
+                             bytes("PK\x03"), bytes("PK\x03\x04"),
+                             bytes("PK\x03\x04truncated")}) {
+    MemoryOfficeSource reader(content);
+    assert(parsing::preflightOfficeContainer(reader.source(), limits).code ==
+           parsing::OfficePreflightCode::corruptedContainer);
+    if (content.size() < 4)
+      assert(reader.readCount == 0);
+  }
+  const auto nonZip = bytes("legacy-binary-document");
+  MemoryOfficeSource legacy(nonZip);
+  assert(parsing::preflightOfficeContainer(legacy.source(), limits).code ==
+         parsing::OfficePreflightCode::notZipContainer);
+  assert(legacy.readCount == 1);
+
+  for (const auto content : {validZip, std::span<const std::uint8_t>(nonZip)}) {
+    MemoryOfficeSource slow(content);
+    slow.slowOnRead = 1;
+    auto shortDeadline = limits;
+    shortDeadline.maxProcessingTimeMilliseconds = 1;
+    assert(parsing::preflightOfficeContainer(slow.source(), shortDeadline).code ==
+           parsing::OfficePreflightCode::processingTimeout);
+    assert(slow.readCount == 1);
+  }
+
+  assert(validZip.size() >= 22);
+  const auto eocdOffset = validZip.size() - 22;
+  const auto directoryOffset =
+      static_cast<std::uint32_t>(validZip[eocdOffset + 16]) |
+      (static_cast<std::uint32_t>(validZip[eocdOffset + 17]) << 8U) |
+      (static_cast<std::uint32_t>(validZip[eocdOffset + 18]) << 16U) |
+      (static_cast<std::uint32_t>(validZip[eocdOffset + 19]) << 24U);
+  assert(directoryOffset > 0 && directoryOffset < eocdOffset);
+  for (const std::size_t length : {std::size_t{4}, std::size_t{21},
+                                   std::size_t{directoryOffset - 1},
+                                   std::size_t{directoryOffset + 10},
+                                   eocdOffset, validZip.size() - 1}) {
+    MemoryOfficeSource truncated(validZip.first(length));
+    assert(parsing::preflightOfficeContainer(truncated.source(), limits).code ==
+           parsing::OfficePreflightCode::corruptedContainer);
+  }
+
+  // Corrupt central-directory bounds and local-header offsets. The callback's
+  // range assertions above must still hold for every rejected input.
+  for (const auto offset : {eocdOffset + 12, eocdOffset + 16,
+                            std::size_t{directoryOffset + 42}}) {
+    std::vector<std::uint8_t> corrupted(validZip.begin(), validZip.end());
+    replace32(corrupted, offset, 0xfffffffeU);
+    MemoryOfficeSource reader(corrupted);
+    assert(parsing::preflightOfficeContainer(reader.source(), limits).code ==
+           parsing::OfficePreflightCode::corruptedContainer);
+  }
+
+  std::vector<std::uint8_t> outOfBoundsHeader(validZip.begin(), validZip.end());
+  replace32(outOfBoundsHeader, eocdOffset + 12, 1);
+  replace32(outOfBoundsHeader, eocdOffset + 16,
+            static_cast<std::uint32_t>(eocdOffset - 1));
+  MemoryOfficeSource bounded(outOfBoundsHeader);
+  assert(parsing::preflightOfficeContainer(bounded.source(), limits).code ==
+         parsing::OfficePreflightCode::corruptedContainer);
+  // Signature and tail are in range; the 46-byte header would cross EOF and
+  // must be rejected without passing that request to the callback.
+  assert(bounded.readCount == 2);
+}
+
+void testNonRegularOfficeSource() {
+#if defined(__unix__) || defined(__APPLE__)
+  const auto directoryPattern =
+      (std::filesystem::temp_directory_path() /
+       "nitro-office-preflight-fifo-XXXXXX").string();
+  std::vector<char> directoryName(directoryPattern.begin(), directoryPattern.end());
+  directoryName.push_back('\0');
+  const auto createdDirectory = mkdtemp(directoryName.data());
+  assert(createdDirectory != nullptr);
+  const std::filesystem::path directory(createdDirectory);
+  const auto fifoPath = directory / "input.fifo";
+  assert(mkfifo(fifoPath.c_str(), 0600) == 0);
+
+  // Opening a FIFO before rejecting its unavailable file size would block.
+  // Isolate the call so this regression can fail without hanging the suite.
+  const auto child = fork();
+  assert(child >= 0);
+  if (child == 0) {
+    const auto result = parsing::preflightOfficeContainer(
+        fifoPath, generousPreflightLimits());
+    _exit(result.code == parsing::OfficePreflightCode::corruptedContainer ? 0 : 1);
+  }
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  int status = 0;
+  pid_t observed = 0;
+  do {
+    observed = waitpid(child, &status, WNOHANG);
+    if (observed == -1 && errno == EINTR) {
+      observed = 0;
+      continue;
+    }
+    if (observed != 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  } while (std::chrono::steady_clock::now() < deadline);
+  const bool completed = observed == child;
+  if (observed == 0) {
+    kill(child, SIGKILL);
+    while (waitpid(child, &status, 0) == -1 && errno == EINTR) {}
+  }
+  assert(std::filesystem::remove(fifoPath));
+  assert(std::filesystem::remove(directory));
+  assert(completed && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+#endif
 }
 
 parsing::OfficePreflightLimits productionFixturePreflightLimits() {
@@ -376,6 +624,9 @@ int main() {
   assert(preflight.formulaCount == 1);
   assert(preflight.populatedCellCount == 2);
   assert(preflight.embeddedObjectCount == 1);
+  assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
+  testMemoryOfficeSource(readBinaryFile(preflightPath));
+  testNonRegularOfficeSource();
 
   auto constrained = generousPreflightLimits();
   constrained.maxRelationshipCount = 0;
@@ -389,6 +640,12 @@ int main() {
   constrained.maxFormulaCount = 0;
   assert(parsing::preflightOfficeContainer(preflightPath, constrained).code ==
          parsing::OfficePreflightCode::formulaLimit);
+  assertMemoryPreflightParity(preflightPath, constrained);
+  constrained = generousPreflightLimits();
+  constrained.maxPopulatedCellCount = 1;
+  assert(parsing::preflightOfficeContainer(preflightPath, constrained).code ==
+         parsing::OfficePreflightCode::populatedCellLimit);
+  assertMemoryPreflightParity(preflightPath, constrained);
   constrained = generousPreflightLimits();
   constrained.maxStyleCount = 1;
   assert(parsing::preflightOfficeContainer(preflightPath, constrained).code ==
@@ -434,6 +691,7 @@ int main() {
   assert(preflight.externalRelationshipCount == 2);
   assert(preflight.activeContentCount == 6);
   assert(preflight.embeddedObjectCount == 7);
+  assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
   constrained = generousPreflightLimits();
   constrained.maxEmbeddedObjectCount = 6;
   assert(parsing::preflightOfficeContainer(preflightPath, constrained).code ==
@@ -602,6 +860,48 @@ int main() {
                                                 generousPreflightLimits());
   assert(preflight.code == parsing::OfficePreflightCode::formulaCycle);
   assert(preflight.formulaCount == 4);
+  assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
+
+  // Keep the short-column regression above, and also force selector tokens
+  // beyond small-string storage. Nested names must retain the selected column
+  // after tokenization for both cyclic and valid acyclic dependency graphs.
+  const std::string longStructuredColumn =
+      "AmountColumnWithANameLongEnoughToRequireHeapAllocationDuringTokenization";
+  for (const auto &selector : {"Table1[@" + longStructuredColumn + "]",
+                               "Table1[[#This Row],[" + longStructuredColumn +
+                                   "]]"}) {
+    for (const bool cyclic : {true, false}) {
+      writeStoredZip(
+          preflightPath,
+          {{"xl/workbook.xml",
+            bytes("<workbook><sheets><sheet name=\"Sheet1\" r:id=\"rId1\"/>"
+                  "</sheets><definedNames>"
+                  "<definedName name=\"Outer\">Inner</definedName>"
+                  "<definedName name=\"Inner\">" + selector +
+                  "</definedName></definedNames></workbook>")},
+           {"xl/_rels/workbook.xml.rels", oneSheetRelationships},
+           {"xl/worksheets/_rels/sheet1.xml.rels", tableRelationship},
+           {"xl/worksheets/sheet1.xml",
+            bytes(std::string("<worksheet><sheetData><row r=\"2\">"
+                              "<c r=\"A2\"><f>") +
+                  (cyclic ? "B2" : "1") +
+                  "</f></c><c r=\"B2\"><f>Outer</f></c>"
+                  "</row></sheetData></worksheet>")},
+           {"xl/tables/table1.xml",
+            bytes("<table name=\"Table1\" displayName=\"Table1\" "
+                  "ref=\"A1:B3\" headerRowCount=\"1\" totalsRowCount=\"0\">"
+                  "<tableColumns count=\"2\">"
+                  "<tableColumn id=\"1\" name=\"" + longStructuredColumn +
+                  "\"/><tableColumn id=\"2\" name=\"Calculated\"/>"
+                  "</tableColumns></table>")}});
+      preflight = parsing::preflightOfficeContainer(
+          preflightPath, generousPreflightLimits());
+      assert(preflight.code == (cyclic ? parsing::OfficePreflightCode::formulaCycle
+                                       : parsing::OfficePreflightCode::success));
+      assert(preflight.formulaCount == 4);
+      assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
+    }
+  }
 
   writeStoredZip(
       preflightPath,
@@ -629,6 +929,7 @@ int main() {
                                                 generousPreflightLimits());
   assert(preflight.code == parsing::OfficePreflightCode::success);
   assert(preflight.formulaCount == 4);
+  assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
   constrained = generousPreflightLimits();
   constrained.maxFormulaDepth = 3;
   assert(parsing::preflightOfficeContainer(preflightPath, constrained).code ==
@@ -1155,6 +1456,7 @@ int main() {
     const auto fixturePreflight = parsing::preflightOfficeContainer(
         fixturePath, productionFixturePreflightLimits());
     assert(fixturePreflight.code == parsing::OfficePreflightCode::success);
+    assertMemoryPreflightParity(fixturePath, productionFixturePreflightLimits());
   }
 
   writeStoredZip(

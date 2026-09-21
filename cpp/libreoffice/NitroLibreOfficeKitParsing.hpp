@@ -2,9 +2,11 @@
 
 #include "NitroLibreOfficeKitBridge.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -76,6 +78,23 @@ struct OfficePreflightResult {
  */
 [[nodiscard]] OfficePreflightResult preflightOfficeContainer(
     const std::filesystem::path &path, const OfficePreflightLimits &limits);
+
+/**
+ * Non-owning, synchronous access to an immutable container (for example, an
+ * authenticated engine stream). readAt fills the entire span and returns its
+ * size; short/invalid reads and exceptions fail closed. The parser validates
+ * each requested range before calling it and does not retain the callback.
+ * The callback must bound its own work: parser deadlines cannot preempt it.
+ * Decryption/output allocation must be bounded before exposing this source.
+ */
+struct OfficeContainerSource {
+  void *context{nullptr};
+  std::uint64_t size{0};
+  std::size_t (*readAt)(void *, std::uint64_t, std::span<std::uint8_t>){nullptr};
+};
+
+[[nodiscard]] OfficePreflightResult preflightOfficeContainer(
+    const OfficeContainerSource &source, const OfficePreflightLimits &limits);
 
 /** Fixed, content-free text safe to expose through public native errors. */
 [[nodiscard]] const char *officePreflightMessage(OfficePreflightCode code);

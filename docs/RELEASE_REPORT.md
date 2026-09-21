@@ -4,12 +4,82 @@ Status: **HOLD — unpublished, not production-signed, and not release-approved*
 
 Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 unresolved gates)**
 
-Last reconciled: 2026-09-21 (F physical iOS matrix: 11/11 groups and 40/40 fixtures pass; COR-02 promoted)
+Last reconciled: 2026-09-21 (parser prerequisite batch verified; F evidence retained; gate counts unchanged)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
 raw logs, manifests, capture
 sets, and historical inventories remain under ignored `.artifacts/` paths.
+
+## Working-source parser fix and reader prerequisite — 2026-09-21
+
+The working source now differs from frozen F in four npm-included files.
+A pre-existing dangling `string_view` in structured table-column parsing is
+fixed. A synchronous, non-owning reader overload shares the existing container
+preflight and rejects invalid ranges, incomplete reads and callback failures.
+It is preparation for authenticated engine streams, not implemented encrypted
+import-budget enforcement. Callback work and decryption allocations still need
+their own bounds before the reader is exposed.
+
+Ordinary and optimized UBSan native suites pass, including file/reader parity,
+fault injection, deadline, FIFO and structured-reference regressions. One full
+verification passes 1,007 tests across 87 files with zero failures. The package
+boundary check passes at 354 files, 524,126 packed bytes and 2,508,272 unpacked
+bytes against the unchanged 512 KiB ceiling. Build-history paragraphs below
+were moved verbatim out of the npm-included guide to retain that ceiling.
+
+Evidence: `.artifacts/preflight-stream-reader-20260921-c/outcome.json`.
+The original optimized assertion failure, a misregistered pre-fix probe and
+the first over-limit package check remain preserved, not relabeled as passes.
+F's archive, SBOM, inventory and sealed manifest remain unchanged. No successor
+RC is frozen, no engine is rebuilt and no device acceptance is claimed for this
+source. Complete the engine/import policy before new package/SBOM, affected
+consumer and exact-RC device binding. COR-05 and SEC-05 remain unresolved.
+
+## Historical engine integration record
+
+The following build-history narrative was relocated verbatim from the
+consumer engine guide to preserve the npm size ceiling. It is historical
+context, not an update to gate states or exact-current runtime acceptance.
+
+The cross-platform bridge and platform tile providers are implemented, and
+prior pinned arm64 runtimes passed the full Android and iOS physical-device
+fixture matrices. Android compatibility identity
+`2dfb255c110f2ed21b40e7c82750555752cc996f39d89154776f7bb700693da1`
+supersedes that Android runtime evidence. Fresh r27b builds now pass for
+`arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`; two deterministic merges of
+the same verified inputs are byte-identical across 2,008 files and 56 native
+libraries, with runtime-tree SHA-256
+`954128e6c1d8c381a334285ddeeeed8697f9079085c282209a1876d3098e6c57`
+and exact-file SBOM SHA-256
+`9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c`.
+Earlier Android results below remain historical unless explicitly rebound to
+this identity. This still does **not** make the target formats
+production-supported: the native candidates are not public, and the remaining
+distribution, legal, security, accessibility, performance, and lifecycle gates
+are tracked in `docs/RELEASE_READINESS.md`.
+
+The pinned arm64 iOS engine has completed a fresh local Xcode 26.0.1 build,
+security attestation, zero-unattributed-input source-link reconciliation,
+runtime assembly, CocoaPods integration, generic device Release link, and the
+complete physical iPhone fixture matrix. The following Android paragraph is
+retained as explicitly historical device and regression evidence: the earlier
+pinned arm64 engine completed a Linux/amd64 container build hosted on macOS
+with its data on the external SSD, followed by full Release matrices on the
+project-owned emulator and physical Pixel 7a. That historical build used NDK 29,
+SDK/build-tools 36, JDK 17, and Node 22.22.1; its relocatable runtime contains
+1,959 files, has runtime-tree SHA-256
+`d3e9111d32cd52a68e15bce1cc59c348668b6e83536ea6742fc3f2e68845b012`,
+includes a CycloneDX sidecar, and independently passes the 16 KB ELF gate for
+all 14 arm64 libraries. The isolated builder previously completed all four
+Android ABIs at NDK 29 and cumulative compatibility patch
+`05cde9ed8ec564592b949dc4ace0f4782d25c2004945a249d9d08dba5a93dde5`.
+Their verified merge contains 2,008 files and 56 native libraries, with four
+embedded source-link SBOMs and runtime-tree SHA-256
+`95211c0fa01d679a96227beb1c67147676e0dfc5807e1aa6af27fe3000894ae2`.
+Those artifacts are superseded by the current offline-feature and source-path
+hardening identity and are retained only as historical evidence. Exact rebuilt
+binary-package physical-device reruns remain open.
 
 ## Cache integration fix and frozen Package F — 2026-09-15
 
