@@ -4,7 +4,7 @@ Status: **HOLD — unpublished, unsigned, and not approved**
 
 Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
 
-Last reconciled: 2026-09-15 (F Android and four-configuration iOS build-only proofs sealed; runtime and remaining lanes pending)
+Last reconciled: 2026-09-21 (exact-F physical iOS test host prepared offline; signing and runtime acceptance pending)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
@@ -118,8 +118,26 @@ checked replay records. It connects frozen npm/SBOM, consumer outputs,
 APK/AAB, Maven/AAR, iOS runtime, corresponding source and provenance.
 Historical AD supplies unchanged provenance only; E/K/P evidence is not F
 runtime acceptance. All 42 gate states remain unchanged: **5 PASS / 33 PARTIAL /
-4 OPEN**. iPhone use is approved, but development-team/provisioning permission
-and a fresh exact-F physical test harness remain outstanding.
+4 OPEN**. iPhone use and test-only use of the existing development team are
+approved. Its development certificate is available, but matching local test-app
+and runner profiles were absent at preflight. The owner has now approved creating
+or refreshing development profiles for those two test targets only. Successful
+provisioning remains unproved. The fresh physical test host has been staged and its
+Pods/autolinking regenerated offline. All 354 F package files match before and
+after setup; none of the pre-existing host source files changed. The 89 installed
+pods use pinned local Release inputs, with network access denied and writes
+restricted to the isolated host/evidence directories. Installed CocoaPods was
+used directly; this is not a new Bundler/Gemfile resolution or a clean dependency
+installation. The staged LibreOffice runtime matches its pinned archive.
+Evidence: `.artifacts/physical-ios-package-f-20260915-a-evidence`.
+This host has not yet been compiled, signed, installed or run on the iPhone.
+
+The excluded iOS test runner now defaults to existing-profile-only signing,
+requires explicit opt-in for provisioning updates, handles empty optional arrays
+on macOS Bash, and retains build outputs. Seven focused regressions pass, plus
+ten related lifecycle checks. One full verification passed 999 tests across 86
+files with zero failures. Package/native identities and gate states are unchanged;
+test-host preparation is not physical runtime acceptance.
 
 ## Historical Package E and unchanged native identities
 
@@ -322,6 +340,17 @@ all holder references, native allocations or the complete retained subgraph.
 It does not support large retained page contents as the memory-growth explanation
 in these snapshots. Evidence: `.artifacts/closed-text-payload-20260915-a`.
 No additional device run, product fix, package change or gate promotion occurred.
+
+The next bounded inspection covers physical backing slots and detached callback
+queues in those same historical heaps. Each has zero exact PageHolder instances,
+six empty recycling-pool buckets and six empty viewer callback queues. All 450
+inspected backing-array slots per snapshot contain no child or holder reference.
+The analyzer checks unique class definitions and independently binds each heap's
+target identities to its earlier root analysis. Twenty-eight focused checks and
+two negative CLI checks pass; no heap was retried. This rules out the inspected
+pool/holder routes in those snapshots without establishing native ownership,
+canonical memory-growth cause or exact-F acceptance. Evidence:
+`.artifacts/rendered-text-payload-20260915-a`; all gate states are unchanged.
 
 ## Exact-current refresh — 2026-09-10
 

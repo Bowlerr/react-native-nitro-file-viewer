@@ -5,6 +5,7 @@ device_id=${1:-}
 xcode_device_id=${NFV_IOS_XCODE_DEVICE_ID:-$device_id}
 runtime_dir=${NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR:-}
 development_team=${NITRO_FILE_VIEWER_DEVELOPMENT_TEAM:-}
+development_provisioning_updates=${NFV_IOS_ALLOW_DEVELOPMENT_PROVISIONING_UPDATES:-NO}
 test_suite=${NFV_IOS_OFFICE_TEST_SUITE:-OfficeDocumentRenderingUITests}
 project_root_input=${NFV_IOS_E2E_PROJECT_ROOT:-}
 npm_tarball=${NFV_IOS_E2E_NPM_TARBALL:-}
@@ -34,6 +35,17 @@ if [[ -z "$development_team" || ! "$development_team" =~ ^[A-Za-z0-9]+$ ]]; then
   echo "Set NITRO_FILE_VIEWER_DEVELOPMENT_TEAM to the Apple development team ID used for test signing" >&2
   exit 64
 fi
+# Development provisioning may contact Apple and change account/device profiles.
+# Keep existing-profile-only signing as the default; require owner approval for YES.
+development_provisioning_args=()
+case "$development_provisioning_updates" in
+  NO) ;;
+  YES) development_provisioning_args=(-allowProvisioningUpdates) ;;
+  *)
+    echo "NFV_IOS_ALLOW_DEVELOPMENT_PROVISIONING_UPDATES must be YES or NO" >&2
+    exit 64
+    ;;
+esac
 for command in awk cmp date diff du find grep mkdir node rg rm sed shasum sort tar tee unzip xcodebuild xcrun; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "required iOS DOC/DOCX E2E command is unavailable: $command" >&2
@@ -175,6 +187,7 @@ trap finish EXIT
   printf 'TEST_SUITE=%s\n' "$test_suite"
   printf 'PROJECT_ROOT=%s\n' "$project_root"
   printf 'CONFIGURATION=Release\n'
+  printf 'DEVELOPMENT_PROVISIONING_UPDATES=%s\n' "$development_provisioning_updates"
   if [[ "$test_suite" == OfficePerformanceBenchmarkUITests ]]; then
     printf 'PERFORMANCE_RUNS=%s\n' "$performance_runs"
     printf 'REUSED_DERIVED_DATA=%s\n' "$([[ -n "$derived_data_override" ]] && printf YES || printf NO)"
@@ -405,8 +418,8 @@ run_xcodebuild_with_log \
   NFV_INCLUDE_VIEWER_FIXTURES=YES \
   DEVELOPMENT_TEAM="$development_team" \
   CODE_SIGN_STYLE=Automatic \
-  -allowProvisioningUpdates \
-  "${performance_build_settings[@]}" \
+  ${development_provisioning_args[@]+"${development_provisioning_args[@]}"} \
+  ${performance_build_settings[@]+"${performance_build_settings[@]}"} \
   "-only-testing:NitroFileViewerExampleUITests/$test_suite" \
   build-for-testing
 
@@ -466,7 +479,7 @@ if [[ "$test_suite" == OfficePerformanceBenchmarkUITests ]]; then
       -resultBundlePath "$evidence_root/TestResults-pass-$performance_pass.xcresult" \
       -collect-test-diagnostics never \
       NFV_INCLUDE_VIEWER_FIXTURES=YES \
-      "${performance_build_settings[@]}" \
+      ${performance_build_settings[@]+"${performance_build_settings[@]}"} \
       DEVELOPMENT_TEAM="$development_team" \
       CODE_SIGN_STYLE=Automatic \
       "-only-testing:NitroFileViewerExampleUITests/$test_suite" \
@@ -518,7 +531,7 @@ else
   required_fixtures=()
 fi
 
-for fixture in "${required_fixtures[@]}"; do
+for fixture in ${required_fixtures[@]+"${required_fixtures[@]}"}; do
   expected_hash=$(shasum -a 256 "$repository_root/fixtures/office/$fixture" | awk '{print $1}')
   copied_file=$(find "$source_evidence" -type f -name "$fixture" -print)
   if [[ -z "$copied_file" || "$copied_file" == *$'\n'* ]]; then
@@ -536,6 +549,6 @@ done
 printf 'SOURCE_FILE_COUNT=%s\n' "${#required_fixtures[@]}" >> "$result_env"
 write_tree_manifest "$built_app" "$evidence_root/built-app-tree.sha256"
 printf 'BUILT_APP_BYTES=%s\n' "$(du -sk "$built_app" | awk '{print $1 * 1024}')" >> "$result_env"
-rm -rf -- "$derived_data"
+printf 'BUILD_OUTPUTS_RETAINED=YES\n' >> "$result_env"
 result_state=PASSED
 echo "iOS $test_suite E2E preserved ${#required_fixtures[@]} source files byte-for-byte."
