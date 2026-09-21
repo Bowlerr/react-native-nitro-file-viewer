@@ -223,6 +223,17 @@ named retention routes in these historical snapshots, not native/JavaScript
 ownership or canonical memory-growth causality. All thresholds and gate states
 remain unchanged. Evidence: `.artifacts/rendered-text-payload-20260915-a`.
 
+The next ownership diagnostic has local-only counter controls: 16 C++ cases pass
+with UBSan, 30 source-adapter/protocol checks pass, and a host shared-library probe
+confirms one counter store. These distinguish callback submission, invocation and
+closure destruction without retaining viewer objects. Five Android arm64 syntax
+checks pass with the existing NDK and real dependency headers; APK linking,
+Kotlin/runtime registration and the fresh paired device experiment remain pending.
+Full repository verification passes 999 tests across 86 files. This is not a
+memory fix or exact-F acceptance. Host ASan startup timeouts are preserved
+without claiming sanitizer coverage. Package/native identities and all gates
+remain unchanged. Evidence: `.artifacts/native-owner-counters-20260921-a`.
+
 ## Exact-current evidence refresh — 2026-09-10
 
 - Pixel 7a exact-current diagnostic: 55 cycles, 758 sealed records, ledger

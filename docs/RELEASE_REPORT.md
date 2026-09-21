@@ -363,6 +363,18 @@ pool/holder routes in those snapshots without establishing native ownership,
 canonical memory-growth cause or exact-F acceptance. Evidence:
 `.artifacts/rendered-text-payload-20260915-a`; all gate states are unchanged.
 
+Local preparation for the next ownership discriminator passes 16 synthetic C++
+controls with UBSan, 30 source-adapter/protocol checks and a two-library host
+readout probe. The counters distinguish lifetime envelopes, callback submission,
+actual invocation and closure destruction; they do not identify shared-pointer
+owners or explain memory growth. Five Android arm64 syntax checks also pass with
+the existing NDK and real dependency headers; APK linking, Kotlin/runtime loading
+and the fresh paired device run remain pending. One full repository verification
+passes 999 tests across 86 files. Host ASan startup timeouts and an earlier
+log-summary parsing failure are retained; neither is release acceptance evidence.
+No product or native-engine source changed, and no gate is promoted. Evidence:
+`.artifacts/native-owner-counters-20260921-a`.
+
 ## Exact-current refresh — 2026-09-10
 
 - The approved Pixel 7a diagnostic used an isolated weak-wrapper host based on
