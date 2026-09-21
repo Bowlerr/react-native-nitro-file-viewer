@@ -86,6 +86,88 @@ private func configureE2EPasswordPasteboard(
     Data(password.utf8).base64EncodedString()
 }
 
+// Only repairs test input before Open. It never retries a document operation.
+private func deliverExactFixtureURI(
+  _ expected: String,
+  read: () -> String,
+  clear: (Int) -> Void,
+  type: (String) -> Void,
+  wait: (String) -> Bool,
+  reportMismatch: (Int, String) -> Void
+) -> Bool {
+  guard expected.hasPrefix("fixture://"), expected.utf16.count <= 256 else {
+    return false
+  }
+  for attempt in 1...3 {
+    let current = read()
+    guard current.utf16.count <= 512 else {
+      reportMismatch(attempt, current)
+      return false
+    }
+    if current != expected {
+      if !current.isEmpty {
+        clear(current.utf16.count + expected.utf16.count)
+        guard wait("") && read().isEmpty else {
+          reportMismatch(attempt, read())
+          continue
+        }
+      }
+      type(expected)
+    }
+    if wait(expected) && read() == expected { return true }
+    reportMismatch(attempt, read())
+  }
+  return false
+}
+
+private enum FixtureURIEntryFailure: Error {
+  case mismatch
+}
+
+private func enterVerifiedFixtureURI(
+  _ uri: String,
+  into field: XCUIElement,
+  file: StaticString,
+  line: UInt
+) throws {
+  let read = {
+    let value = field.value as? String ?? ""
+    return value == field.placeholderValue ? "" : value
+  }
+  let reportMismatch: (Int, String) -> Void = { attempt, actual in
+    XCTContext.runActivity(named: "Fixture URI entry mismatch \(attempt)") { activity in
+      let attachment = XCTAttachment(string: "Expected: \(uri)\nActual: \(actual.prefix(512))")
+      attachment.lifetime = .keepAlways
+      activity.add(attachment)
+    }
+  }
+  // Repeated taps can reposition the caret. Keep focus while clearing a failed
+  // delivery, and prove the field is empty before typing again.
+  field.tap()
+  let initial = read()
+  if !initial.isEmpty && initial != uri { reportMismatch(0, initial) }
+  let delivered = deliverExactFixtureURI(
+    uri,
+    read: read,
+    clear: { count in
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
+    },
+    type: { field.typeText($0) },
+    wait: { expected in
+      let expectation = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in read() == expected },
+        object: nil
+      )
+      return XCTWaiter.wait(for: [expectation], timeout: 2) == .completed
+    },
+    reportMismatch: reportMismatch
+  )
+  guard delivered else {
+    XCTFail("Fixture URI entry failed before Open. Expected \(uri); actual \(read()).", file: file, line: line)
+    throw FixtureURIEntryFailure.mismatch
+  }
+}
+
 private func normalizedSearchFieldValue(_ field: XCUIElement) -> String {
   let value = field.value as? String ?? ""
   return value == "Search" ? "" : value
@@ -262,8 +344,7 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
       file: file,
       line: line
     )
-    sourceInput.tap()
-    sourceInput.typeText("fixture://\(fileName)")
+    try enterVerifiedFixtureURI("fixture://\(fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
 
     if let password {
@@ -407,7 +488,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     ]
   }
 
-  private struct Fixture {
+  fileprivate struct Fixture {
     let fileName: String
     let format: String
     let family: Family
@@ -620,7 +701,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     ))
   }
 
-  private func encryptedFixtures(
+  fileprivate func encryptedFixtures(
     stems: [String],
     extensions: [String],
     family: Fixture.Family
@@ -637,7 +718,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     }
   }
 
-  private func assertFixtures(
+  fileprivate func assertFixtures(
     _ fixtures: [Fixture],
     file: StaticString = #filePath,
     line: UInt = #line
@@ -661,8 +742,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
 
     let sourceInput = app.textFields["source-uri-input"]
     XCTAssertTrue(sourceInput.waitForExistence(timeout: 15), file: file, line: line)
-    sourceInput.tap()
-    sourceInput.typeText("fixture://\(fixture.fileName)")
+    try enterVerifiedFixtureURI("fixture://\(fixture.fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
 
     if let password = fixture.password {
@@ -753,8 +833,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     app.launch()
     let sourceInput = app.textFields["source-uri-input"]
     XCTAssertTrue(sourceInput.waitForExistence(timeout: 15), file: file, line: line)
-    sourceInput.tap()
-    sourceInput.typeText("fixture://\(fileName)")
+    try enterVerifiedFixtureURI("fixture://\(fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
     XCTAssertTrue(
       element(label: readyLabel, in: app).waitForExistence(timeout: 90),
@@ -1003,6 +1082,24 @@ final class BuiltInFormatMatrixUITests: OfficeFormatMatrixUITests {
       "document-password-aes256.pdf", "document-password-restricted-aes256.pdf",
       "document.pdf", "markdown.md", "plain-text.txt",
     ]
+  }
+}
+
+// Select this class's testEncryptedPresentationFormats method explicitly,
+// just as the built-in-only subclass uses explicit method selection. Running
+// inherited unrelated methods fails the exact fixture-set guard, not silently
+// broadens this two-fixture proof. The full matrix above still requires all40.
+final class UnicodePresentationRecoveryUITests: OfficeFormatMatrixUITests {
+  override class var expectedFixtureNames: Set<String> {
+    ["presentation-unicode-password.ppsx", "presentation-unicode-password.odp"]
+  }
+
+  override func testEncryptedPresentationFormats() throws {
+    try assertFixtures(encryptedFixtures(
+      stems: ["presentation-unicode-password"],
+      extensions: ["ppsx", "odp"],
+      family: .presentation
+    ))
   }
 }
 

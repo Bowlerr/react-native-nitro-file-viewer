@@ -2,9 +2,9 @@
 
 Status: **HOLD — unpublished, not production-signed, and not release-approved**
 
-Gate summary: **5 PASS / 33 PARTIAL / 4 OPEN (37 unresolved gates)**
+Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 unresolved gates)**
 
-Last reconciled: 2026-09-21 (F development-signed iOS test build passed; physical tests blocked by device certificate trust)
+Last reconciled: 2026-09-21 (F physical iOS matrix: 11/11 groups and 40/40 fixtures pass; COR-02 promoted)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
@@ -75,7 +75,7 @@ This is build-only proof. Remaining exact-F consumer/device lanes,
 public native resolution, legal/signing/release approval and final RC
 consolidation remain pending. Hosted CI run `35005751856` for source
 `711818f4…` stopped before any job step because of the account billing/spending
-limit; owner action is required, not an unchanged retry. All gate states remain
+limit; owner action is required, not an unchanged retry. That build-only batch left the gate states at
 **5 PASS / 33 PARTIAL / 4 OPEN**.
 
 ## Exact Package F npm/RN 0.87 iOS consumer — 2026-09-15
@@ -117,7 +117,7 @@ All 66 identity references bind to the Android/iOS seals or their independently
 checked replay records. It connects frozen npm/SBOM, consumer outputs,
 APK/AAB, Maven/AAR, iOS runtime, corresponding source and provenance.
 Historical AD supplies unchanged provenance only; E/K/P evidence is not F
-runtime acceptance. All 42 gate states remain unchanged: **5 PASS / 33 PARTIAL /
+runtime acceptance. That build-only manifest left all 42 gate states unchanged: **5 PASS / 33 PARTIAL /
 4 OPEN**. iPhone use and test-only use of the existing development team are
 approved. Its development certificate is available, but matching local test-app
 and runner profiles were absent at preflight. The owner has now approved creating
@@ -132,16 +132,63 @@ installation. The staged LibreOffice runtime matches its pinned archive.
 Evidence: `.artifacts/physical-ios-package-f-20260915-a-evidence`.
 The fresh Release test build succeeded. Both app and runner pass deep/strict
 signature verification with development-only profiles for the approved iPhone.
-The device rejected the test-runner launch because the developer certificate is
-not trusted. Xcode records one infrastructure launch failure, zero passed tests
-and zero fixture tests executed. The failed result and compiled artifacts are
-preserved for a fresh test-only continuation after the owner trusts the profile.
+The first launch was rejected because the developer certificate was not yet
+trusted. That historical result records one infrastructure launch failure and
+zero fixture tests. The failed result and compiled artifacts remain preserved.
 The 2,374-file app tree hashes to
 `eb23adb28d4acddf48ebddb31c91c8c1726dd1804f036f2f9fc9983748730edd`;
 the 40-file runner tree hashes to
 `246a8bd69bbcd2992529ac2c892407bee0275bf4f3e663a7733038dbc74a4c27`.
 These are tree-inventory hashes, not packaged archive hashes. Evidence:
 `.artifacts/physical-ios-package-f-20260915-a-evidence/physical-attempt-20260921.json`.
+
+Device trust subsequently succeeded. Test-only attempt B stopped before any
+fixture when authentication was accidentally cancelled; the owner explicitly
+requested a fresh attempt C. No build, provisioning or signing was repeated.
+C ran all 11 method groups: 10 passed, one failed, with 38/40 fixture completion
+markers. The failed Unicode-encrypted PPSX check had actually entered
+`fixture://presentation-unicode-password.ppsxa`. Its retained UI snapshot and
+recording show `FILE_NOT_FOUND`, not a password/engine failure. The source of the
+extra character is undetermined; the subsequent Unicode-encrypted ODP case was
+not reached. The full-matrix completion guard correctly failed.
+
+All 40 device source fixtures match their manifest hashes. All 354 package files,
+the app and runner trees, and historical bindings remain unchanged. C's sealed
+packet contains 729 files / 150,296,607 bytes, with manifest SHA-256
+`8d6a7cf782f5db6dc9f28a4c864e72392d9e4c3f0f3acdd70d930a8f15617eec` at
+`.artifacts/physical-ios-package-f-testonly-20260921-c/evidence-manifest.json`.
+The excluded XCTest hardening now passes six targeted controls, full iOS SDK
+typechecking and one full verification (1,005 tests / 87 files, zero failures).
+The frozen package still matches all 354 files. Evidence:
+`.artifacts/ios-uri-entry-20260921-a`. The separate D test host subsequently
+passed an offline development build using existing profiles, then the focused
+two-fixture proof and full physical matrix. The full run passed 11/11 groups and
+40/40 fixtures with zero failures, skips or URI-entry mismatches. All 40 copied
+device source files match the original manifest and preserved signed-bundle
+baseline. The original exact-40 completion guard, all 354 F package files and
+both signed app trees remain unchanged. No independent pre-run device copy was
+taken. No engine rebuild, repack or provisioning update was required.
+
+Full evidence: `.artifacts/physical-ios-package-f-20260921-d-full`.
+Its outcome is 28,239 bytes, SHA-256
+`cc4954e4465411aa13d62b824b9ca41eb4c78dc2445f8aa05755b3cce7b16d2c`;
+its seal is 48,646 bytes, SHA-256
+`9056e63363ca7e77f0eda19bfe7220d9ac932782c0ea2bbc1282c613c671aa62`.
+The D app tree hashes to `23ebc411a9d70b308a4f7b84c580abff1f8cb20d25fed57b1ca39679717749f0`;
+the runner tree hashes to `b21c3cad4c56a7f8a1aa9e76a31aaf2244b636dced3e3b1b470fb2a59a327f28`.
+These are inventory hashes, not archive hashes. Only COR-02 moves to PASS;
+the current total is **6 PASS / 32 PARTIAL / 4 OPEN (36 unresolved gates)**.
+Failed C is not relabelled as passing. No standalone offline-network, broader
+security, accessibility, performance or release approval is claimed.
+
+The current additive HOLD manifest is
+`.artifacts/release-evidence-package-f-ios-20260921-d/manifest.json`,
+31,498 bytes, SHA-256
+`3a11630dd65a648fef5615b96be5df5380a3622f4b0e1c47f40772a300f14a36`.
+It binds the D physical proof and retains the previous manifest's unchanged
+consumer, npm/SBOM, native/Maven, corresponding-source and provenance identities.
+Those older bindings retain their original verification scope; no blanket fresh
+rebuild or re-execution is claimed. Final release consolidation remains required.
 
 The excluded iOS test runner now defaults to existing-profile-only signing,
 requires explicit opt-in for provisioning updates, handles empty optional arrays
