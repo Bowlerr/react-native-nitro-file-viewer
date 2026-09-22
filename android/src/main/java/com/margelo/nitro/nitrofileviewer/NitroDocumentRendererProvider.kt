@@ -91,6 +91,7 @@ sealed class NitroRendererError(open val detail: String) {
   data class ActionFailed(
     val failure: NitroImperativeActionFailure
   ) : NitroRendererError(failure.message)
+  data class UnsupportedEncryptedDocument(override val detail: String) : NitroRendererError(detail)
 }
 
 sealed interface NitroRendererResult {

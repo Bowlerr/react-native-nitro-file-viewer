@@ -71,6 +71,12 @@ class UnsupportedEncryption final : public std::runtime_error {
   UnsupportedEncryption() : std::runtime_error("unsupported legacy PowerPoint encryption") {}
 };
 
+class UnsupportedDocumentSecurity final : public std::runtime_error {
+ public:
+  UnsupportedDocumentSecurity()
+      : std::runtime_error("unsupported document rights management") {}
+};
+
 void requireContainer(bool condition) {
   if (!condition) {
     throw CorruptedContainer();
@@ -329,7 +335,13 @@ class CompoundFile final {
         directoryEntries_.push_back(std::move(parsed));
       }
     }
-    requireContainer(root.has_value());
+    requireContainer(root.has_value() && root->directoryIndex == 0U);
+    // Inspect actual root/path ownership, not flattened stream names or payload
+    // text. Excluded DRM must stop before leaf-chain materialization, password
+    // handling, temporary output, or any LibreOffice provider can run.
+    if (hasExcludedDocumentSecurity(directoryBytes, root->directoryIndex)) {
+      throw UnsupportedDocumentSecurity();
+    }
     root_ = std::move(*root);
     requireContainer(root_.size <= fileSize_);
     root_.chain = sizedChain(
@@ -524,6 +536,100 @@ class CompoundFile final {
 
  private:
   using Writer = std::function<void(std::uint64_t, std::size_t, std::size_t)>;
+
+  [[nodiscard]] bool hasExcludedDocumentSecurity(
+      std::span<const std::uint8_t> directory, std::size_t rootIndex) const {
+    deadline_.check();
+    const auto count = directory.size() / 128U;
+    requireContainer(rootIndex < count);
+    // A directory ID has only one owner. Share visitation across the selected
+    // sibling trees to reject cycles and cross-parent aliases without recursion.
+    std::vector<bool> visited(count, false);
+    visited[rootIndex] = true;
+    std::vector<std::uint32_t> pending;
+    struct Match {
+      std::u16string_view name;
+      std::uint8_t type;
+      std::optional<std::uint32_t> id;
+    };
+    const auto visitChildren = [&](std::size_t parent, std::span<Match> matches) {
+      const auto push = [&](std::uint32_t id) {
+        if (id == kFreeSector) {
+          return; // CFB NOSTREAM, not the sector-chain end sentinel.
+        }
+        requireContainer(id < count && !visited[id]);
+        visited[id] = true;
+        pending.push_back(id);
+      };
+      requireContainer(pending.empty());
+      push(little32(directory, parent * 128U + 76U));
+      while (!pending.empty()) {
+        deadline_.check();
+        const auto id = pending.back();
+        pending.pop_back();
+        const auto entry = directory.subspan(static_cast<std::size_t>(id) * 128U, 128U);
+        const auto type = entry[66U];
+        requireContainer(type == 1U || type == 2U);
+        const auto nameBytes = little16(entry, 64U);
+        requireContainer(nameBytes >= 2U && nameBytes <= 64U &&
+                         nameBytes % 2U == 0U &&
+                         little16(entry, nameBytes - 2U) == 0U);
+        std::array<char16_t, 31> name{};
+        const auto length = static_cast<std::size_t>(nameBytes / 2U - 1U);
+        for (std::size_t index = 0; index < length; ++index) {
+          name[index] = static_cast<char16_t>(little16(entry, index * 2U));
+          requireContainer(name[index] != 0U);
+        }
+        for (auto& match : matches) {
+          if (type == match.type && matchesExcludedDirectoryName(
+                  std::u16string_view(name.data(), length), match.name)) {
+            requireContainer(!match.id.has_value());
+            match.id = id;
+          }
+        }
+        push(little32(entry, 68U));
+        push(little32(entry, 72U));
+      }
+      deadline_.check();
+    };
+    std::array<Match, 2> rootMatches{{
+        {u"\011DRMContent", 2U, std::nullopt},
+        {u"\006DataSpaces", 1U, std::nullopt},
+    }};
+    visitChildren(rootIndex, rootMatches);
+    if (rootMatches[0].id) {
+      return true;
+    }
+    if (!rootMatches[1].id) {
+      return false;
+    }
+    std::array<Match, 1> information{{{u"DataSpaceInfo", 1U, std::nullopt}}};
+    visitChildren(*rootMatches[1].id, information);
+    if (!information[0].id) {
+      return false;
+    }
+    std::array<Match, 1> descriptor{{{u"\011DRMDataSpace", 2U, std::nullopt}}};
+    visitChildren(*information[0].id, descriptor);
+    return descriptor[0].id.has_value();
+  }
+
+  static bool matchesExcludedDirectoryName(std::u16string_view actual,
+                                           std::u16string_view expected) {
+    if (actual.size() != expected.size()) {
+      return false;
+    }
+    for (std::size_t index = 0; index < actual.size(); ++index) {
+      // Sot uses Unicode uppercasing. These are the additional single-unit
+      // uppercase equivalents of ASCII letters occurring in our fixed names.
+      const auto unit = actual[index] == u'\u017f' ? u'S'
+          : actual[index] == u'\u0131' ? u'I' : actual[index];
+      if (foldedDirectoryCodeUnit(unit) !=
+          foldedDirectoryCodeUnit(expected[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   [[nodiscard]] std::uint64_t sectorOffset(std::uint32_t sector) const {
     requireContainer(sector < sectorCount_);
@@ -1857,6 +1963,8 @@ LegacyPptDecryptResult decryptLegacyPptForRendering(
     }
     output.close();
     return {LegacyPptDecryptCode::decrypted, temporary.release()};
+  } catch (const UnsupportedDocumentSecurity&) {
+    return {LegacyPptDecryptCode::unsupportedDocumentSecurity, {}};
   } catch (const UnsupportedEncryption&) {
     return {LegacyPptDecryptCode::unsupportedEncryption, {}};
   } catch (const ProcessingTimeout&) {
@@ -1884,6 +1992,8 @@ const char* legacyPptDecryptMessage(LegacyPptDecryptCode code) noexcept {
       return "Document password was rejected.";
     case LegacyPptDecryptCode::unsupportedEncryption:
       return "The legacy PowerPoint encryption method is unsupported.";
+    case LegacyPptDecryptCode::unsupportedDocumentSecurity:
+      return "The document uses unsupported document encryption or rights management.";
     case LegacyPptDecryptCode::sourceLimitExceeded:
       return "The legacy PowerPoint file exceeds the configured source limit.";
     case LegacyPptDecryptCode::corruptedContainer:

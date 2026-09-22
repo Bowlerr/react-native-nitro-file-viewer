@@ -177,67 +177,14 @@ emulator. It does not satisfy the physical low-/mid-range device set, Office
 families, peak/retained memory, real frame performance, or three-consecutive-
 run publication gates.
 
-## Earlier Android Release emulator baseline
+## Historical diagnostics
 
-On 2026-08-11, the repository collector ran five cold launches per scenario on
-the Pixel 9 Pro API 35 arm64 emulator. It installed and then cryptographically
-matched the exact fixture-bearing Release APK (21,751,529 bytes; SHA-256
-`6f6da6853aabaa8725b4620100751ae51fa84ae662708eb434a9b018d7413e34`).
-The same APK passed the Release no-network-permission manifest check and 16 KB
-ZIP/ELF alignment check for all twelve native libraries.
+The [release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/RELEASE_REPORT.md#archived-performance-diagnostics)
+preserves the August 11 emulator, August 13 physical-device, and August 14
+React/Perfetto measurements. They are historical diagnostics, not current
+release-budget passes; all acceptance criteria above remain required.
 
-| Scenario         |                              Source | Viewer-open median (range) |     Search median (range) | Cancellation median (range) | Ready PSS median | Synthetic-swipe jank median |
-| ---------------- | ----------------------------------: | -------------------------: | ------------------------: | --------------------------: | ---------------: | --------------------------: |
-| TXT              |                     5,242,908 bytes |   110.77 ms (98.01-140.15) |   94.61 ms (68.85-107.35) |                           — |       108.93 MiB |                       1.02% |
-| CSV              | 100,000 data rows / 2,619,002 bytes |  145.94 ms (135.92-180.99) | 796.17 ms (792.96-859.91) |                           — |        50.65 MiB |                       5.59% |
-| PDF              |          10,486,729 bytes / 2 pages |   102.36 ms (92.67-136.44) |    47.83 ms (38.48-58.80) |                           — |        67.49 MiB |                       1.03% |
-| CSV cancellation |                   100,000 data rows |                          — |                         — |       14.36 ms (8.78-28.55) |        57.20 MiB |                       0.00% |
-
-Across those runs, the first progress callback had a worst observed latency of
-4.38 ms. The TXT, CSV, PDF and cancellation timing ranges are below the initial
-latency targets on this emulator. They are not release-budget passes: ready PSS
-is a snapshot rather than peak memory, `dumpsys gfxinfo` jank is not an FPS
-measurement, and an emulator is not a representative low- or mid-range physical
-device. The PDF is structurally valid and exceeds 10 MiB, but most of its size
-is an inert unreferenced stream rather than complex visible page content.
-
-## Current React Native 0.87 physical-device baseline
-
-On 2026-08-13, the same repository collector ran five cold launches per
-scenario on a physical Pixel 7a running Android API 36. It first matched the
-installed app byte-for-byte to the non-debuggable, offline-permission-clean
-23,524,440-byte RN 0.87 benchmark APK at SHA-256
-`b683b0890d8af7d4cbe96527bd8b2abd3b6960bde8ab3994dc399ffb9904d735`.
-That APK also passed 16 KB ZIP and ELF checks for all 14 packaged arm64 native
-libraries.
-
-| Scenario         |                              Source | Viewer-open median (range) |           Search median (range) | Cancellation median (range) | Ready PSS median | Synthetic-swipe jank median |
-| ---------------- | ----------------------------------: | -------------------------: | ------------------------------: | --------------------------: | ---------------: | --------------------------: |
-| TXT              |                     5,242,908 bytes |  140.15 ms (123.67-144.75) |       163.46 ms (134.53-184.94) |                           — |       154.51 MiB |                       1.58% |
-| CSV              | 100,000 data rows / 2,619,002 bytes |  225.32 ms (221.09-241.01) | 1,753.76 ms (1,748.33-1,777.84) |                           — |       105.30 MiB |                       0.00% |
-| PDF              |          10,486,729 bytes / 2 pages |  136.34 ms (100.03-139.88) |          44.84 ms (42.46-47.20) |                           — |       130.30 MiB |                       0.00% |
-| CSV cancellation |                   100,000 data rows |                          — |                               — |        3.29 ms (2.39-14.75) |       105.57 MiB |                       0.00% |
-
-First-progress medians were 0.09-0.11 ms and the worst observation was
-3.49 ms. These physical-device diagnostics meet the initial open and
-cancellation latency targets for their exact built-in scenarios. They remain
-partial evidence: PSS is not peak memory, `gfxinfo` jank is not a measured FPS,
-the PDF's extra bytes are inert, and Office/ODF, iOS, accessibility, leak, and
-representative low-range-device matrices are still required.
-
-## Current Argent React/Perfetto optimization evidence
-
-On 2026-08-14, the Argent DOCX flow passed 13/13 on the project API 35 AVD.
-Parallel React/Hermes and Perfetto captures measured toolbar memoization:
-
-| Diagnostic                   |   Before |   After | Change |
-| ---------------------------- | -------: | ------: | -----: |
-| Captured React fiber renders |    2,055 |   1,082 | -47.3% |
-| Toolbar renders              |      236 |      36 | -84.7% |
-| Toolbar total render cost    | 260.1 ms | 38.5 ms | -85.2% |
-
-Data is under `.artifacts/performance/argent`. This result is not
-Release proof; physical Office memory, FPS and leak profiling remains required.
+## Running the repository collector
 
 The opt-in harness and collector implementation are repository-only. From a
 full checkout, generate the private fixtures, build an arm64 Release APK with

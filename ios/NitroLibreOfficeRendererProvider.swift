@@ -452,6 +452,10 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
       return .passwordRejected
     case .unsupportedEncryption:
       return .unsupportedEncryption("The document uses an unsupported encryption scheme.")
+    case .encryptedDocumentUnsupported:
+      return .unsupportedEncryptedDocument(
+        "The document uses unsupported document encryption or rights management."
+      )
     case .tileLimitExceeded:
       return .securityLimitExceeded("A rendered document tile exceeded the configured memory limit.")
     case .loadFailed:

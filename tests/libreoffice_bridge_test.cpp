@@ -1,6 +1,7 @@
 #include "../cpp/libreoffice/NitroLibreOfficeKitBridge.hpp"
 #include "../cpp/libreoffice/NitroLibreOfficeKitC.h"
 #include "../cpp/libreoffice/NitroLibreOfficeKitParsing.hpp"
+#include "excluded_document_security_tests.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -526,6 +527,7 @@ std::vector<std::uint8_t> icoHeader(std::uint8_t width,
 } // namespace
 
 int main() {
+  excluded_document_security_tests::run();
   const TileRequest valid{
       .part = 0,
       .pixelWidth = 256,

@@ -24,6 +24,7 @@ enum class ErrorCode {
   invalidTile,
   tileLimitExceeded,
   renderFailed,
+  unsupportedEncryptedDocument,
 };
 
 struct Error {

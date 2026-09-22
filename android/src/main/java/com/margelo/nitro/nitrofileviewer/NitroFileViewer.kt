@@ -1055,6 +1055,12 @@ class HybridNitroFileViewer(
           ViewerErrorCode.UNSUPPORTED_ENCRYPTION_ALGORITHM,
           error.detail
         )
+        is NitroRendererError.UnsupportedEncryptedDocument -> fail(
+          pending.session,
+          pending.expectedGeneration,
+          ViewerErrorCode.ENCRYPTED_DOCUMENT_UNSUPPORTED,
+          error.detail
+        )
         is NitroRendererError.CorruptedDocument -> fail(
           pending.session,
           pending.expectedGeneration,
@@ -1142,6 +1148,8 @@ class HybridNitroFileViewer(
         ViewerErrorCode.RENDERING_FAILED to "The encrypted document renderer stopped unexpectedly."
       is NitroRendererError.UnsupportedEncryption ->
         ViewerErrorCode.UNSUPPORTED_ENCRYPTION_ALGORITHM to error.detail
+      is NitroRendererError.UnsupportedEncryptedDocument ->
+        ViewerErrorCode.ENCRYPTED_DOCUMENT_UNSUPPORTED to error.detail
       is NitroRendererError.CorruptedDocument ->
         ViewerErrorCode.CORRUPTED_DOCUMENT to error.detail
       is NitroRendererError.SecurityLimitExceeded ->

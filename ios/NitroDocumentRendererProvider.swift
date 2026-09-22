@@ -190,6 +190,7 @@ public enum NitroRendererError: Error {
   case cancelled
   case renderingFailed(String)
   case actionFailed(NitroImperativeActionFailure)
+  case unsupportedEncryptedDocument(String)
 }
 
 public protocol NitroRendererTask: AnyObject {

@@ -492,6 +492,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
         LibreOfficeWorkerPasswordRejectedException(message)
       LibreOfficeWorkerProtocol.ERROR_UNSUPPORTED_ENCRYPTION ->
         LibreOfficeWorkerUnsupportedEncryptionException(message)
+      LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED ->
+        LibreOfficeWorkerUnsupportedEncryptedDocumentException(message)
       LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT ->
         LibreOfficeWorkerSecurityLimitException(message)
       LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT ->
@@ -585,3 +587,5 @@ internal class LibreOfficeWorkerTimeoutException(message: String) : LibreOfficeW
 internal class LibreOfficeWorkerDisconnectedException(message: String) :
   LibreOfficeWorkerException(message)
 internal class LibreOfficeWorkerProtocolException(message: String) : LibreOfficeWorkerException(message)
+internal class LibreOfficeWorkerUnsupportedEncryptedDocumentException(message: String) :
+  LibreOfficeWorkerException(message)

@@ -69,6 +69,8 @@ NFVLOErrorCode mapErrorCode(bridge::ErrorCode code) {
       return NFV_LOK_ERROR_TILE_LIMIT_EXCEEDED;
     case bridge::ErrorCode::renderFailed:
       return NFV_LOK_ERROR_RENDER_FAILED;
+    case bridge::ErrorCode::unsupportedEncryptedDocument:
+      return NFV_LOK_ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED;
   }
   return NFV_LOK_ERROR_RENDER_FAILED;
 }

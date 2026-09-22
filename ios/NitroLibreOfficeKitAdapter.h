@@ -20,6 +20,7 @@ typedef NS_ENUM(NSInteger, NFVLibreOfficeErrorCode) {
   NFVLibreOfficeErrorCodePreflightTimeout = 13,
   NFVLibreOfficeErrorCodePreflightCellLimit = 14,
   NFVLibreOfficeErrorCodeDecryptedCellLimit = 15,
+  NFVLibreOfficeErrorCodeEncryptedDocumentUnsupported = 16,
 };
 
 typedef NS_ENUM(NSInteger, NFVLibreOfficeDocumentKind) {

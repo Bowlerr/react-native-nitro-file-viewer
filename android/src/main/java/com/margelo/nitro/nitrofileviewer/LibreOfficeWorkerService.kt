@@ -117,6 +117,7 @@ class LibreOfficeWorkerService : Service() {
         12 -> LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT
         13 -> LibreOfficeWorkerProtocol.ERROR_TIMEOUT
         15 -> LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT
+        16 -> LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED
         else -> LibreOfficeWorkerProtocol.ERROR_FAILURE
       }
       sendError(callback, requestId, code, safeErrorMessage(code))
@@ -507,6 +508,8 @@ class LibreOfficeWorkerService : Service() {
     LibreOfficeWorkerProtocol.ERROR_PASSWORD_REJECTED -> "The document password was not accepted."
     LibreOfficeWorkerProtocol.ERROR_UNSUPPORTED_ENCRYPTION ->
       "The document uses an unsupported encryption scheme."
+    LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED ->
+      "The document uses unsupported document encryption or rights management."
     LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT -> "The Office renderer exceeded a security limit."
     LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT ->
       "The decrypted workbook exceeds the configured worksheet dimensions."

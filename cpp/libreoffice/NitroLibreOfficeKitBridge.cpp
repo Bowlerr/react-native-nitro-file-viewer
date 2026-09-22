@@ -1564,6 +1564,12 @@ OpenResult Engine::open(OpenRequest request) {
           nullptr,
           {ErrorCode::unsupportedEncryption,
            detail::legacyPptDecryptMessage(legacyPpt.code)}};
+    case detail::LegacyPptDecryptCode::unsupportedDocumentSecurity:
+      erasePassword(request.password);
+      return {
+          nullptr,
+          {ErrorCode::unsupportedEncryptedDocument,
+           "The document uses unsupported document encryption or rights management."}};
     case detail::LegacyPptDecryptCode::sourceLimitExceeded:
       erasePassword(request.password);
       return {

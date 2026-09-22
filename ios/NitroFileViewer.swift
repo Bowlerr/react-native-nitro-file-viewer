@@ -1073,6 +1073,8 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       }
     case .failure(.unsupportedEncryption(let message)):
       fail(context.sessionId, context.generation, .unsupportedEncryptionAlgorithm, message)
+    case .failure(.unsupportedEncryptedDocument(let message)):
+      fail(context.sessionId, context.generation, .encryptedDocumentUnsupported, message)
     case .failure(.corruptedDocument(let message)):
       fail(context.sessionId, context.generation, .corruptedDocument, message)
     case .failure(.securityLimitExceeded(let message)):
@@ -1127,6 +1129,9 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       message = "The encrypted document renderer stopped unexpectedly."
     case .unsupportedEncryption(let detail):
       code = .unsupportedEncryptionAlgorithm
+      message = detail
+    case .unsupportedEncryptedDocument(let detail):
+      code = .encryptedDocumentUnsupported
       message = detail
     case .corruptedDocument(let detail):
       code = .corruptedDocument

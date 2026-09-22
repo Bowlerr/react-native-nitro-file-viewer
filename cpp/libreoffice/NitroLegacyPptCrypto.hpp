@@ -18,6 +18,7 @@ enum class LegacyPptDecryptCode {
   corruptedContainer,
   ioFailure,
   processingTimeout,
+  unsupportedDocumentSecurity,
 };
 
 struct LegacyPptDecryptLimits {
@@ -40,6 +41,8 @@ struct LegacyPptDecryptResult {
  * owner-supplied private temporary directory. The source is opened read-only
  * and is never modified. A successful temporary file remains owned by the
  * caller; every failure path removes any partial output before returning.
+ * The shared compound-file preflight also rejects the documented, excluded
+ * DRM container structures before password handling or engine dispatch.
  */
 [[nodiscard]] LegacyPptDecryptResult decryptLegacyPptForRendering(
     const std::filesystem::path& sourcePath,

@@ -1193,6 +1193,10 @@ private fun mapLibreOfficeWorkerError(error: LibreOfficeWorkerException): NitroR
     is LibreOfficeWorkerPasswordRejectedException -> NitroRendererError.PasswordRejected
     is LibreOfficeWorkerUnsupportedEncryptionException ->
       NitroRendererError.UnsupportedEncryption("The document uses an unsupported encryption scheme.")
+    is LibreOfficeWorkerUnsupportedEncryptedDocumentException ->
+      NitroRendererError.UnsupportedEncryptedDocument(
+        "The document uses unsupported document encryption or rights management."
+      )
     is LibreOfficeWorkerSecurityLimitException ->
       NitroRendererError.SecurityLimitExceeded("A rendered document tile exceeded the configured memory limit.")
     is LibreOfficeWorkerCellLimitException ->

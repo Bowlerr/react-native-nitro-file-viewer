@@ -65,6 +65,7 @@ internal object LibreOfficeWorkerProtocol {
   const val ERROR_BUSY = "busy"
   const val ERROR_TIMEOUT = "timeout"
   const val ERROR_FAILURE = "failure"
+  const val ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED = "encryptedDocumentUnsupported"
 
   const val BITMAP_WIDTH = "bitmapWidth"
   const val BITMAP_HEIGHT = "bitmapHeight"
