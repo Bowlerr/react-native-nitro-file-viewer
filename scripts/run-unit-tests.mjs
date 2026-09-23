@@ -9,6 +9,13 @@ const testsDirectory = path.join(projectRoot, 'tests');
 const testFiles = readdirSync(testsDirectory)
   .filter((name) => name.endsWith('.test.mjs'))
   .sort((left, right) => left.localeCompare(right));
+const forceExit = process.env.NFV_UNIT_TEST_FORCE_EXIT === '1';
+if (
+  process.env.NFV_UNIT_TEST_FORCE_EXIT !== undefined &&
+  !['0', '1'].includes(process.env.NFV_UNIT_TEST_FORCE_EXIT)
+) {
+  throw new Error('NFV_UNIT_TEST_FORCE_EXIT must be 0 or 1');
+}
 
 if (testFiles.length === 0) {
   throw new Error('No unit test files were found.');
@@ -17,7 +24,11 @@ if (testFiles.length === 0) {
 for (const testFile of testFiles) {
   const result = spawnSync(
     process.execPath,
-    ['--test', path.join(testsDirectory, testFile)],
+    [
+      '--test',
+      ...(forceExit ? ['--test-force-exit'] : []),
+      path.join(testsDirectory, testFile),
+    ],
     {
       cwd: projectRoot,
       env: process.env,
