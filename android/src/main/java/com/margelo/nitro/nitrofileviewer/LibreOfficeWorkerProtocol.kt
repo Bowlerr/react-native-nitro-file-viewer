@@ -18,6 +18,10 @@ internal object LibreOfficeWorkerProtocol {
   const val ACTIVATE_LINK_AT = 15
   const val SET_PART_MODE = 16
   const val PART_DESCRIPTORS = 17
+  const val ACTIVATE_LINK_ON_PART = 18
+  const val SET_PART_MODE_ON_PART = 19
+  const val PRESENTATION_POINT = 20
+  const val PRESENTATION_NOTES = 21
   const val RESULT = 100
 
   const val REQUEST_ID = "requestId"
@@ -29,6 +33,10 @@ internal object LibreOfficeWorkerProtocol {
   const val MAX_WORKSHEET_COUNT = "maxWorksheetCount"
   const val MAX_ROW_COUNT = "maxRowCount"
   const val MAX_COLUMN_COUNT = "maxColumnCount"
+  const val MAX_POPULATED_CELLS = "maxPopulatedCells"
+  const val MAX_DECOMPRESSED_SIZE_BYTES = "maxDecompressedSizeBytes"
+  const val MAX_RELATIONSHIP_COUNT = "maxRelationshipCount"
+  const val MAX_PROCESSING_TIME_MILLISECONDS = "maxProcessingTimeMilliseconds"
   const val PROCESS_ID = "processId"
   const val INFO = "info"
   const val PART = "part"
@@ -52,6 +60,12 @@ internal object LibreOfficeWorkerProtocol {
   const val WIDTH_TWIPS = "widthTwips"
   const val HEIGHT_TWIPS = "heightTwips"
   const val NOTES_MODE = "notesMode"
+  const val CURRENT_PART = "currentPart"
+  const val PRESENTATION_STATUS = "presentationStatus"
+  const val PRESENTATION_TARGET = "presentationTarget"
+  const val PRESENTATION_NEXT = "presentationNext"
+  const val PRESENTATION_URI = "presentationUri"
+  const val PRESENTATION_TEXT = "presentationText"
 
   const val SUCCESS = "success"
   const val ERROR_CODE = "errorCode"
@@ -59,6 +73,7 @@ internal object LibreOfficeWorkerProtocol {
   const val ERROR_PASSWORD_REQUIRED = "passwordRequired"
   const val ERROR_PASSWORD_REJECTED = "passwordRejected"
   const val ERROR_UNSUPPORTED_ENCRYPTION = "unsupportedEncryption"
+  const val ERROR_TILE_LIMIT = "tileLimit"
   const val ERROR_SECURITY_LIMIT = "securityLimit"
   const val ERROR_CELL_LIMIT = "cellLimit"
   const val ERROR_CORRUPTED = "corrupted"
@@ -66,6 +81,21 @@ internal object LibreOfficeWorkerProtocol {
   const val ERROR_TIMEOUT = "timeout"
   const val ERROR_FAILURE = "failure"
   const val ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED = "encryptedDocumentUnsupported"
+
+  // Preserve the only proved request-local native refusal across IPC. Other
+  // security limits and unknown failures remain document-terminal.
+  fun nativeErrorCode(nativeCode: Int): String = when (nativeCode) {
+    4 -> ERROR_PASSWORD_REQUIRED
+    5 -> ERROR_PASSWORD_REJECTED
+    6 -> ERROR_UNSUPPORTED_ENCRYPTION
+    7 -> ERROR_CORRUPTED
+    9 -> ERROR_TILE_LIMIT
+    12 -> ERROR_SECURITY_LIMIT
+    13 -> ERROR_TIMEOUT
+    15 -> ERROR_CELL_LIMIT
+    16 -> ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED
+    else -> ERROR_FAILURE
+  }
 
   const val BITMAP_WIDTH = "bitmapWidth"
   const val BITMAP_HEIGHT = "bitmapHeight"

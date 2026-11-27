@@ -17,6 +17,9 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SharedMemory
 import androidx.core.graphics.createBitmap
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -110,6 +113,21 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
       putBoolean(LibreOfficeWorkerProtocol.NOTES_MODE, notes)
     }
     documentInfo = decodeInfo(result)
+  }
+
+  override fun setPartModeOnPart(part: Int, notes: Boolean): LibreOfficeDocumentInfo {
+    val result = sessionRequest(
+      LibreOfficeWorkerProtocol.SET_PART_MODE_ON_PART, processingTimeoutMilliseconds
+    ) {
+      putInt(LibreOfficeWorkerProtocol.PART, part)
+      putBoolean(LibreOfficeWorkerProtocol.NOTES_MODE, notes)
+    }
+    val next = decodeInfo(result)
+    require(next.kind == LibreOfficeDocumentKind.PRESENTATION && next.currentPart == part) {
+      "The Office worker did not verify the requested Notes slide."
+    }
+    documentInfo = next
+    return next
   }
 
   override fun partName(part: Int): String = sessionRequest(
@@ -249,8 +267,65 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
     require(it.size <= LibreOfficeWorkerProtocol.MAXIMUM_HYPERLINK_BYTES)
   }
 
+  override fun presentationPoint(part: Int, notes: Boolean, x: Int, y: Int): LibreOfficePresentationQuery {
+    val response = sessionRequest(LibreOfficeWorkerProtocol.PRESENTATION_POINT, processingTimeoutMilliseconds) {
+      putInt(LibreOfficeWorkerProtocol.PART, part)
+      putBoolean(LibreOfficeWorkerProtocol.NOTES_MODE, notes)
+      putInt(LibreOfficeWorkerProtocol.X_TWIPS, x)
+      putInt(LibreOfficeWorkerProtocol.Y_TWIPS, y)
+    }
+    return decodePresentationQuery(response, part, false)
+  }
+
+  override fun presentationNotes(part: Int, currentPart: Int, notes: Boolean): LibreOfficePresentationQuery {
+    val response = sessionRequest(LibreOfficeWorkerProtocol.PRESENTATION_NOTES, processingTimeoutMilliseconds) {
+      putInt(LibreOfficeWorkerProtocol.PART, part)
+      putInt(LibreOfficeWorkerProtocol.CURRENT_PART, currentPart)
+      putBoolean(LibreOfficeWorkerProtocol.NOTES_MODE, notes)
+    }
+    return decodePresentationQuery(response, part, true)
+  }
+
+  private fun decodePresentationQuery(response: Bundle, part: Int, notes: Boolean): LibreOfficePresentationQuery {
+    @Suppress("DEPRECATION")
+    return runCatching {
+      LibreOfficePresentationQuery.fromWire(
+        response.get(LibreOfficeWorkerProtocol.PRESENTATION_STATUS), response.get(LibreOfficeWorkerProtocol.PRESENTATION_TARGET),
+        response.get(LibreOfficeWorkerProtocol.PRESENTATION_NEXT), response.get(LibreOfficeWorkerProtocol.PRESENTATION_URI),
+        response.get(LibreOfficeWorkerProtocol.PRESENTATION_TEXT), part, info.partCount, notes)
+    }.getOrElse { throw LibreOfficeWorkerProtocolException("The Office worker returned an invalid presentation query.") }
+  }
+
   override fun clearSelection() {
     sessionRequest(LibreOfficeWorkerProtocol.CLEAR_SELECTION, processingTimeoutMilliseconds) {}
+  }
+
+  override fun activateLinkOnPart(
+    xTwips: Int,
+    yTwips: Int,
+    part: Int,
+    notes: Boolean
+  ): LibreOfficeLinkActivation {
+    val result = sessionRequest(
+      LibreOfficeWorkerProtocol.ACTIVATE_LINK_ON_PART, processingTimeoutMilliseconds
+    ) {
+      putInt(LibreOfficeWorkerProtocol.X_TWIPS, xTwips)
+      putInt(LibreOfficeWorkerProtocol.Y_TWIPS, yTwips)
+      putInt(LibreOfficeWorkerProtocol.PART, part)
+      putBoolean(LibreOfficeWorkerProtocol.NOTES_MODE, notes)
+    }
+    val payload = result.getByteArray(LibreOfficeWorkerProtocol.PAYLOAD)
+      ?: throw LibreOfficeWorkerProtocolException("The Office worker returned no hyperlink result.")
+    require(payload.size <= LibreOfficeWorkerProtocol.MAXIMUM_HYPERLINK_BYTES)
+    if (payload.isNotEmpty()) {
+      StandardCharsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(payload))
+    }
+    val actual = decodeInfo(result)
+    documentInfo = actual
+    return LibreOfficeLinkActivation(payload, actual)
   }
 
   override fun renderTile(
@@ -329,7 +404,10 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
     hasPassword: Boolean,
     maxWorksheetCount: Int,
     maxRowCount: Int,
-    maxColumnCount: Int
+    maxColumnCount: Int,
+    maxPopulatedCells: Int,
+    maxDecompressedSizeBytes: Long,
+    maxRelationshipCount: Int
   ) {
     require(sourceUri.length in 1..LibreOfficeWorkerProtocol.MAXIMUM_URI_CHARACTERS)
     require(password == null || password.size <= LibreOfficeWorkerProtocol.MAXIMUM_PASSWORD_BYTES)
@@ -352,6 +430,10 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
         putInt(LibreOfficeWorkerProtocol.MAX_WORKSHEET_COUNT, maxWorksheetCount)
         putInt(LibreOfficeWorkerProtocol.MAX_ROW_COUNT, maxRowCount)
         putInt(LibreOfficeWorkerProtocol.MAX_COLUMN_COUNT, maxColumnCount)
+        putInt(LibreOfficeWorkerProtocol.MAX_POPULATED_CELLS, maxPopulatedCells)
+        putLong(LibreOfficeWorkerProtocol.MAX_DECOMPRESSED_SIZE_BYTES, maxDecompressedSizeBytes)
+        putInt(LibreOfficeWorkerProtocol.MAX_RELATIONSHIP_COUNT, maxRelationshipCount)
+        putLong(LibreOfficeWorkerProtocol.MAX_PROCESSING_TIME_MILLISECONDS, processingTimeoutMilliseconds)
       }
       sessionId = result.getString(LibreOfficeWorkerProtocol.SESSION_ID)
         ?: throw LibreOfficeWorkerProtocolException("The Office worker returned no session.")
@@ -359,7 +441,11 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
       require(remoteProcessId > 0 && remoteProcessId != Process.myPid())
       documentInfo = decodeInfo(result)
     } catch (error: TimeoutException) {
-      terminateWorker()
+      // request() already handled its own timeout. Only a
+      // connection timeout reaches this catch while the binding is still live.
+      if (bound) {
+        terminateWorker()
+      }
       throw LibreOfficeWorkerTimeoutException("Opening the Office worker exceeded maxProcessingTimeMs.")
     } catch (error: ExecutionException) {
       releaseBinding()
@@ -437,6 +523,11 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
     require(values[3] in 0 until values[1])
     require(values[4] > 0 && values[5] > 0)
     require(values[6] in 0..1)
+    documentInfo?.let { opened ->
+      require(values[0] == opened.kind.ordinal.toLong() && values[1] == opened.partCount.toLong()) {
+        "The Office worker changed the opened document identity."
+      }
+    }
     return LibreOfficeDocumentInfo.fromNative(values)
   }
 
@@ -494,6 +585,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
         LibreOfficeWorkerUnsupportedEncryptionException(message)
       LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED ->
         LibreOfficeWorkerUnsupportedEncryptedDocumentException(message)
+      LibreOfficeWorkerProtocol.ERROR_TILE_LIMIT ->
+        LibreOfficeWorkerTileLimitException(message)
       LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT ->
         LibreOfficeWorkerSecurityLimitException(message)
       LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT ->
@@ -518,7 +611,9 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
   private fun terminateWorker() {
     val pid = remoteProcessId
     remoteProcessId = -1
-    if (pid > 0 && pid != Process.myPid()) runCatching { Process.killProcess(pid) }
+    if (pid > 0 && pid != Process.myPid()) {
+      runCatching { Process.killProcess(pid) }
+    }
     failConnection(LibreOfficeWorkerTimeoutException("The Office worker was terminated."))
   }
 
@@ -549,7 +644,10 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
       renderingTimeoutMilliseconds: Long,
       maxWorksheetCount: Int,
       maxRowCount: Int,
-      maxColumnCount: Int
+      maxColumnCount: Int,
+      maxPopulatedCells: Int,
+      maxDecompressedSizeBytes: Long,
+      maxRelationshipCount: Int
     ): RemoteLibreOfficeDocumentBackend {
       val backend = RemoteLibreOfficeDocumentBackend(
         context,
@@ -562,7 +660,10 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
         hasPassword,
         maxWorksheetCount,
         maxRowCount,
-        maxColumnCount
+        maxColumnCount,
+        maxPopulatedCells,
+        maxDecompressedSizeBytes,
+        maxRelationshipCount
       )
       return backend
     }
@@ -575,6 +676,8 @@ internal class LibreOfficeWorkerPasswordRequiredException(message: String) :
 internal class LibreOfficeWorkerPasswordRejectedException(message: String) :
   LibreOfficeWorkerException(message)
 internal class LibreOfficeWorkerUnsupportedEncryptionException(message: String) :
+  LibreOfficeWorkerException(message)
+internal class LibreOfficeWorkerTileLimitException(message: String) :
   LibreOfficeWorkerException(message)
 internal class LibreOfficeWorkerSecurityLimitException(message: String) :
   LibreOfficeWorkerException(message)

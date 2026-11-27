@@ -20,3 +20,8 @@ internal class ViewerLoadGeneration {
 
   fun isCurrent(expected: Int): Boolean = value.get() == expected
 }
+
+/** Checked on the UI executor immediately before destructive renderer teardown. */
+internal fun <T : Any> viewerFailureMatchesRenderer(
+  expected: T?, current: T?, sessionId: String, activeSessionId: String?
+): Boolean = expected == null || (expected === current && sessionId == activeSessionId)

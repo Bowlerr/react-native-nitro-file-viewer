@@ -1,9 +1,14 @@
 package com.margelo.nitro.nitrofileviewer
 
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.StateListDrawable
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
 import android.util.LruCache
 import android.view.Gravity
 import android.view.View
@@ -13,6 +18,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.ScrollView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -62,27 +69,42 @@ internal class LibreOfficePresentationView(
   context: android.content.Context,
   val tiledView: LibreOfficeTiledView,
   document: LibreOfficeDocumentBackend,
-  info: LibreOfficeDocumentInfo,
+  private val info: LibreOfficeDocumentInfo,
   parts: List<LibreOfficePartDescriptor>,
   maxCacheBytes: Long,
   onSlideSelected: (Int) -> Unit,
   onSpeakerNotesRequested: (Boolean) -> Unit,
-  onRenderingError: (Throwable) -> Unit
+  onRenderingError: (LibreOfficePaintFailureEvent) -> Unit
 ) : LinearLayout(context) {
   private val thumbnails: RecyclerView
+  private val bottomStrip: LinearLayout
   private val thumbnailLayoutParams: LayoutParams
   private val adapter: LibreOfficeSlideThumbnailAdapter
-  private val notesButton: Button
+  private val notesButton: NotesToggle
+  private val notesPreviewLabel: TextView
+  private val notesReader: TextView
+  private val notesScroll: ScrollView
+  private var resolvedSpeakerNotes: LibreOfficePresentationQuery? = null
+  private var notesPending = false
   private var speakerNotesVisible = false
   private var presentationMode = false
+  private var modeVerified = true
 
   init {
     orientation = VERTICAL
     setBackgroundColor(Color.WHITE)
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-    contentDescription = "Slide thumbnails"
+    contentDescription = "Slide presentation"
 
     val density = resources.displayMetrics.density
+    notesPreviewLabel = TextView(context).apply {
+      text = context.getString(R.string.nitro_file_viewer_notes_preview)
+      setTextColor(0xFF4B5563.toInt())
+      setPadding((12 * density).roundToInt(), (8 * density).roundToInt(),
+        (12 * density).roundToInt(), (8 * density).roundToInt())
+      visibility = View.GONE
+    }
+    addView(notesPreviewLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     val viewport = FrameLayout(context).apply {
       addView(
         tiledView,
@@ -92,27 +114,30 @@ internal class LibreOfficePresentationView(
         )
       )
     }
-    notesButton = Button(context).apply {
-      text = context.getString(R.string.nitro_file_viewer_notes)
+    notesButton = NotesToggle(context).apply {
       contentDescription = "Show speaker notes"
-      isAllCaps = false
       setOnClickListener {
         isEnabled = false
         onSpeakerNotesRequested(!speakerNotesVisible)
       }
     }
-    viewport.addView(
-      notesButton,
-      FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.WRAP_CONTENT,
-        FrameLayout.LayoutParams.WRAP_CONTENT,
-        Gravity.TOP or Gravity.END
-      ).apply {
-        val margin = max(8, (12 * density).roundToInt())
-        setMargins(margin, margin, margin, margin)
-      }
-    )
     addView(viewport, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+    notesReader = TextView(context).apply {
+      textSize = 16f
+      setTextIsSelectable(false)
+      autoLinkMask = 0
+      setTextColor(0xFF111827.toInt())
+      setPadding((12 * density).roundToInt(), (12 * density).roundToInt(),
+        (12 * density).roundToInt(), (12 * density).roundToInt())
+    }
+    notesScroll = ScrollView(context).apply {
+      addView(notesReader, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+      visibility = View.GONE
+      setBackgroundColor(0xFFF3F4F6.toInt())
+      // Long notes scroll; keep the scrollbar showing so that is evident.
+      isScrollbarFadingEnabled = false
+    }
+    addView(notesScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
     adapter = LibreOfficeSlideThumbnailAdapter(
       document = document,
@@ -126,7 +151,10 @@ internal class LibreOfficePresentationView(
       layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
       itemAnimator = null
       adapter = this@LibreOfficePresentationView.adapter
-      setBackgroundColor(0xFFF3F4F6.toInt())
+      val inset = max(2, (4 * density).roundToInt())
+      setPadding(inset, inset, inset, inset)
+      clipToPadding = false
+      addItemDecoration(StripGapDecoration(inset))
       contentDescription = "Slide thumbnails"
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
@@ -134,8 +162,75 @@ internal class LibreOfficePresentationView(
       LayoutParams.MATCH_PARENT,
       max(88, (104 * density).roundToInt())
     )
-    addView(thumbnails, thumbnailLayoutParams)
+    // Chrome shares the thumbnail strip, never the zoomable slide. As on iOS it
+    // is one continuous band: thumbnails, a hairline, then the Notes toggle as
+    // a tile the height of a thumbnail.
+    bottomStrip = LinearLayout(context).apply {
+      orientation = HORIZONTAL
+      background = StripBandDrawable(
+        ViewerChromeStyle.STRIP_BACKGROUND,
+        ViewerChromeStyle.HAIRLINE,
+        max(1f, density / 2)
+      )
+      addView(thumbnails, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+      addView(
+        View(context).apply { setBackgroundColor(ViewerChromeStyle.HAIRLINE) },
+        LayoutParams(max(1, (density / 2).roundToInt()), LayoutParams.MATCH_PARENT).apply {
+          val inset = (12 * density).roundToInt()
+          setMargins(0, inset, 0, inset)
+        }
+      )
+      addView(
+        notesButton,
+        LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+          val inset = max(2, (4 * density).roundToInt())
+          setMargins(inset, inset, inset, inset)
+        }
+      )
+    }
+    addView(bottomStrip, thumbnailLayoutParams)
     protectBottomChromeFromSystemBars()
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val contentWidth = max(0, MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+    val contentHeight = max(0, MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom)
+    val boundedHeight = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
+    val density = resources.displayMetrics.density
+    val desiredStripHeight = max(88, (104 * density).roundToInt())
+    val readable = notesScroll.visibility != View.GONE
+    val minimumPaperHeight = (24 * density).roundToInt()
+    val compactReader = readable && boundedHeight && contentHeight < desiredStripHeight + notesReader.lineHeight + (24 * density).roundToInt() + minimumPaperHeight
+    val verticalInset = ((if (compactReader) 4 else 12) * density).roundToInt()
+    if (notesReader.paddingTop != verticalInset || notesReader.paddingBottom != verticalInset) {
+      notesReader.setPadding(notesReader.paddingLeft, verticalInset, notesReader.paddingRight, verticalInset)
+    }
+    val minimumReaderHeight = notesReader.lineHeight + notesReader.compoundPaddingTop + notesReader.compoundPaddingBottom
+    val requestedStripHeight = if (readable) min(desiredStripHeight,
+      max((48 * density).roundToInt(), contentHeight - minimumReaderHeight - minimumPaperHeight)) else desiredStripHeight
+    thumbnailLayoutParams.height = if (boundedHeight) min(requestedStripHeight, contentHeight) else desiredStripHeight
+    // A short strip has room for the icon only.
+    notesButton.setLabelVisible(thumbnailLayoutParams.height >= (64 * density).roundToInt())
+    val stripHeight = if (bottomStrip.parent === this) thumbnailLayoutParams.height else 0
+    var readerHeight = 0
+    if (readable) {
+      notesReader.measure(MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+      val measuredReaderHeight = notesReader.measuredHeight
+      val visibleLineHeight = min(measuredReaderHeight, minimumReaderHeight)
+      val availableHeight = max(0, contentHeight - stripHeight)
+      val aspectRatio = tiledView.widthFitPaperAspectRatio ?: (info.heightTwips.toDouble() / info.widthTwips)
+      val paperHeight = contentWidth * aspectRatio
+      val roomAfterPaper = max(0.0, availableHeight - paperHeight)
+      // Status/short notes take only their measured lines and insets. Preserve
+      // full width-fit paper when feasible; otherwise keep both panes usable.
+      val readerCap = if (roomAfterPaper >= visibleLineHeight) roomAfterPaper
+        else if (availableHeight >= visibleLineHeight + minimumPaperHeight) visibleLineHeight.toDouble()
+        else min(availableHeight * 0.4, visibleLineHeight.toDouble())
+      readerHeight = if (boundedHeight) min(measuredReaderHeight, readerCap.toInt()) else measuredReaderHeight
+    }
+    (notesScroll.layoutParams as LayoutParams).height = readerHeight
+    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
   }
 
   fun setSelectedPart(part: Int) {
@@ -153,11 +248,9 @@ internal class LibreOfficePresentationView(
   fun setParts(parts: List<LibreOfficePartDescriptor>) = adapter.setParts(parts)
 
   fun setSpeakerNotesVisible(enabled: Boolean) {
+    modeVerified = true
     speakerNotesVisible = enabled
     notesButton.isEnabled = true
-    notesButton.text = resources.getString(
-      if (enabled) R.string.nitro_file_viewer_slide else R.string.nitro_file_viewer_notes
-    )
     notesButton.contentDescription = if (enabled) {
       "Show current slide"
     } else {
@@ -173,12 +266,39 @@ internal class LibreOfficePresentationView(
       tiledView,
       libreOfficePresentationAccessibilityState(presentationMode, enabled)
     )
-    adapter.purge()
+    notesPreviewLabel.visibility = if (enabled && !presentationMode && resolvedSpeakerNotes == null && !notesPending) View.VISIBLE else View.GONE
+    notesScroll.visibility = if (enabled && !presentationMode && (resolvedSpeakerNotes != null || notesPending)) View.VISIBLE else View.GONE
+    adapter.setRenderingSuspended(enabled && resolvedSpeakerNotes == null)
     updateThumbnailAttachment()
   }
 
-  fun finishSpeakerNotesRequest() {
+  fun beginSpeakerNotesRequest() {
+    modeVerified = false
+    notesButton.isEnabled = false
+    adapter.setRenderingSuspended(true)
+    setResolvedSpeakerNotes(null, pending = true)
+  }
+
+  fun setResolvedSpeakerNotes(result: LibreOfficePresentationQuery?, pending: Boolean = false) {
+    resolvedSpeakerNotes = result
+    notesPending = pending
+    notesReader.text = when (result?.status) {
+      LibreOfficePresentationStatus.EMPTY -> resources.getString(R.string.nitro_file_viewer_notes_empty)
+      LibreOfficePresentationStatus.AUTHORED -> spacedParagraphs(result.text)
+      else -> if (pending) resources.getString(R.string.nitro_file_viewer_notes_loading) else ""
+    }
+    ViewCompat.setAccessibilityPaneTitle(notesScroll, "Speaker notes for slide ${adapter.selectedPartNumber()}")
+    notesScroll.scrollTo(0, 0)
+    notesScroll.visibility = if (speakerNotesVisible && !presentationMode && (result != null || pending)) View.VISIBLE else View.GONE
+    notesPreviewLabel.visibility = if (speakerNotesVisible && !presentationMode && result == null && !pending) View.VISIBLE else View.GONE
+    if (result != null) tiledView.contentDescription = "Slide ${adapter.selectedPartNumber()}"
+    if (modeVerified && !pending) adapter.setRenderingSuspended(presentationMode || (speakerNotesVisible && result == null))
+    requestLayout()
+  }
+
+  fun finishSpeakerNotesRequest(resumePreviews: Boolean = true) {
     notesButton.isEnabled = true
+    if (resumePreviews && modeVerified) adapter.setRenderingSuspended((speakerNotesVisible && resolvedSpeakerNotes == null) || presentationMode)
   }
 
   fun setPresentationMode(enabled: Boolean) {
@@ -187,8 +307,11 @@ internal class LibreOfficePresentationView(
       return
     }
     presentationMode = enabled
-    contentDescription = if (enabled) "Presentation mode" else "Slide thumbnails"
+    contentDescription = if (enabled) "Presentation mode" else "Slide presentation"
     notesButton.visibility = if (enabled) View.GONE else View.VISIBLE
+    notesPreviewLabel.visibility = if (!enabled && speakerNotesVisible && resolvedSpeakerNotes == null) View.VISIBLE else View.GONE
+    notesScroll.visibility = if (!enabled && speakerNotesVisible && resolvedSpeakerNotes != null) View.VISIBLE else View.GONE
+    adapter.setRenderingSuspended(enabled || (speakerNotesVisible && resolvedSpeakerNotes == null) || !modeVerified)
     updateThumbnailAttachment()
     setBackgroundColor(if (enabled) Color.BLACK else Color.WHITE)
     tiledView.setPresentationMode(enabled)
@@ -201,13 +324,13 @@ internal class LibreOfficePresentationView(
   }
 
   private fun updateThumbnailAttachment() {
-    val shouldShow = !presentationMode && !speakerNotesVisible
-    if (shouldShow && thumbnails.parent == null) {
-      addView(thumbnails, thumbnailLayoutParams)
+    val shouldShow = !presentationMode
+    if (shouldShow && bottomStrip.parent == null) {
+      addView(bottomStrip, thumbnailLayoutParams)
       adapter.refreshVisibleState(thumbnails)
       thumbnails.post { adapter.refreshVisibleState(thumbnails) }
-    } else if (!shouldShow && thumbnails.parent === this) {
-      removeView(thumbnails)
+    } else if (!shouldShow && bottomStrip.parent === this) {
+      removeView(bottomStrip)
     }
   }
 
@@ -215,8 +338,94 @@ internal class LibreOfficePresentationView(
 
   fun close() {
     thumbnails.adapter = null
+    resolvedSpeakerNotes = null
+    notesReader.text = ""
     adapter.close()
   }
+}
+
+/**
+ * Keeps authored paragraphs apart with a short blank line; a long note is
+ * easier to follow while presenting than one unbroken block.
+ */
+private fun spacedParagraphs(text: String): CharSequence {
+  if (!text.contains('\n')) return text
+  val spaced = SpannableStringBuilder()
+  text.split('\n').forEachIndexed { index, paragraph ->
+    if (index > 0) {
+      spaced.append('\n')
+      val gap = spaced.length
+      spaced.append('\n')
+      spaced.setSpan(AbsoluteSizeSpan(6, true), gap, gap + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    spaced.append(paragraph)
+  }
+  return spaced
+}
+
+/**
+ * The speaker-notes toggle. It keeps one label and shows its state the way a
+ * thumbnail shows selection: filled when the notes are showing, plain when not.
+ */
+@SuppressLint("ViewConstructor")
+private class NotesToggle(context: android.content.Context) : LinearLayout(context) {
+  private val label: TextView
+
+  init {
+    val density = resources.displayMetrics.density
+    orientation = VERTICAL
+    gravity = Gravity.CENTER
+    isClickable = true
+    isFocusable = true
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    minimumWidth = (64 * density).roundToInt()
+    setPadding((6 * density).roundToInt(), 0, (6 * density).roundToInt(), 0)
+    val content = ColorStateList(
+      arrayOf(
+        intArrayOf(-android.R.attr.state_enabled),
+        intArrayOf(android.R.attr.state_selected),
+        intArrayOf()
+      ),
+      intArrayOf(0xFF9CA3AF.toInt(), Color.WHITE, ViewerChromeStyle.ACCENT)
+    )
+    background = StateListDrawable().apply {
+      addState(
+        intArrayOf(android.R.attr.state_selected),
+        ViewerChromeStyle.selection(density)
+      )
+      addState(intArrayOf(), ViewerChromeStyle.unboundedPress())
+    }
+    addView(
+      ImageView(context).apply {
+        setImageResource(R.drawable.nitro_file_viewer_notes)
+        imageTintList = content
+        isDuplicateParentStateEnabled = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      },
+      LayoutParams((24 * density).roundToInt(), (24 * density).roundToInt())
+    )
+    label = TextView(context).apply {
+      text = context.getString(R.string.nitro_file_viewer_notes)
+      textSize = 12f
+      maxLines = 1
+      setTextColor(content)
+      isDuplicateParentStateEnabled = true
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    addView(
+      label,
+      LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+        topMargin = (4 * density).roundToInt()
+      }
+    )
+  }
+
+  fun setLabelVisible(visible: Boolean) {
+    val wanted = if (visible) View.VISIBLE else View.GONE
+    if (label.visibility != wanted) label.visibility = wanted
+  }
+
+  override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 }
 
 private class LibreOfficeSlideThumbnailAdapter(
@@ -224,11 +433,12 @@ private class LibreOfficeSlideThumbnailAdapter(
   private val info: LibreOfficeDocumentInfo,
   initialParts: List<LibreOfficePartDescriptor>,
   maxCacheBytes: Int,
-  private val onRenderingError: (Throwable) -> Unit,
+  private val onRenderingError: (LibreOfficePaintFailureEvent) -> Unit,
   private val onSlideSelected: (Int) -> Unit
 ) : RecyclerView.Adapter<LibreOfficeSlideThumbnailAdapter.ThumbnailHolder>() {
   private val closed = AtomicBoolean(false)
   private val generation = AtomicInteger(0)
+  private val renderingSuspended = AtomicBoolean(false)
   private val pending = ConcurrentHashMap.newKeySet<Int>()
   private val executor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "NitroFileViewer-LOK-Thumbnails").apply {
@@ -251,7 +461,9 @@ private class LibreOfficeSlideThumbnailAdapter(
 
   override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThumbnailHolder {
     val density = parent.resources.displayMetrics.density
-    val image = ImageView(parent.context).apply {
+    val image = object : ImageView(parent.context) {
+      override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    }.apply {
       layoutParams = RecyclerView.LayoutParams(
         max(96, (132 * density).roundToInt()),
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -265,8 +477,21 @@ private class LibreOfficeSlideThumbnailAdapter(
         max(4, (6 * density).roundToInt())
       )
       isFocusable = true
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
-    return ThumbnailHolder(image)
+    val number = TextView(parent.context).apply {
+      gravity = Gravity.CENTER
+      textSize = 22f
+      setTextColor(0xFF6B7280.toInt())
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    val frame = FrameLayout(parent.context).apply {
+      layoutParams = image.layoutParams
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+      addView(number, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+    return ThumbnailHolder(frame, image, number)
   }
 
   override fun onBindViewHolder(holder: ThumbnailHolder, position: Int) {
@@ -284,9 +509,11 @@ private class LibreOfficeSlideThumbnailAdapter(
 
     cache.get(part)?.let { bitmap ->
       holder.image.setImageBitmap(bitmap)
+      holder.number.text = ""
       return
     }
     holder.image.setImageDrawable(null)
+    holder.number.text = "${part + 1}"
     requestThumbnail(holder, part)
   }
 
@@ -294,6 +521,10 @@ private class LibreOfficeSlideThumbnailAdapter(
     holder.boundPart = -1
     holder.image.alpha = 1f
     holder.image.setOnClickListener(null)
+    holder.image.isClickable = false
+    holder.image.isSelected = false
+    holder.image.contentDescription = null
+    holder.number.text = ""
     holder.image.setImageDrawable(null)
     super.onViewRecycled(holder)
   }
@@ -350,17 +581,25 @@ private class LibreOfficeSlideThumbnailAdapter(
     holder.image.contentDescription = buildString {
       append("Slide ${part + 1} of ${info.partCount}")
       if (!descriptor.visible) append(", hidden")
-      if (selected) append(", selected")
     }
-    holder.image.setBackgroundColor(
-      if (selected) 0xFF2563EB.toInt() else Color.TRANSPARENT
-    )
+    holder.itemView.background = if (selected) {
+      ViewerChromeStyle.selection(holder.itemView.resources.displayMetrics.density)
+    } else {
+      null
+    }
   }
 
   fun purge() {
     generation.incrementAndGet()
     pending.clear()
     cache.evictAll()
+    notifyItemRangeChanged(0, itemCount)
+  }
+
+  fun setRenderingSuspended(suspended: Boolean) {
+    if (renderingSuspended.getAndSet(suspended) == suspended) return
+    generation.incrementAndGet()
+    pending.clear()
     notifyItemRangeChanged(0, itemCount)
   }
 
@@ -373,13 +612,14 @@ private class LibreOfficeSlideThumbnailAdapter(
   }
 
   private fun requestThumbnail(holder: ThumbnailHolder, part: Int) {
+    if (renderingSuspended.get()) return
     if (!pending.add(part)) return
     val expectedGeneration = generation.get()
     val density = holder.image.resources.displayMetrics.density
     val requestedWidth = max(1, (120 * density).roundToInt())
     executor.execute {
       try {
-        if (closed.get() || expectedGeneration != generation.get()) return@execute
+        if (closed.get() || renderingSuspended.get() || expectedGeneration != generation.get()) return@execute
         val size = libreOfficeThumbnailSize(
           requestedWidth,
           info.widthTwips,
@@ -397,7 +637,7 @@ private class LibreOfficeSlideThumbnailAdapter(
           widthTwips,
           heightTwips
         )
-        if (closed.get() || expectedGeneration != generation.get()) {
+        if (closed.get() || renderingSuspended.get() || expectedGeneration != generation.get()) {
           bitmap.recycle()
           return@execute
         }
@@ -406,17 +646,22 @@ private class LibreOfficeSlideThumbnailAdapter(
           if (!closed.get() && holder.boundPart == part &&
             expectedGeneration == generation.get()) {
             holder.image.setImageBitmap(bitmap)
+            holder.number.text = ""
           }
         }
       } catch (error: Throwable) {
-        if (!closed.get() && expectedGeneration == generation.get()) onRenderingError(error)
+        onRenderingError(LibreOfficePaintFailureEvent(
+          LibreOfficePaintFailure.from(error), required = false,
+          isCurrentRequest = { !closed.get() && expectedGeneration == generation.get() }
+        ))
       } finally {
-        pending.remove(part)
+        if (expectedGeneration == generation.get()) pending.remove(part)
       }
     }
   }
 
-  internal class ThumbnailHolder(val image: ImageView) : RecyclerView.ViewHolder(image) {
+  internal class ThumbnailHolder(frame: FrameLayout, val image: ImageView, val number: TextView) :
+    RecyclerView.ViewHolder(frame) {
     var boundPart = -1
   }
 }

@@ -905,6 +905,7 @@ dependencies {
   implementation project(":react-native-nitro-modules")
   implementation "androidx.recyclerview:recyclerview:1.4.0"
   implementation "org.commonmark:commonmark:0.29.0"
+  implementation "org.commonmark:commonmark-ext-gfm-tables:0.29.0"
   if (useLibreOfficeBinaryRuntime) {
     implementation libreOfficeRuntimeCoordinate
     add(

@@ -85,6 +85,7 @@ class LibreOfficeWorkerService : Service() {
         LibreOfficeWorkerProtocol.OPEN -> open(request, callback, requestId)
         LibreOfficeWorkerProtocol.SET_PART -> setPart(request, callback, requestId)
         LibreOfficeWorkerProtocol.SET_PART_MODE -> setPartMode(request, callback, requestId)
+        LibreOfficeWorkerProtocol.SET_PART_MODE_ON_PART -> setPartModeOnPart(request, callback, requestId)
         LibreOfficeWorkerProtocol.PART_NAME -> partName(request, callback, requestId)
         LibreOfficeWorkerProtocol.PART_INFO -> partInfo(request, callback, requestId)
         LibreOfficeWorkerProtocol.PART_DESCRIPTORS ->
@@ -96,6 +97,9 @@ class LibreOfficeWorkerService : Service() {
         LibreOfficeWorkerProtocol.SELECT_CELL_AT -> selectCellAt(request, callback, requestId)
         LibreOfficeWorkerProtocol.SELECT_TEXT_AT -> selectTextAt(request, callback, requestId)
         LibreOfficeWorkerProtocol.ACTIVATE_LINK_AT -> activateLinkAt(request, callback, requestId)
+        LibreOfficeWorkerProtocol.PRESENTATION_POINT -> presentationQuery(request, callback, requestId, false)
+        LibreOfficeWorkerProtocol.PRESENTATION_NOTES -> presentationQuery(request, callback, requestId, true)
+        LibreOfficeWorkerProtocol.ACTIVATE_LINK_ON_PART -> activateLinkOnPart(request, callback, requestId)
         LibreOfficeWorkerProtocol.CLEAR_SELECTION -> clearSelection(request, callback, requestId)
         LibreOfficeWorkerProtocol.RENDER_TILE -> renderTile(request, callback, requestId)
         LibreOfficeWorkerProtocol.TRIM_MEMORY -> trimMemory(request, callback, requestId)
@@ -108,18 +112,7 @@ class LibreOfficeWorkerService : Service() {
         )
       }
     } catch (error: LibreOfficeNativeException) {
-      val code = when (error.nativeCode) {
-        4 -> LibreOfficeWorkerProtocol.ERROR_PASSWORD_REQUIRED
-        5 -> LibreOfficeWorkerProtocol.ERROR_PASSWORD_REJECTED
-        6 -> LibreOfficeWorkerProtocol.ERROR_UNSUPPORTED_ENCRYPTION
-        7 -> LibreOfficeWorkerProtocol.ERROR_CORRUPTED
-        9 -> LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT
-        12 -> LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT
-        13 -> LibreOfficeWorkerProtocol.ERROR_TIMEOUT
-        15 -> LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT
-        16 -> LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED
-        else -> LibreOfficeWorkerProtocol.ERROR_FAILURE
-      }
+      val code = LibreOfficeWorkerProtocol.nativeErrorCode(error.nativeCode)
       sendError(callback, requestId, code, safeErrorMessage(code))
     } catch (_: SecurityException) {
       sendError(
@@ -161,7 +154,13 @@ class LibreOfficeWorkerService : Service() {
     val maxWorksheetCount = request.getInt(LibreOfficeWorkerProtocol.MAX_WORKSHEET_COUNT)
     val maxRowCount = request.getInt(LibreOfficeWorkerProtocol.MAX_ROW_COUNT)
     val maxColumnCount = request.getInt(LibreOfficeWorkerProtocol.MAX_COLUMN_COUNT)
-    require(maxWorksheetCount > 0 && maxRowCount > 0 && maxColumnCount > 0)
+    val maxPopulatedCells = request.getInt(LibreOfficeWorkerProtocol.MAX_POPULATED_CELLS)
+    val maxDecompressedSizeBytes = request.getLong(LibreOfficeWorkerProtocol.MAX_DECOMPRESSED_SIZE_BYTES)
+    val maxRelationshipCount = request.getInt(LibreOfficeWorkerProtocol.MAX_RELATIONSHIP_COUNT)
+    val maxProcessingTimeMilliseconds = request.getLong(LibreOfficeWorkerProtocol.MAX_PROCESSING_TIME_MILLISECONDS)
+    require(maxWorksheetCount > 0 && maxRowCount > 0 && maxColumnCount > 0 &&
+      maxPopulatedCells > 0 && maxDecompressedSizeBytes > 0 && maxRelationshipCount > 0 &&
+      maxProcessingTimeMilliseconds in 1..UInt.MAX_VALUE.toLong())
     val document = try {
       val currentEngine = engine ?: createEngine().also { engine = it }
       currentEngine.open(
@@ -170,7 +169,11 @@ class LibreOfficeWorkerService : Service() {
         hasPassword,
         maxWorksheetCount,
         maxRowCount,
-        maxColumnCount
+        maxColumnCount,
+        maxPopulatedCells,
+        maxDecompressedSizeBytes,
+        maxRelationshipCount,
+        maxProcessingTimeMilliseconds
       )
     } finally {
       password?.fill(0)
@@ -208,6 +211,18 @@ class LibreOfficeWorkerService : Service() {
     backend.setPartMode(request.getBoolean(LibreOfficeWorkerProtocol.NOTES_MODE))
     sendSuccess(callback, requestId) {
       putLongArray(LibreOfficeWorkerProtocol.INFO, backend.info.toLongArray())
+    }
+  }
+
+  private fun setPartModeOnPart(request: Bundle, callback: Messenger, requestId: Long) {
+    val part = request.getInt(LibreOfficeWorkerProtocol.PART, -1)
+    require(part >= 0)
+    @Suppress("DEPRECATION")
+    val notes = request.get(LibreOfficeWorkerProtocol.NOTES_MODE)
+    require(notes is Boolean) { "The Notes mode flag must be Boolean." }
+    val info = session(request).setPartModeOnPart(part, notes)
+    sendSuccess(callback, requestId) {
+      putLongArray(LibreOfficeWorkerProtocol.INFO, info.toLongArray())
     }
   }
 
@@ -349,9 +364,53 @@ class LibreOfficeWorkerService : Service() {
     sendSuccess(callback, requestId) { putByteArray(LibreOfficeWorkerProtocol.PAYLOAD, payload) }
   }
 
+  private fun presentationQuery(request: Bundle, callback: Messenger, requestId: Long, notesQuery: Boolean) {
+    val part = request.getInt(LibreOfficeWorkerProtocol.PART, -1)
+    @Suppress("DEPRECATION")
+    val notes = request.get(LibreOfficeWorkerProtocol.NOTES_MODE)
+    require(notes is Boolean) { "The presentation mode flag must be Boolean." }
+    val backend = session(request)
+    require(part in 0 until backend.info.partCount)
+    val result = if (notesQuery) {
+      val current = request.getInt(LibreOfficeWorkerProtocol.CURRENT_PART, -1)
+      require(current in 0 until backend.info.partCount)
+      backend.presentationNotes(part, current, notes)
+    } else {
+      val x = request.getInt(LibreOfficeWorkerProtocol.X_TWIPS, -1)
+      val y = request.getInt(LibreOfficeWorkerProtocol.Y_TWIPS, -1)
+      require(x >= 0 && y >= 0)
+      backend.presentationPoint(part, notes, x, y)
+    }
+    sendSuccess(callback, requestId) {
+      putInt(LibreOfficeWorkerProtocol.PRESENTATION_STATUS, result.status.ordinal)
+      putInt(LibreOfficeWorkerProtocol.PRESENTATION_TARGET, result.targetPart)
+      putInt(LibreOfficeWorkerProtocol.PRESENTATION_NEXT, result.nextPart)
+      putString(LibreOfficeWorkerProtocol.PRESENTATION_URI, result.uri)
+      putString(LibreOfficeWorkerProtocol.PRESENTATION_TEXT, result.text)
+    }
+  }
+
   private fun clearSelection(request: Bundle, callback: Messenger, requestId: Long) {
     session(request).clearSelection()
     sendSuccess(callback, requestId)
+  }
+
+  private fun activateLinkOnPart(request: Bundle, callback: Messenger, requestId: Long) {
+    val xTwips = request.getInt(LibreOfficeWorkerProtocol.X_TWIPS, -1)
+    val yTwips = request.getInt(LibreOfficeWorkerProtocol.Y_TWIPS, -1)
+    val part = request.getInt(LibreOfficeWorkerProtocol.PART, -1)
+    require(xTwips >= 0 && yTwips >= 0 && part >= 0)
+    @Suppress("DEPRECATION")
+    val notes = request.get(LibreOfficeWorkerProtocol.NOTES_MODE)
+    require(notes is Boolean) { "The Notes mode flag must be Boolean." }
+    val activation = session(request).activateLinkOnPart(
+      xTwips, yTwips, part, notes
+    )
+    require(activation.payload.size <= LibreOfficeWorkerProtocol.MAXIMUM_HYPERLINK_BYTES)
+    sendSuccess(callback, requestId) {
+      putByteArray(LibreOfficeWorkerProtocol.PAYLOAD, activation.payload)
+      putLongArray(LibreOfficeWorkerProtocol.INFO, activation.info.toLongArray())
+    }
   }
 
   private fun renderTile(request: Bundle, callback: Messenger, requestId: Long) {
@@ -510,9 +569,10 @@ class LibreOfficeWorkerService : Service() {
       "The document uses an unsupported encryption scheme."
     LibreOfficeWorkerProtocol.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED ->
       "The document uses unsupported document encryption or rights management."
+    LibreOfficeWorkerProtocol.ERROR_TILE_LIMIT -> "A rendered document tile exceeded the configured memory limit."
     LibreOfficeWorkerProtocol.ERROR_SECURITY_LIMIT -> "The Office renderer exceeded a security limit."
     LibreOfficeWorkerProtocol.ERROR_CELL_LIMIT ->
-      "The decrypted workbook exceeds the configured worksheet dimensions."
+      "The decrypted workbook exceeds a configured worksheet or cell limit."
     LibreOfficeWorkerProtocol.ERROR_CORRUPTED -> "The document is corrupted or unsupported."
     LibreOfficeWorkerProtocol.ERROR_TIMEOUT -> "Office document preprocessing timed out."
     else -> "The Office renderer operation failed."

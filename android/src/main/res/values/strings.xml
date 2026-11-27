@@ -2,6 +2,7 @@
 <resources>
   <string name="nitro_file_viewer_loading_text">Loading text…</string>
   <string name="nitro_file_viewer_notes">Notes</string>
-  <string name="nitro_file_viewer_outline">Outline (%1$d)</string>
-  <string name="nitro_file_viewer_slide">Slide</string>
+  <string name="nitro_file_viewer_notes_preview">Notes-page preview. May include editor placeholders.</string>
+  <string name="nitro_file_viewer_notes_empty">No speaker notes for this slide.</string>
+  <string name="nitro_file_viewer_notes_loading">Loading speaker notes…</string>
 </resources>

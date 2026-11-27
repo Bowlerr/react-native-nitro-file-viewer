@@ -1,9 +1,13 @@
 package com.margelo.nitro.nitrofileviewer
 
+import org.commonmark.ext.gfm.tables.TableBlock
+import org.commonmark.ext.gfm.tables.TableHead
+import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
+import org.commonmark.node.CustomBlock
 import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
@@ -67,7 +71,10 @@ internal data class SafeMarkdownDocument(
         throw MarkdownParsingTimeoutException("Markdown parsing exceeded maxProcessingTimeMs.")
       }
       val startedAt = System.nanoTime()
-      val root = Parser.builder().build().parse(source)
+      val root = Parser.builder()
+        .extensions(listOf(TablesExtension.create()))
+        .build()
+        .parse(source)
       checkDeadline(startedAt, maxProcessingTimeMilliseconds)
       validateTree(root, startedAt, maxProcessingTimeMilliseconds)
       return Renderer(
@@ -170,6 +177,13 @@ internal data class SafeMarkdownDocument(
       output.append(value)
     }
 
+    /** List items sit on consecutive lines, as on iOS. */
+    private fun collapseToSingleNewline() {
+      if (output.isEmpty()) return
+      while (output.endsWith("\n")) output.setLength(output.length - 1)
+      output.append('\n')
+    }
+
     private fun appendBlockBreak() {
       if (output.isEmpty()) return
       if (!output.endsWith("\n")) output.append('\n')
@@ -181,9 +195,10 @@ internal data class SafeMarkdownDocument(
       append(text.literal)
     }
 
+    // A soft break is a space, so a paragraph reflows to the viewport as on iOS.
     override fun visit(softLineBreak: SoftLineBreak) {
       countNode()
-      append("\n")
+      append(" ")
     }
 
     override fun visit(hardLineBreak: HardLineBreak) {
@@ -264,6 +279,7 @@ internal data class SafeMarkdownDocument(
 
     override fun visit(bulletList: BulletList) {
       countNode()
+      if (listContexts.isNotEmpty()) collapseToSingleNewline()
       listContexts.addLast(ListContext(false, 1))
       visitChildren(bulletList)
       listContexts.removeLast()
@@ -272,6 +288,7 @@ internal data class SafeMarkdownDocument(
 
     override fun visit(orderedList: OrderedList) {
       countNode()
+      if (listContexts.isNotEmpty()) collapseToSingleNewline()
       listContexts.addLast(ListContext(true, orderedList.markerStartNumber ?: 1))
       visitChildren(orderedList)
       listContexts.removeLast()
@@ -290,7 +307,45 @@ internal data class SafeMarkdownDocument(
         append("• ")
       }
       visitChildren(listItem)
-      if (!output.endsWith("\n")) append("\n")
+      collapseToSingleNewline()
+    }
+
+    // Tables render as iOS renders them: one line per row, cells separated by
+    // "  |  ", a bold header row, and no delimiter row.
+    override fun visit(customBlock: CustomBlock) {
+      countNode()
+      if (customBlock !is TableBlock) {
+        visitChildren(customBlock)
+        return
+      }
+      var firstRow = true
+      var section = customBlock.firstChild
+      while (section != null) {
+        val header = section is TableHead
+        var row = section.firstChild
+        while (row != null) {
+          countNode()
+          if (!firstRow) append("\n")
+          firstRow = false
+          val cells = row
+          if (header) styled(MarkdownStyleKind.STRONG) { appendTableCells(cells) } else appendTableCells(cells)
+          row = row.next
+        }
+        section = section.next
+      }
+      appendBlockBreak()
+    }
+
+    private fun appendTableCells(row: Node) {
+      var cell = row.firstChild
+      var firstCell = true
+      while (cell != null) {
+        countNode()
+        if (!firstCell) append("  |  ")
+        firstCell = false
+        visitChildren(cell)
+        cell = cell.next
+      }
     }
 
     override fun visit(thematicBreak: ThematicBreak) {

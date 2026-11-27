@@ -2,6 +2,8 @@ package com.margelo.nitro.nitrofileviewer
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
+import android.util.TypedValue
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -40,12 +42,12 @@ internal class DelimitedGridView(
   initialPalette: ViewerPalette,
   private val onCellSelected: (row: Int, column: Int, value: String) -> Unit
 ) : View(context) {
+  var onZoomChange: (() -> Unit)? = null
+  val zoomState: NitroRendererZoomState get() = NitroRendererZoomState(zoom.toDouble(), 0.5, 4.0)
   private var palette = initialPalette
-  private val density = resources.displayMetrics.density
-  private val baseCellWidth = 160f * density
-  private val baseRowHeight = 44f * density
-  private val rowHeaderWidth = 64f * density
-  private val columnHeaderHeight = 44f * density
+  private val density: Float get() = resources.displayMetrics.density
+  private val rowHeaderWidth: Float get() = 64f * density
+  private val columnHeaderHeight: Float get() = 44f * density
   private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = palette.grid
     style = Paint.Style.STROKE
@@ -53,8 +55,11 @@ internal class DelimitedGridView(
   }
   private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = palette.text
-    textSize = 14f * density
+    textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
   }
+  private val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
+  private val bodyFontMetrics = Paint.FontMetrics()
+  private val headerFontMetrics = Paint.FontMetrics()
   private val headerPaint = Paint().apply { color = palette.header }
   private val selectedPaint = Paint().apply { color = palette.selected }
   private val firstRowPaint = Paint().apply { color = palette.alternateRow }
@@ -72,13 +77,11 @@ internal class DelimitedGridView(
     context,
     object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
       override fun onScale(detector: ScaleGestureDetector): Boolean {
-        val oldZoom = zoom
+        val previous = gridGeometry
         zoom = (zoom * detector.scaleFactor).coerceIn(0.5f, 4f)
-        val factor = zoom / oldZoom
-        horizontalOffset = ((horizontalOffset + detector.focusX - rowHeaderWidth) * factor -
-          (detector.focusX - rowHeaderWidth)).coerceAtLeast(0f)
-        verticalOffset = ((verticalOffset + detector.focusY - columnHeaderHeight) * factor -
-          (detector.focusY - columnHeaderHeight)).coerceAtLeast(0f)
+        updateMetrics()
+        horizontalOffset = gridGeometry.focusOffsetX(previous, horizontalOffset, detector.focusX)
+        verticalOffset = gridGeometry.focusOffsetY(previous, verticalOffset, detector.focusY)
         clampOffsets()
         invalidate()
         return true
@@ -86,6 +89,7 @@ internal class DelimitedGridView(
 
       override fun onScaleEnd(detector: ScaleGestureDetector) {
         notifyAccessibilityViewportChanged()
+        onZoomChange?.invoke()
       }
     }
   )
@@ -101,9 +105,10 @@ internal class DelimitedGridView(
     }
   )
 
-  private var horizontalOffset = 0f
-  private var verticalOffset = 0f
+  private var horizontalOffset = 0.0
+  private var verticalOffset = 0.0
   private var zoom = 1f
+  private var gridGeometry = DelimitedGridGeometry(0, 0, density, zoom, textPaint.fontSpacing)
   private var lastX = 0f
   private var lastY = 0f
   private var downX = 0f
@@ -168,6 +173,7 @@ internal class DelimitedGridView(
     isFocusable = true
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     contentDescription = "Read-only delimited spreadsheet"
+    updateMetrics()
   }
 
   override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
@@ -198,51 +204,80 @@ internal class DelimitedGridView(
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     if (document.rowCount <= 0 || document.columnCount <= 0) return
-
-    val cellWidth = baseCellWidth * zoom
-    val rowHeight = baseRowHeight * zoom
-    val firstRow = floor(verticalOffset / rowHeight).toInt().coerceAtLeast(0)
-    val lastRow = min(
-      document.rowCount - 1,
-      firstRow + (height / rowHeight).toInt() + 2
-    )
-    val firstColumn = floor(horizontalOffset / cellWidth).toInt().coerceAtLeast(0)
-    val lastColumn = min(
-      document.columnCount - 1,
-      firstColumn + (width / cellWidth).toInt() + 2
-    )
-
-    for (row in firstRow..lastRow) {
-      val top = columnHeaderHeight + row * rowHeight - verticalOffset
+    val grid = gridGeometry
+    canvas.drawRect(0f, 0f, width.toFloat(), columnHeaderHeight, headerPaint)
+    canvas.drawRect(0f, 0f, rowHeaderWidth, height.toFloat(), headerPaint)
+    canvas.drawRect(0f, 0f, rowHeaderWidth, columnHeaderHeight, gridPaint)
+    val window = grid.visibleWindow(document.rowCount, document.columnCount, horizontalOffset, verticalOffset) ?: return
+    val save = canvas.save()
+    canvas.clipRect(grid.bodyLeft, grid.bodyTop, grid.bodyLeft + grid.bodyWidth, grid.bodyTop + grid.bodyHeight)
+    for (row in window.firstRow..window.lastRow) {
+      val top = grid.top(row, verticalOffset)
       val values = rowCache.get(row)
       if (values == null) requestRow(row)
-      for (column in firstColumn..lastColumn) {
-        val left = rowHeaderWidth + column * cellWidth - horizontalOffset
-        drawRect.set(left, top, left + cellWidth, top + rowHeight)
+      for (column in window.firstColumn..window.lastColumn) {
+        val left = grid.left(column, horizontalOffset)
+        drawRect.set(left, top, left + grid.cellWidth, top + grid.rowHeight)
         when {
           row == selectedRow && column == selectedColumn -> canvas.drawRect(drawRect, selectedPaint)
           document.hasHeader && row == 0 -> canvas.drawRect(drawRect, firstRowPaint)
         }
         canvas.drawRect(drawRect, gridPaint)
-        values?.getOrNull(column)?.let { value -> drawText(canvas, value, drawRect) }
+        values?.getOrNull(column)?.let { value ->
+          drawText(canvas, value, drawRect, textPaint, bodyFontMetrics, 10f * density * zoom)
+        }
       }
     }
+    canvas.restoreToCount(save)
+    val columnSave = canvas.save()
+    canvas.clipRect(grid.bodyLeft, 0f, grid.bodyLeft + grid.bodyWidth, columnHeaderHeight)
+    for (column in window.firstColumn..window.lastColumn) {
+      val left = grid.left(column, horizontalOffset)
+      drawRect.set(left, 0f, left + grid.cellWidth, columnHeaderHeight)
+      canvas.drawRect(drawRect, gridPaint)
+      drawText(canvas, columnName(column), drawRect, headerTextPaint, headerFontMetrics, 10f * density)
+    }
+    canvas.restoreToCount(columnSave)
+    val rowSave = canvas.save()
+    canvas.clipRect(0f, grid.bodyTop, rowHeaderWidth, grid.bodyTop + grid.bodyHeight)
+    for (row in window.firstRow..window.lastRow) {
+      val top = grid.top(row, verticalOffset)
+      drawRect.set(0f, top, rowHeaderWidth, top + grid.rowHeight)
+      canvas.drawRect(drawRect, gridPaint)
+      drawText(canvas, (row + 1).toString(), drawRect, headerTextPaint, headerFontMetrics, 10f * density)
+    }
+    canvas.restoreToCount(rowSave)
+  }
 
-    canvas.drawRect(0f, 0f, width.toFloat(), columnHeaderHeight, headerPaint)
-    canvas.drawRect(0f, 0f, rowHeaderWidth, height.toFloat(), headerPaint)
-    for (column in firstColumn..lastColumn) {
-      val left = rowHeaderWidth + column * cellWidth - horizontalOffset
-      drawRect.set(left, 0f, left + cellWidth, columnHeaderHeight)
-      canvas.drawRect(drawRect, gridPaint)
-      drawText(canvas, columnName(column), drawRect)
-    }
-    for (row in firstRow..lastRow) {
-      val top = columnHeaderHeight + row * rowHeight - verticalOffset
-      drawRect.set(0f, top, rowHeaderWidth, top + rowHeight)
-      canvas.drawRect(drawRect, gridPaint)
-      drawText(canvas, (row + 1).toString(), drawRect)
-    }
-    canvas.drawRect(0f, 0f, rowHeaderWidth, columnHeaderHeight, gridPaint)
+  override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+    super.onSizeChanged(width, height, oldWidth, oldHeight)
+    updateMetrics()
+    clampOffsets()
+    notifyAccessibilityViewportChanged()
+    invalidate()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    updateMetrics()
+    clampOffsets()
+    notifyAccessibilityViewportChanged()
+    invalidate()
+  }
+
+  private fun updateMetrics() {
+    val metrics = resources.displayMetrics
+    textPaint.textSize = DelimitedGridGeometry.bodyFontSize(
+      TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, metrics), zoom
+    )
+    textPaint.getFontMetrics(bodyFontMetrics)
+    headerTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, metrics)
+    headerTextPaint.getFontMetrics(headerFontMetrics)
+    headerTextPaint.textSize = DelimitedGridGeometry.headerFontSize(
+      headerTextPaint.textSize, headerFontMetrics.bottom - headerFontMetrics.top, columnHeaderHeight - 10f * density
+    )
+    headerTextPaint.getFontMetrics(headerFontMetrics)
+    gridGeometry = DelimitedGridGeometry(width, height, density, zoom, bodyFontMetrics.bottom - bodyFontMetrics.top)
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -292,8 +327,8 @@ internal class DelimitedGridView(
     if (row !in 0 until document.rowCount || column !in 0 until document.columnCount) return
     selectedRow = row
     selectedColumn = column
-    horizontalOffset = column * baseCellWidth * zoom
-    verticalOffset = row * baseRowHeight * zoom
+    horizontalOffset = column.toDouble() * gridGeometry.cellWidth
+    verticalOffset = row.toDouble() * gridGeometry.rowHeight
     clampOffsets()
     requestRow(row)
     invalidate()
@@ -301,16 +336,22 @@ internal class DelimitedGridView(
   }
 
   fun setZoom(scale: Double) {
-    zoom = scale.toFloat().coerceIn(0.5f, 4f)
+    val previous = gridGeometry
+    zoom = DelimitedGridGeometry.boundedZoom(scale.toFloat())
+    updateMetrics()
+    horizontalOffset = gridGeometry.focusOffsetX(previous, horizontalOffset, width / 2f)
+    verticalOffset = gridGeometry.focusOffsetY(previous, verticalOffset, height / 2f)
     clampOffsets()
     invalidate()
     notifyAccessibilityViewportChanged()
+    onZoomChange?.invoke()
   }
 
   fun setPalette(value: ViewerPalette) {
     palette = value
     gridPaint.color = value.grid
     textPaint.color = value.text
+    headerTextPaint.color = value.text
     headerPaint.color = value.header
     selectedPaint.color = value.selected
     firstRowPaint.color = value.alternateRow
@@ -338,11 +379,8 @@ internal class DelimitedGridView(
   }
 
   private fun selectAt(x: Float, y: Float) {
-    if (x < rowHeaderWidth || y < columnHeaderHeight) return
-    val column = floor((x - rowHeaderWidth + horizontalOffset) / (baseCellWidth * zoom)).toInt()
-    val row = floor((y - columnHeaderHeight + verticalOffset) / (baseRowHeight * zoom)).toInt()
-    if (row !in 0 until document.rowCount || column !in 0 until document.columnCount) return
-    selectCell(row, column)
+    val cell = gridGeometry.hit(x, y, document.rowCount, document.columnCount, horizontalOffset, verticalOffset) ?: return
+    selectCell(cell.row, cell.column)
   }
 
   private fun requestRow(row: Int) {
@@ -432,8 +470,10 @@ internal class DelimitedGridView(
   private fun performHostAccessibilityAction(action: Int): Boolean {
     val previousX = horizontalOffset
     val previousY = verticalOffset
-    val horizontalPage = max(baseCellWidth * zoom, width - rowHeaderWidth)
-    val verticalPage = max(baseRowHeight * zoom, height - columnHeaderHeight)
+    val grid = gridGeometry
+    if (!grid.hasBody) return false
+    val horizontalPage = max(grid.cellWidth, grid.bodyWidth)
+    val verticalPage = max(grid.rowHeight, grid.bodyHeight)
     when (action) {
       AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
       AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id ->
@@ -456,6 +496,7 @@ internal class DelimitedGridView(
 
   private fun performCellAccessibilityAction(virtualId: Int, action: Int): Boolean {
     val coordinate = coordinateByVirtualId[virtualId] ?: return false
+    if (cellBounds(coordinate) == null) return false
     return when (action) {
       AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
         if (accessibilityFocusedVirtualId == virtualId) return false
@@ -517,35 +558,19 @@ internal class DelimitedGridView(
   }
 
   private fun visibleAccessibilityCoordinates(): List<DelimitedGridAccessibleCoordinate> {
-    if (width <= 0 || height <= 0) return emptyList()
-    val cellWidth = baseCellWidth * zoom
-    val rowHeight = baseRowHeight * zoom
-    val firstRow = floor(verticalOffset / rowHeight).toInt().coerceAtLeast(0)
-    val firstColumn = floor(horizontalOffset / cellWidth).toInt().coerceAtLeast(0)
-    val visibleRows = ceil((height - columnHeaderHeight).coerceAtLeast(0f) / rowHeight).toInt()
-    val visibleColumns = ceil((width - rowHeaderWidth).coerceAtLeast(0f) / cellWidth).toInt()
+    val window = gridGeometry.visibleWindow(document.rowCount, document.columnCount, horizontalOffset, verticalOffset)
+      ?: return emptyList()
     return DelimitedGridAccessibility.visibleCoordinates(
-      document.rowCount,
-      document.columnCount,
-      firstRow,
-      firstRow + visibleRows,
-      firstColumn,
-      firstColumn + visibleColumns
+      document.rowCount, document.columnCount, window.firstRow, window.lastRow,
+      window.firstColumn, window.lastColumn
     )
   }
 
   private fun cellBounds(coordinate: DelimitedGridAccessibleCoordinate): Rect? {
-    val cellWidth = baseCellWidth * zoom
-    val rowHeight = baseRowHeight * zoom
-    val left = rowHeaderWidth + coordinate.column * cellWidth - horizontalOffset
-    val top = columnHeaderHeight + coordinate.row * rowHeight - verticalOffset
-    val bounds = Rect(
-      floor(left).toInt(),
-      floor(top).toInt(),
-      ceil(left + cellWidth).toInt(),
-      ceil(top + rowHeight).toInt()
-    )
-    return bounds.takeIf { it.intersect(0, 0, width, height) && !it.isEmpty }
+    val grid = gridGeometry
+    val clipped = grid.clippedCell(coordinate.row, coordinate.column, horizontalOffset, verticalOffset) ?: return null
+    return Rect(ceil(clipped.left).toInt(), ceil(clipped.top).toInt(),
+      floor(clipped.right).toInt(), floor(clipped.bottom).toInt()).takeIf { !it.isEmpty }
   }
 
   private fun pruneAccessibilityIds(visibleIds: Set<Int>) {
@@ -601,29 +626,28 @@ internal class DelimitedGridView(
     parent?.requestSendAccessibilityEvent(this, event)
   }
 
-  private fun drawText(canvas: Canvas, value: String, rect: RectF) {
-    val padding = 10f * density
+  private fun drawText(canvas: Canvas, value: String, rect: RectF, font: Paint, metrics: Paint.FontMetrics, padding: Float) {
     val available = (rect.width() - padding * 2).coerceAtLeast(0f)
-    val count = textPaint.breakText(value, true, available, null)
+    val count = font.breakText(value, true, available, null)
     val visible = if (count < value.length && count > 1) {
       value.substring(0, count - 1) + "…"
     } else {
       value.substring(0, count)
     }
-    val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2
-    canvas.drawText(visible, rect.left + padding, baseline, textPaint)
+    val baseline = rect.centerY() - (metrics.bottom + metrics.top) / 2
+    canvas.drawText(visible, rect.left + padding, baseline, font)
   }
 
   private fun clampOffsets() {
-    horizontalOffset = horizontalOffset.coerceIn(0f, maximumHorizontalOffset())
-    verticalOffset = verticalOffset.coerceIn(0f, maximumVerticalOffset())
+    horizontalOffset = horizontalOffset.coerceIn(0.0, maximumHorizontalOffset())
+    verticalOffset = verticalOffset.coerceIn(0.0, maximumVerticalOffset())
   }
 
-  private fun maximumHorizontalOffset(): Float =
-    max(0f, document.columnCount * baseCellWidth * zoom - (width - rowHeaderWidth))
+  private fun maximumHorizontalOffset(): Double =
+    gridGeometry.maximumX(document.columnCount)
 
-  private fun maximumVerticalOffset(): Float =
-    max(0f, document.rowCount * baseRowHeight * zoom - (height - columnHeaderHeight))
+  private fun maximumVerticalOffset(): Double =
+    gridGeometry.maximumY(document.rowCount)
 
   private fun columnName(index: Int): String {
     var value = index + 1

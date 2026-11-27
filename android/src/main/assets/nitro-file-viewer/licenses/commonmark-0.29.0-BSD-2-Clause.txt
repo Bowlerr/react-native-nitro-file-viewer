@@ -1,5 +1,9 @@
 commonmark-java 0.29.0
 
+This notice covers both artifacts shipped from the commonmark-java project:
+org.commonmark:commonmark 0.29.0 and
+org.commonmark:commonmark-ext-gfm-tables 0.29.0.
+
 Copyright (c) 2015, Atlassian Pty Ltd
 All rights reserved.
 

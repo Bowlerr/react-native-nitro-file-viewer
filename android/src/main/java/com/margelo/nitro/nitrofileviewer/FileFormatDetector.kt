@@ -33,7 +33,8 @@ internal object FileFormatDetector {
     displayName: String,
     fallbackFile: File?,
     textEncoding: Charset,
-    maxDecompressedSizeBytes: Long = Long.MAX_VALUE
+    maxDecompressedSizeBytes: Long = Long.MAX_VALUE,
+    originalDirectFileName: String? = null
   ): ResolvedFormat {
     val prefix = stream.use { it.readUpTo(1024 * 1024) }
     if (prefix.isEmpty()) {
@@ -54,7 +55,7 @@ internal object FileFormatDetector {
     val searchable = if (tail === prefix) prefix else prefix + tail
 
     val hint = if (declared == SupportedFormat.AUTO) {
-      extensionHint(displayName.ifEmpty { fallbackFile?.name.orEmpty() })
+      extensionHint(displayName) ?: originalDirectFileName?.let(::extensionHint)
     } else {
       declared.toResolved()
     }

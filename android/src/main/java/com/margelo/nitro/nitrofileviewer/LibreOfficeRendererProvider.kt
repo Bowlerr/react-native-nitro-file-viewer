@@ -22,6 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
+private const val PAGE_FRAME_BATCH = 64
+
 private val libreOfficeFormats = setOf(
   "doc", "docx", "rtf", "odt",
   "xls", "xlsx", "ods",
@@ -74,25 +76,20 @@ internal fun libreOfficePresentationAccessibilityState(
 internal fun shouldAnimateNativeDocumentNavigation(animatorsEnabled: Boolean): Boolean =
   animatorsEnabled
 
-private data class LibreOfficeSearchHit(
-  val part: Int,
-  val rectangles: List<RectF>
-)
+private typealias LibreOfficeSearchHit = LibreOfficeDocumentParsers.SearchHit
+
+private typealias ViewportActionTicket = LibreOfficeViewportReadiness.ActionTicket
+private typealias ViewportActionKind = LibreOfficeViewportReadiness.ActionKind
 
 private data class LibreOfficePendingSearch(
   val query: String,
   val allTables: Boolean,
   val generation: Int,
-  val clearTextSelection: Boolean
+  val clearTextSelection: Boolean,
+  val readinessAction: ViewportActionTicket?
 )
 
-private data class LibreOfficeCellSelection(
-  val address: String,
-  val displayValue: String,
-  val formula: String,
-  val rectangle: RectF,
-  val linkUri: String
-)
+private typealias LibreOfficeCellSelection = LibreOfficeDocumentParsers.CellSelection
 
 private data class LibreOfficeTextSelection(
   val text: String,
@@ -137,26 +134,6 @@ internal fun adjacentVisibleLibreOfficePart(
   else -> null
 }
 
-private fun parseCellSelection(payload: ByteArray): LibreOfficeCellSelection? {
-  if (payload.isEmpty()) return null
-  val root = JSONObject(payload.toString(StandardCharsets.UTF_8))
-  val components = root.optJSONArray("rectangle") ?: return null
-  if (components.length() != 4) return null
-  val x = components.optDouble(0, Double.NaN).toFloat()
-  val y = components.optDouble(1, Double.NaN).toFloat()
-  val width = components.optDouble(2, Double.NaN).toFloat()
-  val height = components.optDouble(3, Double.NaN).toFloat()
-  if (!x.isFinite() || !y.isFinite() || !width.isFinite() || !height.isFinite() ||
-    x < 0 || y < 0 || width <= 0 || height <= 0) return null
-  return LibreOfficeCellSelection(
-    root.optString("address"),
-    root.optString("displayValue"),
-    root.optString("formula"),
-    RectF(x, y, x + width, y + height),
-    root.optString("linkUri")
-  )
-}
-
 internal fun parseLibreOfficeHyperlink(payload: ByteArray): String? {
   if (payload.isEmpty() ||
     payload.size > LibreOfficeWorkerProtocol.MAXIMUM_HYPERLINK_BYTES) return null
@@ -190,32 +167,6 @@ internal fun parseLibreOfficeTextSelection(payload: ByteArray): Pair<String, Lis
     }
   }
   return text to rectangles
-}
-
-private fun parseSearchHits(payload: ByteArray): List<LibreOfficeSearchHit> {
-  if (payload.isEmpty()) return emptyList()
-  val selections = JSONObject(payload.toString(StandardCharsets.UTF_8))
-    .optJSONArray("searchResultSelection") ?: return emptyList()
-  return buildList {
-    for (index in 0 until minOf(selections.length(), 10_000)) {
-      val selection = selections.optJSONObject(index) ?: continue
-      val part = selection.optString("part").toIntOrNull() ?: continue
-      if (part < 0) continue
-      val rectangles = selection.optString("rectangles")
-        .split(';')
-        .mapNotNull { value ->
-          val components = value.split(',').map(String::trim)
-          if (components.size != 4) return@mapNotNull null
-          val x = components[0].toFloatOrNull() ?: return@mapNotNull null
-          val y = components[1].toFloatOrNull() ?: return@mapNotNull null
-          val width = components[2].toFloatOrNull() ?: return@mapNotNull null
-          val height = components[3].toFloatOrNull() ?: return@mapNotNull null
-          if (x < 0 || y < 0 || width <= 0 || height <= 0) return@mapNotNull null
-          RectF(x, y, x + width, y + height)
-        }
-      if (rectangles.isNotEmpty()) add(LibreOfficeSearchHit(part, rectangles))
-    }
-  }
 }
 
 internal class LibreOfficeRendererProvider private constructor(
@@ -327,7 +278,10 @@ internal class LibreOfficeRendererProvider private constructor(
             request.maxRenderingTimeMilliseconds,
             request.maxWorksheetCount,
             request.maxRowCount,
-            request.maxColumnCount
+            request.maxColumnCount,
+            request.maxPopulatedCells,
+            request.maxDecompressedSizeBytes,
+            request.maxRelationshipCount
           )
           passwordBytes.fillZero()
 
@@ -501,7 +455,7 @@ private class LibreOfficeRendererSession(
   private val allowExternalLinks: Boolean,
   maxCacheBytes: Long,
   initialPartDescriptors: List<LibreOfficePartDescriptor>?
-) : NitroRendererSession {
+) : NitroZoomableRendererSession {
   private val tiledView = LibreOfficeTiledView(context)
   private val thumbnailCacheBytes = if (info.kind == LibreOfficeDocumentKind.PRESENTATION) {
     libreOfficeThumbnailCacheBytes(maxCacheBytes)
@@ -518,7 +472,7 @@ private class LibreOfficeRendererSession(
       thumbnailCacheBytes,
       { part -> runCatching { changePart(part) } },
       { visible -> setSpeakerNotesVisible(visible) },
-      ::reportRenderingError
+      ::reportPaintFailure
     )
   } else {
     null
@@ -536,6 +490,7 @@ private class LibreOfficeRendererSession(
   }
   private var closed = false
   private var events = NitroRendererSessionEvents()
+  private var zoomChangeListener: ((NitroRendererZoomState) -> Unit)? = null
   private val documentKind = info.kind
   private val partCount = info.partCount
   private val pageCount = info.pageCount
@@ -543,12 +498,15 @@ private class LibreOfficeRendererSession(
     Thread(runnable, "NitroFileViewer-LOK-Search").apply { priority = Thread.NORM_PRIORITY - 1 }
   }
   private val latestSearch = LatestWinsWorkCoordinator<LibreOfficePendingSearch>()
+  @Volatile private var latestSearchAction: ViewportActionTicket? = null
+  private var latestSelectionAction: ViewportActionTicket? = null
   private val searchGeneration = AtomicInteger(0)
   private val selectionGeneration = AtomicInteger(0)
   private val linkGeneration = AtomicInteger(0)
   private val navigationGeneration = AtomicInteger(0)
   private val speakerNotesGeneration = AtomicInteger(0)
   private val fatalErrorSent = AtomicBoolean(false)
+  private val paintFailureDelivery = LibreOfficePaintFailureDelivery(fatalErrorSent)
   private var selectionActionMode: ActionMode? = null
   private var selectedText = ""
   private var searchHits = emptyList<LibreOfficeSearchHit>()
@@ -557,8 +515,13 @@ private class LibreOfficeRendererSession(
   @Volatile private var partDescriptors: List<LibreOfficePartDescriptor>? =
     initialPartDescriptors
   @Volatile private var presentationMode = shouldStartLibreOfficePresentationMode(format)
+  private var presentationModeGeneration = 0
   @Volatile private var speakerNotesVisible = false
+  private var speakerNotesPreview = false
+  private var speakerNotesContent: LibreOfficePresentationQuery? = null
+  private var presentationPartIntent: Int? = null
   @Volatile private var speakerNotesTarget = false
+  @Volatile private var speakerNotesTransitionPending = false
 
   override val view: android.view.View = presentationView ?: spreadsheetView ?: tiledView
   override val metadata = NitroRendererMetadata(
@@ -585,7 +548,7 @@ private class LibreOfficeRendererSession(
 
   init {
     tiledView.attach(document, info, maxOf(4L, maxCacheBytes - thumbnailCacheBytes))
-    tiledView.onRenderingError = ::reportRenderingError
+    tiledView.onPaintFailure = ::reportPaintFailure
     if (presentationMode) {
       presentationView?.setPresentationMode(true) ?: tiledView.setPresentationMode(true)
     }
@@ -594,8 +557,34 @@ private class LibreOfficeRendererSession(
     }
     tiledView.onCellTap = { xTwips, yTwips -> selectCellAt(xTwips, yTwips) }
     tiledView.onLinkTap = { xTwips, yTwips -> activateLinkAt(xTwips, yTwips) }
+    tiledView.onZoomChange = { if (!closed) zoomChangeListener?.invoke(tiledView.zoomState) }
     tiledView.onTextLongPress = { xTwips, yTwips -> selectTextAt(xTwips, yTwips) }
     tiledView.onTextSelectionDismiss = ::dismissTextSelection
+    if (documentKind == LibreOfficeDocumentKind.TEXT) loadPageFrames(0)
+  }
+
+  /**
+   * Reads page bounds in short batches on the session worker, so a long
+   * document never holds up a search or navigation queued behind it.
+   */
+  private fun loadPageFrames(from: Int) {
+    if (from >= pageCount) return
+    val end = minOf(pageCount, from + PAGE_FRAME_BATCH)
+    try {
+      searchWorker.execute {
+        val frames = ArrayList<LongArray>(end - from)
+        for (page in from until end) {
+          frames.add(runCatching { document.pageRectangle(page) }.getOrNull() ?: return@execute)
+        }
+        tiledView.post {
+          if (closed) return@post
+          tiledView.addPageFrames(frames)
+          loadPageFrames(end)
+        }
+      }
+    } catch (_: RejectedExecutionException) {
+      // The session closed; its viewport no longer needs frames.
+    }
   }
 
   override fun setEventHandlers(events: NitroRendererSessionEvents) {
@@ -625,21 +614,25 @@ private class LibreOfficeRendererSession(
       )
     }
     val expectedGeneration = navigationGeneration.incrementAndGet()
-    executeDocumentOperation {
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.NAVIGATION)
+    executeDocumentOperation(readinessAction) {
       val parts = partDescriptorsOnWorker()
       val part = resolveLibreOfficeWorksheetTarget(indexOrName, parts)
       if (part == null) {
         tiledView.post {
           if (!closed && navigationGeneration.get() == expectedGeneration) {
+            tiledView.failViewportAction(readinessAction)
             events.onError(
               NitroRendererError.ActionFailed(
                 NitroImperativeActionFailure.defaultFailure(NitroImperativeAction.GO_TO_WORKSHEET)
               )
             )
+          } else {
+            tiledView.cancelViewportAction(readinessAction)
           }
         }
       } else {
-        changePartOnWorker(part, expectedGeneration)
+        changePartOnWorker(part, expectedGeneration, false, readinessAction)
       }
     }
   }
@@ -656,12 +649,15 @@ private class LibreOfficeRendererSession(
     val clearTextSelection = documentKind == LibreOfficeDocumentKind.TEXT
     if (clearTextSelection) dismissTextSelection(clearNativeSelection = false)
     val expectedGeneration = searchGeneration.incrementAndGet()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SEARCH)
+    latestSearchAction = readinessAction
     searchQuery = query
     val request = LibreOfficePendingSearch(
       query,
       scope == "workbook" || scope == "slides",
       expectedGeneration,
-      clearTextSelection
+      clearTextSelection,
+      readinessAction
     )
     latestSearch.submit(request)?.let(::scheduleLatestSearchDrain)
   }
@@ -669,7 +665,9 @@ private class LibreOfficeRendererSession(
   override fun clearSearch() {
     val clearTextSelection = documentKind == LibreOfficeDocumentKind.TEXT
     if (clearTextSelection) dismissTextSelection(clearNativeSelection = false)
-    searchGeneration.incrementAndGet()
+    val expectedGeneration = searchGeneration.incrementAndGet()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SEARCH)
+    latestSearchAction = readinessAction
     linkGeneration.incrementAndGet()
     selectionGeneration.incrementAndGet()
     searchHits = emptyList()
@@ -677,21 +675,47 @@ private class LibreOfficeRendererSession(
     searchQuery = ""
     latestSearch.clearPending()
     tiledView.setSearchHighlights(emptyMap())
-    executeDocumentOperation {
-      if (!closed) runCatching {
-        if (clearTextSelection) document.clearSelection()
-        document.clearSearch()
+    executeDocumentOperation(readinessAction) {
+      val result = runCatching {
+        if (!closed) {
+          if (clearTextSelection) document.clearSelection()
+          document.clearSearch()
+        }
+      }
+      tiledView.post {
+        if (closed || searchGeneration.get() != expectedGeneration) {
+          tiledView.cancelViewportAction(readinessAction)
+        } else if (result.isSuccess) {
+          tiledView.commitViewportAction(readinessAction)
+        } else {
+          tiledView.failViewportAction(readinessAction)
+        }
       }
     }
     events.onSearchResult("", 0, 0)
   }
 
-  private fun executeDocumentOperation(operation: () -> Unit) {
+  private fun executeDocumentOperation(
+    readinessAction: ViewportActionTicket? = null,
+    operation: () -> Unit
+  ) {
     latestSearch.advanceBarrier()?.let(::scheduleLatestSearchDrain)
     try {
-      searchWorker.execute(operation)
+      searchWorker.execute {
+        try {
+          operation()
+        } catch (error: Throwable) {
+          tiledView.post { tiledView.failViewportAction(readinessAction) }
+          throw error
+        }
+      }
     } catch (_: RejectedExecutionException) {
       latestSearch.cancel()
+      val searchAction = latestSearchAction
+      tiledView.post {
+        tiledView.failViewportAction(readinessAction)
+        tiledView.failViewportAction(searchAction)
+      }
     }
   }
 
@@ -702,6 +726,8 @@ private class LibreOfficeRendererSession(
       searchWorker.execute { drainLatestSearch(ticket) }
     } catch (_: RejectedExecutionException) {
       latestSearch.cancel()
+      val readinessAction = latestSearchAction
+      tiledView.post { tiledView.failViewportAction(readinessAction) }
     }
   }
 
@@ -710,12 +736,17 @@ private class LibreOfficeRendererSession(
   ) {
     latestSearch.takePending(ticket)?.let { request ->
       if (request.clearTextSelection) runCatching { document.clearSelection() }
-      val hits = runCatching {
-        parseSearchHits(document.search(request.query, request.allTables))
-      }.getOrDefault(emptyList())
+      val result = runCatching {
+        LibreOfficeDocumentParsers.parseSearchHits(
+          document.search(request.query, request.allTables),
+          documentKind == LibreOfficeDocumentKind.SPREADSHEET
+        )
+      }
+      val hits = result.getOrDefault(emptyList())
       tiledView.post {
         if (closed || searchGeneration.get() != request.generation ||
           searchQuery != request.query) {
+          tiledView.cancelViewportAction(request.readinessAction)
           return@post
         }
         searchHits = hits
@@ -724,7 +755,13 @@ private class LibreOfficeRendererSession(
           hits.groupBy(LibreOfficeSearchHit::part)
             .mapValues { (_, partHits) -> partHits.flatMap(LibreOfficeSearchHit::rectangles) }
         )
-        if (hits.isNotEmpty()) showSearchHit(0)
+        if (result.isFailure) {
+          tiledView.failViewportAction(request.readinessAction)
+        } else if (hits.isNotEmpty()) {
+          showSearchHit(0, request.readinessAction)
+        } else {
+          tiledView.commitViewportAction(request.readinessAction)
+        }
         events.onSearchResult(
           request.query,
           if (hits.isEmpty()) 0 else 1,
@@ -745,12 +782,18 @@ private class LibreOfficeRendererSession(
       "Document page is outside the available range."
     }
     val expectedGeneration = navigationGeneration.incrementAndGet()
-    executeDocumentOperation {
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.NAVIGATION)
+    executeDocumentOperation(readinessAction) {
       val rectangle = runCatching { document.pageRectangle(page - 1) }.getOrNull()
       tiledView.post {
         if (!closed && navigationGeneration.get() == expectedGeneration && rectangle != null) {
           tiledView.scrollToTwips(rectangle[0], rectangle[1])
           events.onPageChange(page, pageCount)
+          tiledView.commitViewportAction(readinessAction)
+        } else if (closed || navigationGeneration.get() != expectedGeneration) {
+          tiledView.cancelViewportAction(readinessAction)
+        } else {
+          tiledView.failViewportAction(readinessAction)
         }
       }
     }
@@ -779,14 +822,18 @@ private class LibreOfficeRendererSession(
         )
       )
     }
-    if (speakerNotesVisible || speakerNotesTarget) {
-      setSpeakerNotesVisible(false, ::activatePresentationMode)
+    val request = ++presentationModeGeneration
+    if (speakerNotesVisible || speakerNotesTarget || speakerNotesTransitionPending) {
+      setSpeakerNotesVisible(false) {
+        if (presentationModeGeneration == request) activatePresentationMode()
+      }
       return
     }
     activatePresentationMode()
   }
   private fun activatePresentationMode() {
-    if (closed) return
+    if (closed || presentationMode || speakerNotesTransitionPending) return
+    linkGeneration.incrementAndGet()
     presentationMode = true
     presentationView?.setPresentationMode(true) ?: tiledView.setPresentationMode(true)
   }
@@ -798,10 +845,24 @@ private class LibreOfficeRendererSession(
         )
       )
     }
+    presentationModeGeneration++
+    if (!presentationMode) return
+    val displayedPart = tiledView.currentPart()
+    presentationPartIntent = displayedPart
+    val generation = navigationGeneration.incrementAndGet()
+    linkGeneration.incrementAndGet()
     presentationMode = false
     presentationView?.setPresentationMode(false) ?: tiledView.setPresentationMode(false)
+    executeDocumentOperation {
+      changePartOnWorker(displayedPart, generation, false)
+    }
   }
   override fun setZoom(scale: Double) = tiledView.setZoom(scale.toFloat())
+  override val zoomState: NitroRendererZoomState get() = tiledView.zoomState
+  override fun setZoomChangeListener(listener: ((NitroRendererZoomState) -> Unit)?) { zoomChangeListener = listener }
+  override fun zoomIn() = tiledView.setZoom(adjacentNativeZoom(tiledView.zoomState, 1).toFloat())
+  override fun zoomOut() = tiledView.setZoom(adjacentNativeZoom(tiledView.zoomState, -1).toFloat())
+  override fun resetZoom() = tiledView.setZoom(1f)
 
   override fun clearTemporaryData() {
     tiledView.purgeTiles()
@@ -811,6 +872,8 @@ private class LibreOfficeRendererSession(
 
   override fun close() {
     if (closed) return
+    speakerNotesContent = null
+    presentationPartIntent = null
     selectionActionMode?.finish()
     closed = true
     searchGeneration.incrementAndGet()
@@ -819,6 +882,7 @@ private class LibreOfficeRendererSession(
     speakerNotesGeneration.incrementAndGet()
     latestSearch.cancel()
     events = NitroRendererSessionEvents()
+    zoomChangeListener = null
     searchWorker.shutdownNow()
     presentationView?.close()
     spreadsheetView?.close()
@@ -826,15 +890,41 @@ private class LibreOfficeRendererSession(
     document.close()
   }
 
-  private fun changePart(part: Int, afterChange: () -> Unit = {}) {
+  private fun changePart(
+    part: Int,
+    readinessAction: ViewportActionTicket? = null,
+    afterChange: () -> Unit = {}
+  ) {
     check(!closed) { "LibreOfficeKit session is closed." }
     require(part in 0 until partCount) {
       "Document part is outside the available range."
     }
     val expectedGeneration = navigationGeneration.incrementAndGet()
-    executeDocumentOperation {
-      changePartOnWorker(part, expectedGeneration, afterChange)
+    val notes = speakerNotesTarget
+    if (documentKind == LibreOfficeDocumentKind.PRESENTATION) presentationPartIntent = part
+    if (notes) {
+      speakerNotesTransitionPending = true
+      presentationView?.beginSpeakerNotesRequest()
     }
+    val action = readinessAction ?: tiledView.beginViewportAction(ViewportActionKind.NAVIGATION)
+    executeDocumentOperation(action) {
+      changePartOnWorker(part, expectedGeneration, notes, action, afterChange)
+    }
+  }
+
+  private data class PresentationPartResolution(
+    val info: LibreOfficeDocumentInfo,
+    val notes: LibreOfficePresentationQuery?,
+    val preview: Boolean
+  )
+
+  private fun resolvePresentationPart(part: Int, notes: Boolean): PresentationPartResolution {
+    val slide = document.setPartModeOnPart(part, false)
+    if (!notes) return PresentationPartResolution(slide, null, false)
+    val result = document.presentationNotes(part, part, false)
+    if (result.status == LibreOfficePresentationStatus.AUTHORED || result.status == LibreOfficePresentationStatus.EMPTY)
+      return PresentationPartResolution(slide, result, false)
+    return PresentationPartResolution(document.setPartModeOnPart(part, true), null, true)
   }
 
   private fun setSpeakerNotesVisible(
@@ -845,13 +935,25 @@ private class LibreOfficeRendererSession(
       presentationView?.finishSpeakerNotesRequest()
       return
     }
-    if (speakerNotesVisible == visible && speakerNotesTarget == visible) {
+    if (!speakerNotesTransitionPending && speakerNotesVisible == visible && speakerNotesTarget == visible) {
       presentationView?.setSpeakerNotesVisible(visible)
       afterChange?.invoke()
       return
     }
     speakerNotesTarget = visible
+    speakerNotesTransitionPending = true
+    val selectedPart = presentationPartIntent ?: tiledView.currentPart()
+    val previousNotesVisible = speakerNotesVisible
+    val previousPreview = speakerNotesPreview
+    val previousContent = speakerNotesContent
+    tiledView.suspendRendering()
+    presentationView?.beginSpeakerNotesRequest()
+    linkGeneration.incrementAndGet()
     val expectedGeneration = speakerNotesGeneration.incrementAndGet()
+    val expectedNavigation = navigationGeneration.incrementAndGet()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SPEAKER_NOTES)
+    val clearSearchAction = tiledView.beginViewportAction(ViewportActionKind.SEARCH)
+    latestSearchAction = clearSearchAction
     searchGeneration.incrementAndGet()
     searchHits = emptyList()
     searchIndex = -1
@@ -859,30 +961,81 @@ private class LibreOfficeRendererSession(
     latestSearch.clearPending()
     tiledView.setSearchHighlights(emptyMap())
     events.onSearchResult("", 0, 0)
-    executeDocumentOperation {
+    executeDocumentOperation(readinessAction) operation@{
+      if (speakerNotesGeneration.get() != expectedGeneration ||
+        navigationGeneration.get() != expectedNavigation) {
+        tiledView.post {
+          tiledView.cancelViewportAction(readinessAction)
+          tiledView.cancelViewportAction(clearSearchAction)
+        }
+        return@operation
+      }
       val result = runCatching {
-        document.setPartMode(visible)
         document.clearSearch()
-        document.info.also { nextInfo ->
+        resolvePresentationPart(selectedPart, visible).also { resolved ->
+          val nextInfo = resolved.info
           require(nextInfo.kind == LibreOfficeDocumentKind.PRESENTATION &&
             nextInfo.partCount == partCount &&
-            nextInfo.currentPart in 0 until partCount &&
+            nextInfo.currentPart == selectedPart &&
             nextInfo.widthTwips > 0 && nextInfo.heightTwips > 0)
         }
       }
+      val modeError = result.exceptionOrNull()
+      if (modeError is LibreOfficeWorkerCellLimitException ||
+        modeError is LibreOfficeWorkerSecurityLimitException ||
+        modeError is LibreOfficeWorkerTimeoutException) {
+        tiledView.post {
+          tiledView.failViewportAction(readinessAction)
+          tiledView.failViewportAction(clearSearchAction)
+        }
+        // Resource refusals/timeouts retain their terminal typed contract;
+        // never relabel them as an unsupported Notes action or keep rendering.
+        reportRenderingError(modeError, expectedNavigation)
+        return@operation
+      }
+      // A native setter can fail after changing mode. Only a verified rollback
+      // permits the old canvas or normal-thumbnail requests to resume.
+      val restored = if (result.isFailure) runCatching {
+        document.setPartModeOnPart(selectedPart, previousPreview)
+      }.getOrNull() else null
       tiledView.post {
-        if (closed || speakerNotesGeneration.get() != expectedGeneration) return@post
-        result.onSuccess { nextInfo ->
+        if (closed || speakerNotesGeneration.get() != expectedGeneration ||
+          navigationGeneration.get() != expectedNavigation) {
+          tiledView.cancelViewportAction(readinessAction)
+          tiledView.cancelViewportAction(clearSearchAction)
+          return@post
+        }
+        result.onSuccess { resolved ->
+          val nextInfo = resolved.info
+          speakerNotesTransitionPending = false
           speakerNotesVisible = visible
           speakerNotesTarget = visible
-          tiledView.setPart(nextInfo.currentPart, nextInfo)
+          speakerNotesPreview = resolved.preview
+          speakerNotesContent = resolved.notes
+          presentationPartIntent = nextInfo.currentPart
+          // A readable Notes panel leaves the Standard slide unchanged.
+          // Resume its suspended viewport without resetting zoom, pan or
+          // valid tiles; a different part, geometry or preview still resets.
+          if (resolved.preview != previousPreview || !tiledView.resumeRenderingIfUnchanged(nextInfo))
+            tiledView.setPart(nextInfo.currentPart, nextInfo)
           presentationView?.setSelectedPart(nextInfo.currentPart)
           presentationView?.setSpeakerNotesVisible(visible)
+          presentationView?.setResolvedSpeakerNotes(resolved.notes)
           emitPartChange(nextInfo.currentPart, "")
           afterChange?.invoke()
+          tiledView.commitViewportAction(clearSearchAction)
+          tiledView.commitViewportAction(readinessAction)
         }.onFailure {
-          speakerNotesTarget = speakerNotesVisible
-          presentationView?.finishSpeakerNotesRequest()
+          tiledView.failViewportAction(clearSearchAction)
+          tiledView.failViewportAction(readinessAction)
+          if (restored != null) {
+            speakerNotesTransitionPending = false
+            speakerNotesTarget = previousNotesVisible
+            tiledView.setPart(selectedPart, restored)
+            presentationView?.setSpeakerNotesVisible(previousNotesVisible)
+            presentationView?.setResolvedSpeakerNotes(previousContent)
+          }
+          presentationView?.finishSpeakerNotesRequest(resumePreviews = restored != null)
           events.onError(
             NitroRendererError.ActionFailed(
               NitroImperativeActionFailure(
@@ -909,13 +1062,18 @@ private class LibreOfficeRendererSession(
       return
     }
     val expectedGeneration = navigationGeneration.incrementAndGet()
-    executeDocumentOperation operation@{
+    val notes = speakerNotesTarget
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.NAVIGATION)
+    executeDocumentOperation(readinessAction) operation@{
       val nextPart = adjacentVisibleLibreOfficePart(
         tiledView.currentPart(),
         direction,
         partDescriptorsOnWorker()
-      ) ?: return@operation
-      changePartOnWorker(nextPart, expectedGeneration)
+      ) ?: run {
+        tiledView.post { tiledView.commitViewportAction(readinessAction) }
+        return@operation
+      }
+      changePartOnWorker(nextPart, expectedGeneration, notes, readinessAction)
     }
   }
 
@@ -923,38 +1081,108 @@ private class LibreOfficeRendererSession(
   private fun changePartOnWorker(
     part: Int,
     expectedGeneration: Int,
+    notes: Boolean,
+    readinessAction: ViewportActionTicket? = null,
     afterChange: () -> Unit = {}
   ) {
-    if (closed || navigationGeneration.get() != expectedGeneration) return
-    val nextInfo = runCatching {
-      document.setPart(part)
-      document.info
-    }.getOrNull()
-    val partName = if (documentKind == LibreOfficeDocumentKind.SPREADSHEET) {
-      partNameOrFallback(part)
+    if (closed || navigationGeneration.get() != expectedGeneration) {
+      tiledView.post { tiledView.cancelViewportAction(readinessAction) }
+      return
+    }
+    var resolvedPresentation: PresentationPartResolution? = null
+    val navigationResult = runCatching {
+      val selected = if (documentKind == LibreOfficeDocumentKind.PRESENTATION) {
+        resolvePresentationPart(part, notes).also { resolvedPresentation = it }.info
+      } else {
+        document.setPart(part)
+        document.info
+      }
+      selected.also { actual ->
+        require(actual.kind == documentKind && actual.partCount == partCount &&
+          actual.currentPart in 0 until partCount &&
+          actual.widthTwips > 0 && actual.heightTwips > 0) {
+          "The Office worker returned invalid navigation metadata."
+        }
+      }
+    }
+    val nextInfo = navigationResult.getOrNull()
+    val notesResult = resolvedPresentation
+    val partName = if (nextInfo != null && documentKind == LibreOfficeDocumentKind.SPREADSHEET) {
+      partNameOrFallback(nextInfo.currentPart)
     } else {
       ""
     }
     tiledView.post {
-      if (!closed && navigationGeneration.get() == expectedGeneration && nextInfo != null) {
-        tiledView.setPart(part, nextInfo)
-        presentationView?.setSelectedPart(part)
-        spreadsheetView?.setSelectedPart(part)
+      if (closed || navigationGeneration.get() != expectedGeneration) {
+        tiledView.cancelViewportAction(readinessAction)
+        return@post
+      }
+      if (nextInfo == null) {
+        tiledView.failViewportAction(readinessAction)
+        reportRenderingError(
+          navigationResult.exceptionOrNull()
+            ?: LibreOfficeWorkerProtocolException("Navigation did not produce a result."),
+          expectedGeneration
+        )
+        return@post
+      }
+      val actualPart = nextInfo.currentPart
+      if (actualPart != part) {
+        tiledView.failViewportAction(readinessAction)
+        // Plausible metadata is not an operation-owned VERIFIED_UNCHANGED receipt.
+        reportRenderingError(
+          LibreOfficeWorkerProtocolException("The requested part was not verified."),
+          expectedGeneration
+        )
+        return@post
+      }
+      if (actualPart != tiledView.currentPart() ||
+        (documentKind == LibreOfficeDocumentKind.PRESENTATION && speakerNotesVisible != notes)) {
+        tiledView.setPart(actualPart, nextInfo)
+        presentationView?.setSelectedPart(actualPart)
+        spreadsheetView?.setSelectedPart(actualPart)
         tiledView.setCellSelection(null)
-        emitPartChange(part, partName)
-        afterChange()
+        emitPartChange(actualPart, partName)
+      }
+      if (documentKind == LibreOfficeDocumentKind.PRESENTATION) {
+        speakerNotesTransitionPending = false
+        speakerNotesVisible = notes
+        speakerNotesTarget = notes
+        presentationView?.setSpeakerNotesVisible(notes)
+        speakerNotesPreview = notesResult?.preview ?: false
+        speakerNotesContent = notesResult?.notes
+        presentationPartIntent = actualPart
+        presentationView?.setResolvedSpeakerNotes(notesResult?.notes)
+      }
+      afterChange()
+      tiledView.commitViewportAction(readinessAction)
+    }
+  }
+
+  private fun reportPaintFailure(event: LibreOfficePaintFailureEvent) {
+    tiledView.post {
+      paintFailureDelivery.apply(event, sessionCurrent = !closed) { failure ->
+        val rendererError = libreOfficePaintFailureError(failure)
+        tiledView.markRenderingFailed()
+        events.onError(rendererError)
       }
     }
   }
 
-  private fun reportRenderingError(error: Throwable) {
-    if (!fatalErrorSent.compareAndSet(false, true)) return
+  private fun reportRenderingError(error: Throwable, expectedNavigationGeneration: Int? = null) {
     val rendererError = if (error is LibreOfficeWorkerException) {
       mapLibreOfficeWorkerError(error)
     } else {
       NitroRendererError.RenderingFailed("The Office renderer could not produce a document tile.")
     }
-    tiledView.post { if (!closed) events.onError(rendererError) }
+    tiledView.post {
+      if (!closed &&
+        (expectedNavigationGeneration == null ||
+          navigationGeneration.get() == expectedNavigationGeneration) &&
+        fatalErrorSent.compareAndSet(false, true)) {
+        events.onError(rendererError)
+      }
+    }
   }
 
   private fun selectCellReference(reference: String, allowRange: Boolean) {
@@ -966,15 +1194,21 @@ private class LibreOfficeRendererSession(
       )
     }
     val expectedGeneration = selectionGeneration.incrementAndGet()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SELECTION)
+    latestSelectionAction = readinessAction
     val currentPart = tiledView.currentPart()
-    executeDocumentOperation {
+    executeDocumentOperation(readinessAction) {
       val selection = runCatching {
-        parseCellSelection(document.selectCellReference(reference, allowRange))
+        LibreOfficeDocumentParsers.parseCellSelection(document.selectCellReference(reference, allowRange))
       }.getOrNull()
       val worksheetName = partNameOrFallback(currentPart)
       tiledView.post {
-        if (closed || selectionGeneration.get() != expectedGeneration) return@post
+        if (closed || selectionGeneration.get() != expectedGeneration) {
+          tiledView.cancelViewportAction(readinessAction)
+          return@post
+        }
         if (selection == null) {
+          tiledView.failViewportAction(readinessAction)
           events.onError(
             NitroRendererError.ActionFailed(
               NitroImperativeActionFailure.defaultFailure(
@@ -984,6 +1218,7 @@ private class LibreOfficeRendererSession(
           )
         } else {
           showCellSelection(selection, worksheetName)
+          tiledView.commitViewportAction(readinessAction)
         }
       }
     }
@@ -992,15 +1227,22 @@ private class LibreOfficeRendererSession(
   private fun selectCellAt(xTwips: Int, yTwips: Int) {
     if (closed || documentKind != LibreOfficeDocumentKind.SPREADSHEET) return
     val expectedGeneration = selectionGeneration.incrementAndGet()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SELECTION)
+    latestSelectionAction = readinessAction
     val currentPart = tiledView.currentPart()
-    executeDocumentOperation {
+    executeDocumentOperation(readinessAction) {
       val selection = runCatching {
-        parseCellSelection(document.selectCellAt(xTwips, yTwips))
+        LibreOfficeDocumentParsers.parseCellSelection(document.selectCellAt(xTwips, yTwips))
       }.getOrNull()
       val worksheetName = partNameOrFallback(currentPart)
       tiledView.post {
         if (!closed && selectionGeneration.get() == expectedGeneration && selection != null) {
           showCellSelection(selection, worksheetName)
+          tiledView.commitViewportAction(readinessAction)
+        } else if (closed || selectionGeneration.get() != expectedGeneration) {
+          tiledView.cancelViewportAction(readinessAction)
+        } else {
+          tiledView.failViewportAction(readinessAction)
         }
       }
     }
@@ -1010,12 +1252,17 @@ private class LibreOfficeRendererSession(
     if (closed || documentKind != LibreOfficeDocumentKind.TEXT) return
     dismissTextSelection()
     val expectedGeneration = selectionGeneration.incrementAndGet()
-    executeDocumentOperation {
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SELECTION)
+    latestSelectionAction = readinessAction
+    executeDocumentOperation(readinessAction) {
       val selection = runCatching {
         parseLibreOfficeTextSelection(document.selectTextAt(xTwips, yTwips))
       }.getOrNull()?.let { LibreOfficeTextSelection(it.first, it.second) }
       tiledView.post {
-        if (closed || selectionGeneration.get() != expectedGeneration) return@post
+        if (closed || selectionGeneration.get() != expectedGeneration) {
+          tiledView.cancelViewportAction(readinessAction)
+          return@post
+        }
         if (selection == null || selection.text.isEmpty() || selection.rectangles.isEmpty()) {
           dismissTextSelection()
           return@post
@@ -1024,20 +1271,48 @@ private class LibreOfficeRendererSession(
         tiledView.setTextSelection(selection.rectangles)
         tiledView.contentDescription = "Document viewport, text selected"
         showCopyAction()
+        tiledView.commitViewportAction(readinessAction)
       }
     }
   }
 
   private fun activateLinkAt(xTwips: Int, yTwips: Int) {
-    if (closed || documentKind == LibreOfficeDocumentKind.SPREADSHEET) return
+    if (closed || documentKind == LibreOfficeDocumentKind.SPREADSHEET || speakerNotesTransitionPending ||
+      speakerNotesTarget != speakerNotesVisible) return
+    if (documentKind == LibreOfficeDocumentKind.PRESENTATION && (presentationMode || speakerNotesVisible)) {
+      queryPresenterTap(xTwips, yTwips)
+      return
+    }
+    val displayedPart = tiledView.currentPart()
+    val displayedNotes = speakerNotesPreview
+    val requestedPresentationMode = presentationMode
+    val expectedNavigation = navigationGeneration.get()
+    val expectedNotes = speakerNotesGeneration.get()
     val expectedGeneration = linkGeneration.incrementAndGet()
-    executeDocumentOperation {
-      val uri = runCatching {
-        parseLibreOfficeHyperlink(document.activateLinkAt(xTwips, yTwips))
-      }.getOrNull()
-      val nextInfo = runCatching { document.info }.getOrNull()
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.LINK)
+    executeDocumentOperation(readinessAction) operation@{
+      if (linkGeneration.get() != expectedGeneration ||
+        navigationGeneration.get() != expectedNavigation ||
+        speakerNotesGeneration.get() != expectedNotes) {
+        tiledView.post { tiledView.cancelViewportAction(readinessAction) }
+        return@operation
+      }
+      val activation = runCatching {
+        val result = document.activateLinkOnPart(xTwips, yTwips, displayedPart, displayedNotes)
+        parseLibreOfficeHyperlink(result.payload) to result.info
+      }
+      val uri = activation.getOrNull()?.first
+      val nextInfo = activation.getOrNull()?.second
       tiledView.post {
-        if (closed || linkGeneration.get() != expectedGeneration) return@post
+        if (closed || linkGeneration.get() != expectedGeneration ||
+          navigationGeneration.get() != expectedNavigation ||
+          speakerNotesGeneration.get() != expectedNotes ||
+          speakerNotesVisible != displayedNotes ||
+          presentationMode != requestedPresentationMode ||
+          tiledView.currentPart() != displayedPart) {
+          tiledView.cancelViewportAction(readinessAction)
+          return@post
+        }
         if (nextInfo != null && nextInfo.currentPart != tiledView.currentPart() &&
           nextInfo.currentPart in 0 until partCount) {
           tiledView.setPart(nextInfo.currentPart, nextInfo)
@@ -1045,6 +1320,45 @@ private class LibreOfficeRendererSession(
           emitPartChange(nextInfo.currentPart, "")
         }
         if (allowExternalLinks && uri != null) events.onLinkPress(uri)
+        if (activation.isFailure || nextInfo == null) tiledView.failViewportAction(readinessAction)
+        else tiledView.commitViewportAction(readinessAction)
+      }
+    }
+  }
+
+  private fun queryPresenterTap(x: Int, y: Int) {
+    if (speakerNotesPreview || speakerNotesTarget != speakerNotesVisible || speakerNotesTransitionPending) return
+    val presenting = presentationMode
+    val notesVisible = speakerNotesVisible
+    val part = tiledView.currentPart()
+    val navigation = navigationGeneration.get()
+    val notes = speakerNotesGeneration.get()
+    val link = linkGeneration.incrementAndGet()
+    executeDocumentOperation operation@{
+      if (closed || navigationGeneration.get() != navigation || linkGeneration.get() != link ||
+        speakerNotesGeneration.get() != notes) return@operation
+      val query = runCatching { document.presentationPoint(part, false, x, y) }
+      val queryError = query.exceptionOrNull()
+      if (queryError is LibreOfficeWorkerCellLimitException || queryError is LibreOfficeWorkerSecurityLimitException ||
+        queryError is LibreOfficeWorkerTimeoutException) {
+        reportRenderingError(queryError, navigation)
+        return@operation
+      }
+      val result = query.getOrNull()
+      tiledView.post {
+        if (closed || presentationMode != presenting || speakerNotesVisible != notesVisible ||
+          speakerNotesTarget != notesVisible || speakerNotesPreview || speakerNotesTransitionPending ||
+          navigationGeneration.get() != navigation || linkGeneration.get() != link ||
+          speakerNotesGeneration.get() != notes || tiledView.currentPart() != part || result == null) return@post
+        linkGeneration.incrementAndGet()
+        when (result.status) {
+          LibreOfficePresentationStatus.LINK -> {
+            if (result.targetPart >= 0 && result.targetPart != part) changePart(result.targetPart)
+            else if (allowExternalLinks && result.uri.isNotEmpty()) events.onLinkPress(result.uri)
+          }
+          LibreOfficePresentationStatus.INERT -> if (presenting && !notesVisible && result.nextPart >= 0) changePart(result.nextPart)
+          else -> Unit
+        }
       }
     }
   }
@@ -1090,11 +1404,26 @@ private class LibreOfficeRendererSession(
 
   private fun clearTextSelectionState(clearNativeSelection: Boolean = true) {
     selectedText = ""
-    selectionGeneration.incrementAndGet()
+    tiledView.cancelViewportAction(latestSelectionAction)
+    latestSelectionAction = null
+    val expectedGeneration = selectionGeneration.incrementAndGet()
     tiledView.setTextSelection(emptyList())
     tiledView.contentDescription = "Document viewport"
     if (!closed && clearNativeSelection) {
-      executeDocumentOperation { runCatching { document.clearSelection() } }
+      val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SELECTION)
+      latestSelectionAction = readinessAction
+      executeDocumentOperation(readinessAction) {
+        val result = runCatching { document.clearSelection() }
+        tiledView.post {
+          if (closed || selectionGeneration.get() != expectedGeneration) {
+            tiledView.cancelViewportAction(readinessAction)
+          } else if (result.isSuccess) {
+            tiledView.commitViewportAction(readinessAction)
+          } else {
+            tiledView.failViewportAction(readinessAction)
+          }
+        }
+      }
     }
   }
 
@@ -1118,21 +1447,28 @@ private class LibreOfficeRendererSession(
   private fun moveSearch(offset: Int) {
     if (searchHits.isEmpty()) return
     searchIndex = (searchIndex + offset + searchHits.size) % searchHits.size
-    showSearchHit(searchIndex)
+    val readinessAction = tiledView.beginViewportAction(ViewportActionKind.SEARCH)
+    latestSearchAction = readinessAction
+    showSearchHit(searchIndex, readinessAction)
     events.onSearchResult(searchQuery, searchIndex + 1, searchHits.size)
   }
 
-  private fun showSearchHit(index: Int) {
-    val hit = searchHits.getOrNull(index) ?: return
-    val rectangle = hit.rectangles.firstOrNull() ?: return
+  private fun showSearchHit(index: Int, readinessAction: ViewportActionTicket?) {
+    val hit = searchHits.getOrNull(index)
+    val rectangle = hit?.rectangles?.firstOrNull()
+    if (hit == null || rectangle == null) {
+      tiledView.commitViewportAction(readinessAction)
+      return
+    }
     if (hit.part != tiledView.currentPart()) {
       runCatching {
-        changePart(hit.part) {
+        changePart(hit.part, readinessAction) {
           tiledView.scrollToTwips(rectangle.left.toLong(), rectangle.top.toLong())
         }
-      }
+      }.onFailure { tiledView.failViewportAction(readinessAction) }
     } else {
       tiledView.scrollToTwips(rectangle.left.toLong(), rectangle.top.toLong())
+      tiledView.commitViewportAction(readinessAction)
     }
   }
 
@@ -1197,8 +1533,10 @@ private fun mapLibreOfficeWorkerError(error: LibreOfficeWorkerException): NitroR
       NitroRendererError.UnsupportedEncryptedDocument(
         "The document uses unsupported document encryption or rights management."
       )
-    is LibreOfficeWorkerSecurityLimitException ->
+    is LibreOfficeWorkerTileLimitException ->
       NitroRendererError.SecurityLimitExceeded("A rendered document tile exceeded the configured memory limit.")
+    is LibreOfficeWorkerSecurityLimitException ->
+      NitroRendererError.SecurityLimitExceeded("The Office renderer exceeded a configured security limit.")
     is LibreOfficeWorkerCellLimitException ->
       NitroRendererError.CellLimitExceeded(
         "The decrypted workbook exceeds the configured worksheet dimensions."
@@ -1225,3 +1563,68 @@ private fun encodePassword(password: CharArray): ByteArray {
 }
 
 private const val COPY_ACTION_ID = 1
+
+internal enum class LibreOfficePaintFailure {
+  TILE_BUDGET,
+  CELL_LIMIT,
+  SECURITY_LIMIT,
+  RENDERER;
+
+  val isDocumentTerminal: Boolean get() = this != TILE_BUDGET
+
+  companion object {
+    fun from(error: Throwable): LibreOfficePaintFailure = when (error) {
+      is LibreOfficeWorkerTileLimitException -> TILE_BUDGET
+      is LibreOfficeWorkerCellLimitException -> CELL_LIMIT
+      is LibreOfficeWorkerSecurityLimitException -> SECURITY_LIMIT
+      is LibreOfficeNativeException -> when (error.nativeCode) {
+        9 -> TILE_BUDGET
+        14, 15 -> CELL_LIMIT
+        12 -> SECURITY_LIMIT
+        else -> RENDERER
+      }
+      else -> RENDERER
+    }
+  }
+}
+
+internal data class LibreOfficePaintFailureEvent(
+  val failure: LibreOfficePaintFailure,
+  val required: Boolean,
+  // Invoked on the UI/session executor at delivery, outside view state locks.
+  val isCurrentRequest: () -> Boolean
+)
+
+/** One session-owned sink, shared by main tiles, thumbnails and other fatal errors. */
+internal class LibreOfficePaintFailureDelivery(
+  private val delivered: AtomicBoolean = AtomicBoolean(false)
+) {
+  fun apply(
+    event: LibreOfficePaintFailureEvent,
+    sessionCurrent: Boolean,
+    deliver: (LibreOfficePaintFailure) -> Unit
+  ): Boolean {
+    if (!sessionCurrent) return false
+    if (event.failure == LibreOfficePaintFailure.TILE_BUDGET &&
+      (!event.required || !event.isCurrentRequest())) return false
+    if (!delivered.compareAndSet(false, true)) return false
+    deliver(event.failure)
+    return true
+  }
+}
+
+internal fun libreOfficePaintFailureError(failure: LibreOfficePaintFailure): NitroRendererError =
+  when (failure) {
+    LibreOfficePaintFailure.TILE_BUDGET -> NitroRendererError.SecurityLimitExceeded(
+      "A rendered document tile exceeded the configured memory limit."
+    )
+    LibreOfficePaintFailure.CELL_LIMIT -> NitroRendererError.CellLimitExceeded(
+      "The decrypted workbook exceeds a configured worksheet or cell limit."
+    )
+    LibreOfficePaintFailure.SECURITY_LIMIT -> NitroRendererError.SecurityLimitExceeded(
+      "The Office renderer exceeded a configured security limit."
+    )
+    LibreOfficePaintFailure.RENDERER -> NitroRendererError.RenderingFailed(
+      "The offline document renderer failed."
+    )
+  }

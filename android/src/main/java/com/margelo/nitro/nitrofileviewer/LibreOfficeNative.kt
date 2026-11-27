@@ -2,6 +2,9 @@ package com.margelo.nitro.nitrofileviewer
 
 import java.io.Closeable
 import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import org.json.JSONObject
 
 internal class LibreOfficeNativeException(
   val nativeCode: Int,
@@ -36,7 +39,11 @@ internal object LibreOfficeNative {
     hasPassword: Boolean,
     maxWorksheetCount: Int,
     maxRowCount: Int,
-    maxColumnCount: Int
+    maxColumnCount: Int,
+    maxPopulatedCells: Int,
+    maxDecompressedSizeBytes: Long,
+    maxRelationshipCount: Int,
+    maxProcessingTimeMilliseconds: Long
   ): Long
   @JvmStatic external fun nativeDestroyDocument(handle: Long)
   @JvmStatic external fun nativeDocumentInfo(handle: Long): LongArray
@@ -55,6 +62,8 @@ internal object LibreOfficeNative {
   @JvmStatic external fun nativeSelectCellAt(handle: Long, xTwips: Int, yTwips: Int): ByteArray
   @JvmStatic external fun nativeSelectTextAt(handle: Long, xTwips: Int, yTwips: Int): ByteArray
   @JvmStatic external fun nativeActivateLinkAt(handle: Long, xTwips: Int, yTwips: Int): ByteArray
+  @JvmStatic external fun nativePresentationPoint(handle: Long, part: Int, notes: Boolean, xTwips: Int, yTwips: Int): ByteArray
+  @JvmStatic external fun nativePresentationNotes(handle: Long, part: Int, currentPart: Int, notes: Boolean): ByteArray
   @JvmStatic external fun nativeClearSelection(handle: Long)
   @JvmStatic external fun nativeRenderTile(
     handle: Long,
@@ -135,6 +144,68 @@ internal data class LibreOfficePartInfo(
   }
 }
 
+internal data class LibreOfficeLinkActivation(
+  val payload: ByteArray,
+  val info: LibreOfficeDocumentInfo
+)
+
+internal enum class LibreOfficePresentationStatus { UNKNOWN, INERT, LINK, BLOCKED, AUTHORED, EMPTY }
+
+internal data class LibreOfficePresentationQuery(
+  val status: LibreOfficePresentationStatus,
+  val targetPart: Int,
+  val nextPart: Int,
+  val uri: String,
+  val text: String
+) {
+  companion object {
+    // Owns the untyped native/IPC value boundary once. Typed values pass inward.
+    fun fromWire(status: Any?, target: Any?, next: Any?, uri: Any?, text: Any?,
+      part: Int, partCount: Int, notes: Boolean): LibreOfficePresentationQuery {
+      require(status is Int && target is Int && next is Int && uri is String && text is String) {
+        "The presentation query returned invalid field types."
+      }
+      require(uri.length <= 4096 && text.length <= 16384) { "The presentation query exceeded its text bounds." }
+      require(status in LibreOfficePresentationStatus.entries.indices)
+      val kind = LibreOfficePresentationStatus.entries[status]
+      require(if (notes) kind in setOf(LibreOfficePresentationStatus.UNKNOWN, LibreOfficePresentationStatus.AUTHORED, LibreOfficePresentationStatus.EMPTY)
+        else kind in setOf(LibreOfficePresentationStatus.UNKNOWN, LibreOfficePresentationStatus.INERT, LibreOfficePresentationStatus.LINK, LibreOfficePresentationStatus.BLOCKED))
+      val encoder = StandardCharsets.UTF_8.newEncoder()
+        .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+      val uriBytes = encoder.encode(java.nio.CharBuffer.wrap(uri)).remaining()
+      val textBytes = encoder.reset().encode(java.nio.CharBuffer.wrap(text)).remaining()
+      require(uriBytes <= 4096 && textBytes <= 16384) { "The presentation query exceeded its text bounds." }
+      when (kind) {
+        LibreOfficePresentationStatus.INERT -> require(target == -1 && uri.isEmpty() && text.isEmpty() &&
+          (next == -1 || next in (part + 1) until partCount))
+        LibreOfficePresentationStatus.LINK -> {
+          require(next == -1 && text.isEmpty() && target in -1 until partCount)
+          if (uri.isNotEmpty()) {
+            require(target == -1 && listOf("https://", "http://", "mailto:", "tel:").any { uri.startsWith(it, ignoreCase = true) }
+              && uri.none { it <= ' ' || it == '\u007f' })
+          }
+        }
+        LibreOfficePresentationStatus.AUTHORED -> require(target == -1 && next == -1 && uri.isEmpty() && text.isNotEmpty())
+        else -> require(target == -1 && next == -1 && uri.isEmpty() && text.isEmpty())
+      }
+      return LibreOfficePresentationQuery(kind, target, next, uri, text)
+    }
+
+    fun fromNative(payload: ByteArray, part: Int, count: Int, notes: Boolean): LibreOfficePresentationQuery {
+      // Native writes this canonical fixed schema after the common C++ decoder.
+      // Parsing/charset exceptions are contained here with content-free errors.
+      return runCatching {
+        require(payload.size <= 102400)
+        val input = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(payload)).toString()
+        val value = JSONObject(input)
+        require(value.length() == 5)
+        fromWire(value.get("status"), value.get("targetPart"), value.get("nextPart"), value.get("uri"), value.get("text"), part, count, notes)
+      }.getOrElse { throw IllegalArgumentException("The native presentation query result is malformed.") }
+    }
+  }
+}
+
 internal class LibreOfficeTile(private var handle: Long) : Closeable {
   val width: Int get() = synchronized(this) { requireOpen().let(LibreOfficeNative::nativeTileWidth) }
   val height: Int get() = synchronized(this) { requireOpen().let(LibreOfficeNative::nativeTileHeight) }
@@ -177,6 +248,17 @@ internal class LibreOfficeDocument(
     LibreOfficeNative.nativeSetPartMode(requireOpen(), notes)
   }
 
+  fun setPartModeOnPart(part: Int, notes: Boolean): LibreOfficeDocumentInfo = synchronized(this) {
+    val documentHandle = requireOpen()
+    val before = info
+    require(before.kind == LibreOfficeDocumentKind.PRESENTATION && part in 0 until before.partCount)
+    LibreOfficeNative.nativeSetPartMode(documentHandle, notes)
+    // Switching mode may select another slide. Bind the requested slide and
+    // capture its receipt before a thumbnail can acquire this document lock.
+    LibreOfficeNative.nativeSetPart(documentHandle, part)
+    info.also { check(it.currentPart == part) { "The requested Notes slide was not verified." } }
+  }
+
   fun partName(part: Int): String = synchronized(this) {
     LibreOfficeNative.nativePartName(requireOpen(), part)
   }
@@ -215,6 +297,40 @@ internal class LibreOfficeDocument(
     LibreOfficeNative.nativeActivateLinkAt(requireOpen(), xTwips, yTwips)
   }
 
+  fun presentationPoint(part: Int, notes: Boolean, x: Int, y: Int): LibreOfficePresentationQuery = synchronized(this) {
+    LibreOfficePresentationQuery.fromNative(
+      LibreOfficeNative.nativePresentationPoint(requireOpen(), part, notes, x, y), part, info.partCount, false)
+  }
+
+  fun presentationNotes(part: Int, current: Int, notes: Boolean): LibreOfficePresentationQuery = synchronized(this) {
+    LibreOfficePresentationQuery.fromNative(
+      LibreOfficeNative.nativePresentationNotes(requireOpen(), part, current, notes), part, info.partCount, true)
+  }
+
+  fun activateLinkOnPart(
+    xTwips: Int,
+    yTwips: Int,
+    part: Int,
+    notes: Boolean
+  ): LibreOfficeLinkActivation = synchronized(this) {
+    val documentHandle = requireOpen()
+    val before = info
+    require(part in 0 until before.partCount)
+    if (before.kind == LibreOfficeDocumentKind.PRESENTATION) {
+      // The same monitor guards renderTile/close and all other native calls.
+      // No thumbnail executor can interleave target binding and the hit.
+      LibreOfficeNative.nativeSetPartMode(documentHandle, notes)
+      LibreOfficeNative.nativeSetPart(documentHandle, part)
+      check(info.currentPart == part) {
+        "The displayed slide could not be verified for hit testing."
+      }
+    }
+    val payload = LibreOfficeNative.nativeActivateLinkAt(documentHandle, xTwips, yTwips)
+    // Capture authoritative post-hit state before releasing the monitor. Never
+    // restore the original part over an engine-owned internal link jump.
+    LibreOfficeLinkActivation(payload, info)
+  }
+
   fun clearSelection() = synchronized(this) {
     LibreOfficeNative.nativeClearSelection(requireOpen())
   }
@@ -228,7 +344,8 @@ internal class LibreOfficeDocument(
     widthTwips: Int,
     heightTwips: Int
   ): LibreOfficeTile = synchronized(this) {
-    LibreOfficeTile(
+    val before = info
+    val rendering = runCatching {
       LibreOfficeNative.nativeRenderTile(
         requireOpen(),
         part,
@@ -239,7 +356,18 @@ internal class LibreOfficeDocument(
         widthTwips,
         heightTwips
       )
-    )
+    }
+    val paintError = rendering.exceptionOrNull()
+    val terminalRefusal = paintError is LibreOfficeNativeException && paintError.nativeCode in setOf(12, 13, 15)
+    val restoration = if (before.kind == LibreOfficeDocumentKind.PRESENTATION && before.currentPart != part && !terminalRefusal) {
+      runCatching { LibreOfficeNative.nativeSetPart(requireOpen(), before.currentPart) }
+    } else Result.success(Unit)
+    if (paintError != null) throw paintError
+    restoration.exceptionOrNull()?.let { error ->
+      rendering.getOrNull()?.let(LibreOfficeNative::nativeDestroyTile)
+      throw error
+    }
+    LibreOfficeTile(rendering.getOrThrow())
   }
 
   override fun close() = synchronized(this) {
@@ -267,7 +395,11 @@ internal class LibreOfficeEngine private constructor(private var handle: Long) :
     hasPassword: Boolean,
     maxWorksheetCount: Int,
     maxRowCount: Int,
-    maxColumnCount: Int
+    maxColumnCount: Int,
+    maxPopulatedCells: Int,
+    maxDecompressedSizeBytes: Long,
+    maxRelationshipCount: Int,
+    maxProcessingTimeMilliseconds: Long
   ): LibreOfficeDocument {
     check(handle != 0L && !closeRequested) { "LibreOfficeKit engine is closed." }
     val documentHandle = LibreOfficeNative.nativeOpenDocument(
@@ -277,7 +409,11 @@ internal class LibreOfficeEngine private constructor(private var handle: Long) :
       hasPassword,
       maxWorksheetCount,
       maxRowCount,
-      maxColumnCount
+      maxColumnCount,
+      maxPopulatedCells,
+      maxDecompressedSizeBytes,
+      maxRelationshipCount,
+      maxProcessingTimeMilliseconds
     )
     openDocuments += 1
     return LibreOfficeDocument(this, documentHandle)

@@ -11,9 +11,35 @@ internal class NitroViewerLayout(context: Context) : FrameLayout(context) {
   private var palette = ViewerPalette.resolve(context, ViewerTheme.SYSTEM)
   private var messageLabel: TextView? = null
   var onSystemAppearanceChanged: (() -> Unit)? = null
+  private var layoutPassScheduled = false
+  private val layoutPass = Runnable {
+    layoutPassScheduled = false
+    if (width > 0 && height > 0) {
+      measure(
+        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+      )
+      layout(left, top, right, bottom)
+    }
+  }
 
   init {
     setBackgroundColor(palette.background)
+  }
+
+  /**
+   * React Native lays out its own views and ignores layout requests from
+   * native children, so a request that reaches this container would never be
+   * served: RecyclerView.scrollToPosition, adapter updates and visibility
+   * changes would not appear. Serve them here, at most once per frame.
+   */
+  override fun requestLayout() {
+    super.requestLayout()
+    // The superclass constructor also calls this, before the fields above exist.
+    @Suppress("SENSELESS_COMPARISON")
+    if (layoutPass == null || layoutPassScheduled) return
+    layoutPassScheduled = true
+    post(layoutPass)
   }
 
   fun show(child: View) {

@@ -55,6 +55,8 @@ internal class PdfZoomRecyclerView @JvmOverloads constructor(
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
   private var pageAdapter: PdfPageAdapter? = null
   private var zoom = 1f
+  var onZoomChange: (() -> Unit)? = null
+  val zoomState: NitroRendererZoomState get() = NitroRendererZoomState(zoom.toDouble(), 1.0, 4.0, true)
   private var horizontalOffset = 0f
   private var downX = 0f
   private var downY = 0f
@@ -306,6 +308,7 @@ internal class PdfZoomRecyclerView @JvmOverloads constructor(
 
   private fun updateZoomStateDescription() {
     ViewCompat.setStateDescription(this, "Zoom ${(zoom * 100).roundToInt()} percent")
+    onZoomChange?.invoke()
   }
 
   private fun feedGestureDetectorOnce(event: MotionEvent) {

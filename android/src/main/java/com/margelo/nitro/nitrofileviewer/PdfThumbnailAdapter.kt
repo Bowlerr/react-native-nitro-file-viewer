@@ -1,7 +1,6 @@
 package com.margelo.nitro.nitrofileviewer
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.util.LruCache
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -38,7 +37,10 @@ internal class PdfThumbnailAdapter(
   override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThumbnailHolder {
     val density = parent.resources.displayMetrics.density
     val image = ImageView(parent.context).apply {
-      layoutParams = RecyclerView.LayoutParams((60 * density).toInt(), (76 * density).toInt())
+      layoutParams = RecyclerView.LayoutParams(
+        (56 * density).toInt(),
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
       adjustViewBounds = true
       scaleType = ImageView.ScaleType.FIT_CENTER
       setPadding((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt())
@@ -50,13 +52,7 @@ internal class PdfThumbnailAdapter(
   override fun onBindViewHolder(holder: ThumbnailHolder, position: Int) {
     if (closed) return
     holder.boundPage = position
-    val selected = position == selectedPage
-    holder.image.isSelected = selected
-    holder.image.contentDescription = buildString {
-      append("Page ${position + 1} of ${backend.pageCount}")
-      if (selected) append(", selected")
-    }
-    holder.image.setBackgroundColor(if (selected) 0xFF2563EB.toInt() else Color.TRANSPARENT)
+    applySelection(holder)
     holder.image.setOnClickListener {
       if (!closed && holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
         onPageSelected(holder.bindingAdapterPosition)
@@ -105,6 +101,33 @@ internal class PdfThumbnailAdapter(
     selectedPage = bounded
     notifyItemChanged(previous)
     notifyItemChanged(selectedPage)
+  }
+
+  /**
+   * Restyles the attached thumbnails directly. A React Native host does not
+   * run the layout pass that notifyItemChanged relies on.
+   */
+  fun refreshVisibleState(recyclerView: RecyclerView) {
+    for (childIndex in 0 until recyclerView.childCount) {
+      val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(childIndex))
+        as? ThumbnailHolder ?: continue
+      if (holder.boundPage >= 0) applySelection(holder)
+    }
+    recyclerView.invalidate()
+  }
+
+  private fun applySelection(holder: ThumbnailHolder) {
+    val selected = holder.boundPage == selectedPage
+    holder.image.isSelected = selected
+    holder.image.contentDescription = buildString {
+      append("Page ${holder.boundPage + 1} of ${backend.pageCount}")
+      if (selected) append(", selected")
+    }
+    holder.image.background = if (selected) {
+      ViewerChromeStyle.selection(holder.image.resources.displayMetrics.density)
+    } else {
+      null
+    }
   }
 
   fun clear() {

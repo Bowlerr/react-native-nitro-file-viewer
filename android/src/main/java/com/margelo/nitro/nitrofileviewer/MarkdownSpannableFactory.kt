@@ -6,6 +6,7 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
+import android.text.style.ForegroundColorSpan
 import android.text.style.QuoteSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
@@ -29,12 +30,13 @@ internal object MarkdownSpannableFactory {
         }
         MarkdownStyleKind.HEADING -> {
           result.add(StyleSpan(Typeface.BOLD), range)
+          // The same heading scale as the iOS renderer.
           val scale = when (range.level) {
-            1 -> 1.75f
-            2 -> 1.5f
-            3 -> 1.3f
-            4 -> 1.15f
-            else -> 1.05f
+            1 -> 2f
+            2 -> 1.7f
+            3 -> 1.4f
+            4 -> 1.2f
+            else -> 1.1f
           }
           result.add(RelativeSizeSpan(scale), range)
         }
@@ -44,14 +46,17 @@ internal object MarkdownSpannableFactory {
         )
       }
     }
-    if (linksEnabled) {
-      document.links.forEach { range ->
+    document.links.forEach { range ->
+      if (linksEnabled) {
         result.setSpan(
           HostControlledLinkSpan(range.uri, palette.link, onLinkPress),
           range.start,
           range.endExclusive,
           Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
+      } else {
+        // Disabled links stay inert but keep their link colour, as on iOS.
+        result.setSpan(ForegroundColorSpan(palette.link), range.start, range.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
     }
     return result
@@ -73,7 +78,8 @@ internal object MarkdownSpannableFactory {
     override fun updateDrawState(drawState: TextPaint) {
       super.updateDrawState(drawState)
       drawState.color = color
-      drawState.isUnderlineText = true
+      // iOS draws links in the link colour without an underline.
+      drawState.isUnderlineText = false
     }
   }
 }

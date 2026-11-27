@@ -16,14 +16,17 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.text.style.BackgroundColorSpan
+import android.view.Gravity
 import android.view.View
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.net.toUri
+import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
@@ -75,6 +78,7 @@ class HybridNitroFileViewer(
   override var onCellSelect: ((event: CellSelectEvent) -> Unit)? = null
   override var onLinkPress: ((event: LinkPressEvent) -> Unit)? = null
   override var onSearchResult: ((event: SearchResultEvent) -> Unit)? = null
+  override var onZoomChange: ((event: ZoomChangeEvent) -> Unit)? = null
   override var onError: ((event: ViewerErrorEvent) -> Unit)? = null
 
   private val main = Handler(Looper.getMainLooper())
@@ -88,7 +92,8 @@ class HybridNitroFileViewer(
   private var pdfBackend: PdfDocumentBackend? = null
   private var pdfAdapter: PdfPageAdapter? = null
   private var pdfThumbnailAdapter: PdfThumbnailAdapter? = null
-  private var pdfThumbnailView: RecyclerView? = null
+  private var pdfChromeView: View? = null
+  private var pdfOutlinePanel: PdfOutlinePanel? = null
   private var recyclerView: RecyclerView? = null
   private var pdfZoomView: PdfZoomRecyclerView? = null
   private var pdfSearchResults = emptyList<PdfSearchHit>()
@@ -96,6 +101,8 @@ class HybridNitroFileViewer(
   private var pdfSearchQuery = ""
   private var pdfSearchTotal = 0L
   private var textView: TextView? = null
+  private var textZoom = 1.0
+  private var textZoomRevision = 0
   private var textDocumentContent = ""
   private var textDocumentStyledContent: CharSequence = ""
   private var markdownDocument: SafeMarkdownDocument? = null
@@ -278,7 +285,7 @@ class HybridNitroFileViewer(
       }
       val count = pdfBackend?.pageCount ?: return@post
       val index = (page.toInt() - 1).coerceIn(0, count - 1)
-      recyclerView?.scrollToPosition(index)
+      recyclerView?.showPageTop(index)
       onPageChange?.invoke(PageChangeEvent((index + 1).toDouble(), count.toDouble()))
     }
   }
@@ -291,13 +298,13 @@ class HybridNitroFileViewer(
       allowEmpty = false
     )
     if (delimitedDocument != null) {
-      if (indexOrName !in setOf("0", "1", "Sheet1")) {
+      if (indexOrName != "0" && !indexOrName.equals("Sheet1", ignoreCase = true)) {
         throw IllegalArgumentException("Worksheet not found.")
       }
       main.post { onWorksheetChange?.invoke(WorksheetChangeEvent(0.0, "Sheet1", 1.0)) }
       return
     }
-    val session = providerSession ?: unsupported("Spreadsheet renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.GO_TO_WORKSHEET, session) {
       it.goToWorksheet(indexOrName)
     }
@@ -320,7 +327,7 @@ class HybridNitroFileViewer(
       main.post { grid.goTo(row, column) }
       return
     }
-    val session = providerSession ?: unsupported("Spreadsheet renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.GO_TO_CELL, session) {
       it.goToCell(cellReference)
     }
@@ -343,7 +350,7 @@ class HybridNitroFileViewer(
       main.post { grid.goTo(row, column) }
       return
     }
-    val session = providerSession ?: unsupported("Spreadsheet renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.GO_TO_RANGE, session) {
       it.goToRange(rangeReference)
     }
@@ -351,24 +358,24 @@ class HybridNitroFileViewer(
 
   override fun goToSlide(slide: Double) {
     requireOneBasedPosition(slide, "slide")
-    val session = providerSession ?: unsupported("Presentation renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.GO_TO_SLIDE, session) {
       it.goToSlide(slide.toInt())
     }
   }
 
   override fun nextSlide() {
-    val session = providerSession ?: unsupported("Presentation renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.NEXT_SLIDE, session) { it.nextSlide() }
   }
 
   override fun previousSlide() {
-    val session = providerSession ?: unsupported("Presentation renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.PREVIOUS_SLIDE, session) { it.previousSlide() }
   }
 
   override fun enterPresentationMode() {
-    val session = providerSession ?: unsupported("Presentation renderer")
+    val session = providerSession ?: return
     postProviderAction(NitroImperativeAction.ENTER_PRESENTATION_MODE, session) {
       it.enterPresentationMode()
     }
@@ -386,21 +393,98 @@ class HybridNitroFileViewer(
     require(scale.isFinite() && scale in 0.1..16.0) {
       "The zoom must be between 0.1 and 16."
     }
+    queueZoom(ZoomCommand.Absolute(scale))
+  }
+
+  override fun zoomIn() = queueZoom(ZoomCommand.Step(1))
+  override fun zoomOut() = queueZoom(ZoomCommand.Step(-1))
+  override fun resetZoom() = queueZoom(ZoomCommand.Reset)
+
+  private sealed interface ZoomCommand {
+    data class Absolute(val scale: Double) : ZoomCommand
+    data class Step(val direction: Int) : ZoomCommand
+    data object Reset : ZoomCommand
+  }
+
+  private fun queueZoom(command: ZoomCommand) {
+    val expectedGeneration = generation.current()
+    val sessionId = activeSessionId
     main.post {
-      providerSession?.let {
+      if (!generation.isCurrent(expectedGeneration) || activeSessionId != sessionId || !capabilities.zoomable) return@post
+      providerSession?.let { provider ->
         executeProviderAction(
           NitroImperativeAction.SET_ZOOM,
-          it,
-          generation.current(),
-          activeSessionId
-        ) { session -> session.setZoom(scale) }
+          provider,
+          expectedGeneration,
+          sessionId
+        ) { session ->
+          when (command) {
+            is ZoomCommand.Absolute -> session.setZoom(command.scale)
+            else -> {
+              val zoom = session as? NitroZoomableRendererSession ?: throw NitroImperativeActionException(
+                NitroImperativeActionFailure.unsupportedFailure(NitroImperativeAction.SET_ZOOM))
+              when (command) {
+                is ZoomCommand.Step -> if (command.direction > 0) zoom.zoomIn() else zoom.zoomOut()
+                ZoomCommand.Reset -> zoom.resetZoom()
+                else -> Unit
+              }
+            }
+          }
+        }
+        emitZoomState()
         return@post
       }
-      delimitedGrid?.let {
-        it.setZoom(scale)
-        return@post
+      val state = currentZoomState() ?: return@post
+      val scale = when (command) {
+        is ZoomCommand.Absolute -> command.scale
+        is ZoomCommand.Step -> adjacentNativeZoom(state, command.direction)
+        ZoomCommand.Reset -> 1.0
       }
-      pdfZoomView?.setDocumentZoom(scale)
+      when {
+        delimitedGrid != null -> delimitedGrid?.setZoom(scale)
+        pagedTextView != null -> pagedTextView?.setZoom(scale)
+        textView != null -> setTextZoom(scale, requireNotNull(textView))
+        else -> pdfZoomView?.setDocumentZoom(scale)
+      }
+      emitZoomState()
+    }
+  }
+
+  private fun currentZoomState(): NitroRendererZoomState? {
+    providerSession?.let { return (it as? NitroZoomableRendererSession)?.zoomState }
+    delimitedGrid?.let { return it.zoomState }
+    pagedTextView?.let { return it.zoomState }
+    if (textView != null) return NitroRendererZoomState(textZoom, 0.5, 4.0)
+    return pdfZoomView?.zoomState
+  }
+
+  private fun emitZoomState() {
+    if (!capabilities.zoomable) return
+    val state = currentZoomState() ?: return
+    if (!state.scale.isFinite() || !state.minimum.isFinite() || !state.maximum.isFinite() ||
+      state.minimum <= 0 || state.scale !in state.minimum..state.maximum) return
+    onZoomChange?.invoke(ZoomChangeEvent(activeSessionId, state.scale, state.minimum, state.maximum,
+      state.canZoomOut, state.canZoomIn, state.resetsToFit))
+  }
+
+  private fun setTextZoom(requested: Double, content: TextView) {
+    val next = requested.coerceIn(0.5, 4.0)
+    if (next == textZoom) return
+    val scroll = content.parent as ScrollView
+    val old = content.layout
+    val line = old?.getLineForVertical((scroll.scrollY - content.paddingTop).coerceAtLeast(0))
+    val character = line?.let { old.getLineStart(it) } ?: 0
+    val lineOffset = line?.let { scroll.scrollY - content.paddingTop - old.getLineTop(it) } ?: 0
+    val expectedGeneration = generation.current()
+    val revision = ++textZoomRevision
+    textZoom = next
+    content.textSize = (BASE_TEXT_SIZE_SP * currentLoadOptions().textScale * next).toFloat()
+    content.doOnNextLayout {
+      if (textView !== content || textZoomRevision != revision || !generation.isCurrent(expectedGeneration)) return@doOnNextLayout
+      val layout = content.layout
+      val row = layout.getLineForOffset(character.coerceAtMost(content.length()))
+      scroll.scrollTo(scroll.scrollX, (content.paddingTop + layout.getLineTop(row) + lineOffset)
+        .coerceIn(0, (content.height - scroll.height).coerceAtLeast(0)))
     }
   }
 
@@ -642,6 +726,7 @@ class HybridNitroFileViewer(
     try {
       validateSourceInput(source)
       var local = resolve(source.uri)
+      val originalDirectFileName = local.file?.name
       if (local is ContentLocalSource) {
         local = stageContentSource(
           local,
@@ -662,7 +747,8 @@ class HybridNitroFileViewer(
         source.displayName,
         local.file,
         options.textEncoding.charset(),
-        options.maxDecompressedSizeBytes.toLong()
+        options.maxDecompressedSizeBytes.toLong(),
+        originalDirectFileName = originalDirectFileName
       )
       if (!generation.isCurrent(expectedGeneration)) return
 
@@ -970,6 +1056,9 @@ class HybridNitroFileViewer(
             }
           )
         )
+        (result.session as? NitroZoomableRendererSession)?.setZoomChangeListener {
+          dispatchProviderEvent(pending, result.session, ::emitZoomState)
+        }
         container.show(result.session.view)
 
         val suppliedMetadata = result.session.metadata
@@ -1136,8 +1225,7 @@ class HybridNitroFileViewer(
       main.post {
         if (
           generation.isCurrent(expectedGeneration) &&
-          activeSessionId == session &&
-          providerSession === rendererSession
+          viewerFailureMatchesRenderer(rendererSession, providerSession, session, activeSessionId)
         ) emitImperativeActionFailure(error.failure, session)
       }
       return
@@ -1164,7 +1252,7 @@ class HybridNitroFileViewer(
       is NitroRendererError.RenderingFailed -> ViewerErrorCode.RENDERING_FAILED to error.detail
       is NitroRendererError.ActionFailed -> error("Handled above")
     }
-    fail(session, expectedGeneration, code, message)
+    fail(session, expectedGeneration, code, message, expectedRendererSession = rendererSession)
   }
 
   private fun openPdf(
@@ -1265,6 +1353,8 @@ class HybridNitroFileViewer(
         if (bounded != lastReportedPage) {
           lastReportedPage = bounded
           thumbnailAdapter.setSelectedPage(bounded)
+          thumbnailAdapter.refreshVisibleState(thumbnailList)
+          thumbnailList.post { thumbnailAdapter.refreshVisibleState(thumbnailList) }
           val animatorsEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             ValueAnimator.areAnimatorsEnabled()
           if (shouldAnimateNativeDocumentNavigation(animatorsEnabled)) {
@@ -1277,8 +1367,13 @@ class HybridNitroFileViewer(
           )
         }
       }
+      val density = context.resources.displayMetrics.density
       val list = PdfZoomRecyclerView(context).apply {
-        setBackgroundColor(palette.background)
+        // Pages sit on a quiet backdrop with a gap at each page break, as on iOS.
+        setBackgroundColor(palette.header)
+        if (options.pdfDisplayMode != PdfDisplayMode.SINGLE_PAGE) {
+          addItemDecoration(PageGapDecoration((8 * density).toInt()))
+        }
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
           override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
             val manager = layoutManager as? LinearLayoutManager ?: return
@@ -1313,7 +1408,7 @@ class HybridNitroFileViewer(
         options.allowCopy && backend.copyingPermitted,
         options.pdfDisplayMode == PdfDisplayMode.SINGLE_PAGE,
         { page ->
-          list.scrollToPosition(page)
+          list.showPageTop(page)
           reportPage(page)
         },
         { uri ->
@@ -1336,77 +1431,105 @@ class HybridNitroFileViewer(
         thumbnailCacheBytes,
         backendFailure
       ) { page ->
-        list.scrollToPosition(page)
+        list.showPageTop(page)
         reportPage(page)
       }
+      val showsThumbnails = backend.pageCount > 1
       thumbnailList = RecyclerView(context).apply {
-        setBackgroundColor(palette.background)
         layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
         itemAnimator = null
         adapter = thumbnailAdapter
+        setPadding(
+          (6 * density).toInt(),
+          (4 * density).toInt(),
+          (6 * density).toInt(),
+          (4 * density).toInt()
+        )
+        clipToPadding = false
+        visibility = if (showsThumbnails) View.VISIBLE else View.GONE
         contentDescription = "Page thumbnails"
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       }
-      val density = context.resources.displayMetrics.density
+      val outlinePanel = if (backend.outline.isEmpty()) {
+        null
+      } else {
+        PdfOutlinePanel(context, backend.outline, palette) { item ->
+          list.showPageTop(item.pageIndex)
+          reportPage(item.pageIndex)
+        }
+      }
+      // One bottom bar, as on iOS: the outline toggle first, then the page
+      // thumbnails centred in the remaining width.
+      val chrome = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setBackgroundColor(palette.header)
+        outlinePanel?.let { panel ->
+          addView(
+            panel.toggle,
+            LinearLayout.LayoutParams(
+              (52 * density).toInt(),
+              LinearLayout.LayoutParams.MATCH_PARENT
+            ).apply { marginStart = (4 * density).toInt() }
+          )
+        }
+        addView(
+          FrameLayout(context).apply {
+            addView(
+              thumbnailList,
+              FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER_HORIZONTAL
+              )
+            )
+          },
+          LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+        )
+      }
       val documentView = LinearLayout(context).apply {
         setBackgroundColor(palette.background)
         orientation = LinearLayout.VERTICAL
-        if (backend.outline.isNotEmpty()) {
-          addView(TextView(context).apply {
-            text = context.getString(
-              R.string.nitro_file_viewer_outline,
-              backend.outline.size
+        addView(
+          FrameLayout(context).apply {
+            addView(
+              list,
+              FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+              )
             )
-            textSize = 16f
-            setTextColor(palette.text)
-            setBackgroundColor(palette.surface)
-            setPadding(
-              (16 * density).toInt(),
-              (10 * density).toInt(),
-              (16 * density).toInt(),
-              (10 * density).toInt()
-            )
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Document outline, ${backend.outline.size} items"
-            setOnClickListener {
-              val labels = backend.outline.map { item ->
-                "  ".repeat(item.depth.coerceIn(0, 8)) +
-                  item.title + " — page ${item.pageIndex + 1}"
-              }.toTypedArray()
-              AlertDialog.Builder(context)
-                .setTitle("Document outline")
-                .setItems(labels) { dialog, index ->
-                  val page = backend.outline[index].pageIndex
-                  list.scrollToPosition(page)
-                  reportPage(page)
-                  dialog.dismiss()
-                }
-                .setNegativeButton("Close", null)
-                .show()
+            outlinePanel?.let { panel ->
+              addView(
+                panel,
+                FrameLayout.LayoutParams(
+                  FrameLayout.LayoutParams.MATCH_PARENT,
+                  FrameLayout.LayoutParams.MATCH_PARENT
+                )
+              )
             }
-          })
-        }
-        addView(list, LinearLayout.LayoutParams(
+          },
+          LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+        addView(chrome, LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.MATCH_PARENT,
-          0,
-          1f
+          if (showsThumbnails || outlinePanel != null) (76 * density).toInt() else 0
         ))
-        addView(thumbnailList, LinearLayout.LayoutParams(
-          LinearLayout.LayoutParams.MATCH_PARENT,
-          if (backend.pageCount > 1) (80 * density).toInt() else 0
-        ))
+        protectBottomChromeFromSystemBars()
       }
       pdfBackend = backend
       pdfAdapter = pageAdapter
       pdfThumbnailAdapter = thumbnailAdapter
-      pdfThumbnailView = thumbnailList
+      pdfChromeView = chrome
+      pdfOutlinePanel = outlinePanel
       recyclerView = list
       pdfZoomView = list
+      list.onZoomChange = {
+        if (generation.isCurrent(pending.expectedGeneration) && pdfZoomView === list) emitZoomState()
+      }
       container.show(documentView)
 
       val initialPage = (options.initialPage.toInt() - 1).coerceIn(0, backend.pageCount - 1)
-      list.scrollToPosition(initialPage)
+      list.showPageTop(initialPage)
       list.setDocumentZoom(options.initialZoom)
       reportPage(initialPage)
 
@@ -1460,7 +1583,7 @@ class HybridNitroFileViewer(
       val renderOptions = currentLoadOptions()
       val content = TextView(context).apply {
         this.text = styledText
-        textSize = (16.0 * renderOptions.textScale).toFloat()
+        textSize = (BASE_TEXT_SIZE_SP * renderOptions.textScale).toFloat()
         setTextColor(palette.text)
         setBackgroundColor(palette.surface)
         setPadding(32, 32, 32, 32)
@@ -1482,7 +1605,9 @@ class HybridNitroFileViewer(
         addView(content)
       }
       textView = content
+      textZoom = 1.0
       container.show(scroll)
+      setTextZoom(renderOptions.initialZoom, content)
       activeSessionId = session
       finishReady(
         ViewerMetadata(format, source.displayName, source.mimeType, size, "", "", 0.0, 0.0, 0.0, false),
@@ -1490,7 +1615,7 @@ class HybridNitroFileViewer(
           false,
           true,
           renderOptions.allowCopy,
-          false,
+          true,
           false,
           false,
           false,
@@ -1536,6 +1661,7 @@ class HybridNitroFileViewer(
       )
       pagedTextDocument = document
       pagedTextView = content
+      content.setZoom(renderOptions.initialZoom)
       pagedTextSearchResults = emptyList()
       pagedTextSearchIndex = -1
       pagedTextSearchQuery = ""
@@ -1548,7 +1674,7 @@ class HybridNitroFileViewer(
           false,
           true,
           renderOptions.allowCopy,
-          false,
+          true,
           false,
           false,
           false,
@@ -1614,6 +1740,8 @@ class HybridNitroFileViewer(
       }
       delimitedDocument = document
       delimitedGrid = grid
+      grid.onZoomChange = { if (generation.isCurrent(expectedGeneration) && delimitedGrid === grid) emitZoomState() }
+      grid.setZoom(renderOptions.initialZoom)
       activeSessionId = session
       container.show(grid)
       finishReady(
@@ -2108,6 +2236,7 @@ class HybridNitroFileViewer(
     progress(activeSessionId, LoadingStage.READY, 1.0, expectedGeneration)
     if (generation.isCurrent(expectedGeneration)) {
       onReady?.invoke(ReadyEvent(activeSessionId, nextMetadata, nextCapabilities))
+      if (generation.isCurrent(expectedGeneration)) emitZoomState()
     }
   }
 
@@ -2134,10 +2263,12 @@ class HybridNitroFileViewer(
     session: String,
     expectedGeneration: Int,
     code: ViewerErrorCode,
-    message: String
+    message: String,
+    expectedRendererSession: NitroRendererSession? = null
   ) {
     main.post {
-      if (!generation.isCurrent(expectedGeneration)) return@post
+      if (!generation.isCurrent(expectedGeneration) ||
+        !viewerFailureMatchesRenderer(expectedRendererSession, providerSession, session, activeSessionId)) return@post
       releaseRenderer()
       clearPasswordState()
       container.showMessage(message)
@@ -2161,12 +2292,15 @@ class HybridNitroFileViewer(
     providerSession = null
     pdfThumbnailAdapter?.close()
     pdfThumbnailAdapter = null
-    pdfThumbnailView = null
+    pdfChromeView = null
+    pdfOutlinePanel = null
     pdfAdapter?.close()
     pdfAdapter = null
     recyclerView = null
     pdfZoomView = null
     textView = null
+    textZoom = 1.0
+    textZoomRevision++
     textDocumentContent = ""
     textDocumentStyledContent = ""
     markdownDocument = null
@@ -2206,8 +2340,9 @@ class HybridNitroFileViewer(
   private fun applyPalette() {
     palette = ViewerPalette.resolve(context, options.theme)
     container.setPalette(palette)
-    recyclerView?.setBackgroundColor(palette.background)
-    pdfThumbnailView?.setBackgroundColor(palette.background)
+    recyclerView?.setBackgroundColor(palette.header)
+    pdfChromeView?.setBackgroundColor(palette.header)
+    pdfOutlinePanel?.applyPalette(palette)
     delimitedGrid?.setPalette(palette)
     pagedTextView?.setPalette(palette)
     textView?.apply {
@@ -2521,3 +2656,9 @@ private data class PdfSearchHit(
   val page: Int,
   val bounds: List<RectF>
 )
+
+/** Jumps so the page starts at the top of the viewport, as a page jump does on iOS. */
+private fun RecyclerView.showPageTop(page: Int) {
+  (layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(page, 0)
+    ?: scrollToPosition(page)
+}

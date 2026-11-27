@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
@@ -40,17 +41,22 @@ internal class LibreOfficeSpreadsheetView(
     addView(tiledView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
     val density = resources.displayMetrics.density
+    // Same strip as iOS: rounded tabs inset 4 from the strip edge, 2 apart.
+    val inset = max(2, (4 * density).roundToInt())
     tabs = RecyclerView(context).apply {
       layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
       itemAnimator = null
       adapter = tabAdapter
-      setBackgroundColor(0xFFF3F4F6.toInt())
+      setBackgroundColor(ViewerChromeStyle.STRIP_BACKGROUND)
+      setPadding(inset, inset, inset, inset)
+      clipToPadding = false
+      addItemDecoration(StripGapDecoration(max(1, (2 * density).roundToInt())))
       contentDescription = "Worksheets"
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
     addView(
       tabs,
-      LayoutParams(LayoutParams.MATCH_PARENT, max(44, (48 * density).roundToInt()))
+      LayoutParams(LayoutParams.MATCH_PARENT, max(48, (52 * density).roundToInt()))
     )
     protectBottomChromeFromSystemBars()
   }
@@ -59,8 +65,25 @@ internal class LibreOfficeSpreadsheetView(
 
   fun setSelectedPart(part: Int) {
     tabAdapter.setSelectedPart(part)
+    // A React Native host does not run the layout pass that notifyItemChanged
+    // relies on, so restyle the attached tabs directly, as the slide strip does.
+    refreshTabs()
+    tabs.post { refreshTabs() }
     tabAdapter.positionOfPart(part)?.let { position ->
       (tabs.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, 0)
+    }
+  }
+
+  private fun refreshTabs() {
+    tabAdapter.refreshVisibleState(tabs)
+    // The selected tab is bold and therefore wider; give the strip the layout
+    // pass the host will not schedule so its label is not truncated.
+    if (tabs.width > 0 && tabs.height > 0) {
+      tabs.measure(
+        MeasureSpec.makeMeasureSpec(tabs.width, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(tabs.height, MeasureSpec.EXACTLY)
+      )
+      tabs.layout(tabs.left, tabs.top, tabs.right, tabs.bottom)
     }
   }
 
@@ -94,14 +117,15 @@ private class LibreOfficeWorksheetTabAdapter(
         ViewGroup.LayoutParams.MATCH_PARENT
       )
       gravity = Gravity.CENTER
-      maxWidth = max(160, (220 * density).roundToInt())
+      textSize = 15f
+      maxWidth = max(160, (320 * density).roundToInt())
       minWidth = max(72, (88 * density).roundToInt())
       maxLines = 1
       ellipsize = android.text.TextUtils.TruncateAt.END
       setPadding(
-        max(12, (16 * density).roundToInt()),
+        max(10, (14 * density).roundToInt()),
         max(4, (6 * density).roundToInt()),
-        max(12, (16 * density).roundToInt()),
+        max(10, (14 * density).roundToInt()),
         max(4, (6 * density).roundToInt())
       )
       isFocusable = true
@@ -116,11 +140,30 @@ private class LibreOfficeWorksheetTabAdapter(
     val name = descriptor.name
     holder.tab.text = name
     holder.tab.contentDescription = "$name, worksheet ${position + 1} of ${parts.size}"
-    holder.tab.isSelected = selected
-    holder.tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-    holder.tab.setTextColor(if (selected) Color.WHITE else 0xFF1F2937.toInt())
-    holder.tab.setBackgroundColor(if (selected) 0xFF2563EB.toInt() else Color.TRANSPARENT)
+    holder.boundPart = descriptor.enginePart
+    applySelection(holder.tab, selected)
     holder.tab.setOnClickListener { onWorksheetSelected?.invoke(descriptor.enginePart) }
+  }
+
+  private fun applySelection(tab: TextView, selected: Boolean) {
+    tab.isSelected = selected
+    tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+    tab.setTextColor(if (selected) Color.WHITE else 0xFF1F2937.toInt())
+    tab.background = if (selected) {
+      ViewerChromeStyle.selection(tab.resources.displayMetrics.density)
+    } else {
+      null
+    }
+  }
+
+  fun refreshVisibleState(recyclerView: RecyclerView) {
+    for (childIndex in 0 until recyclerView.childCount) {
+      val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(childIndex))
+        as? TabHolder ?: continue
+      applySelection(holder.tab, holder.boundPart == selectedPart)
+    }
+    recyclerView.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    recyclerView.invalidate()
   }
 
   fun setParts(nextParts: List<LibreOfficePartDescriptor>) {
@@ -155,5 +198,7 @@ private class LibreOfficeWorksheetTabAdapter(
     onWorksheetSelected = null
   }
 
-  class TabHolder(val tab: TextView) : RecyclerView.ViewHolder(tab)
+  class TabHolder(val tab: TextView) : RecyclerView.ViewHolder(tab) {
+    var boundPart = -1
+  }
 }

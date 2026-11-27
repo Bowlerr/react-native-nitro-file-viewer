@@ -8,6 +8,8 @@ import android.text.style.BackgroundColorSpan
 import android.util.LruCache
 import android.view.ViewGroup
 import android.widget.TextView
+import android.util.TypedValue
+import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.concurrent.ConcurrentHashMap
@@ -26,6 +28,9 @@ internal class PagedTextView(
   textScale: Double,
   initialPalette: ViewerPalette
 ) : RecyclerView(context) {
+  private var zoom = 1.0
+  private var zoomRevision = 0
+  val zoomState: NitroRendererZoomState get() = NitroRendererZoomState(zoom, 0.5, 4.0)
   private val pageAdapter = PageAdapter(
     document,
     pageLoader,
@@ -50,6 +55,30 @@ internal class PagedTextView(
     hits.getOrNull(currentIndex)?.let { hit -> scrollToPosition(hit.page) }
   }
 
+  fun setZoom(requested: Double) {
+    val next = requested.coerceIn(0.5, 4.0)
+    if (next == zoom) return
+    val manager = layoutManager as LinearLayoutManager
+    val position = manager.findFirstVisibleItemPosition()
+    val old = (findViewHolderForAdapterPosition(position) as? PageHolder)?.content
+    val character = old?.let { text -> text.layout?.let { layout ->
+      layout.getLineStart(layout.getLineForVertical((-text.top - text.paddingTop).coerceAtLeast(0)))
+    } }
+    val offset = manager.findViewByPosition(position)?.top ?: 0
+    zoom = next
+    val revision = ++zoomRevision
+    pageAdapter.setZoom(next)
+    doOnNextLayout {
+      if (zoomRevision != revision || adapter !== pageAdapter || position < 0) return@doOnNextLayout
+      val text = (findViewHolderForAdapterPosition(position) as? PageHolder)?.content
+      if (text != null && character != null) {
+        val layout = text.layout
+        val row = layout.getLineForOffset(character.coerceAtMost(text.length()))
+        manager.scrollToPositionWithOffset(position, -text.paddingTop - layout.getLineTop(row))
+      } else manager.scrollToPositionWithOffset(position, offset)
+    }
+  }
+
   fun setPalette(value: ViewerPalette) {
     setBackgroundColor(value.background)
     pageAdapter.setPalette(value)
@@ -60,6 +89,7 @@ internal class PagedTextView(
   }
 
   fun close() {
+    zoomRevision++
     pageAdapter.close()
     adapter = null
   }
@@ -74,6 +104,7 @@ internal class PagedTextView(
     initialPalette: ViewerPalette
   ) : Adapter<PageHolder>() {
     private var palette = initialPalette
+    private var zoom = 1.0
     private val pendingPages = ConcurrentHashMap.newKeySet<Int>()
     private val pageCache = object : LruCache<Int, String>(
       (maxCacheBytes / 1024).coerceAtLeast(256)
@@ -98,7 +129,7 @@ internal class PagedTextView(
         setBackgroundColor(palette.surface)
         setTextIsSelectable(allowCopy)
         setHorizontallyScrolling(!wrapText)
-        textSize = (16.0 * textScale).toFloat()
+        textSize = (BASE_TEXT_SIZE_SP * textScale).toFloat()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
       }
       return PageHolder(content)
@@ -106,6 +137,7 @@ internal class PagedTextView(
 
     override fun onBindViewHolder(holder: PageHolder, position: Int) {
       holder.page = position
+      holder.content.textSize = (BASE_TEXT_SIZE_SP * textScale * zoom).toFloat()
       val cached = pageCache.get(position)
       if (cached != null) {
         holder.content.text = highlighted(cached, position)
@@ -137,7 +169,16 @@ internal class PagedTextView(
       notifyItemRangeChanged(0, itemCount, PALETTE_PAYLOAD)
     }
 
+    fun setZoom(value: Double) {
+      zoom = value
+      notifyItemRangeChanged(0, itemCount, ZOOM_PAYLOAD)
+    }
+
     override fun onBindViewHolder(holder: PageHolder, position: Int, payloads: MutableList<Any>) {
+      if (payloads.size == 1 && payloads.contains(ZOOM_PAYLOAD)) {
+        holder.content.setTextSize(TypedValue.COMPLEX_UNIT_SP, (BASE_TEXT_SIZE_SP * textScale * zoom).toFloat())
+        return // Font-only update retains native selection and search/link spans.
+      }
       if (payloads.contains(PALETTE_PAYLOAD)) {
         holder.content.setTextColor(palette.text)
         holder.content.setBackgroundColor(palette.surface)
@@ -216,6 +257,7 @@ internal class PagedTextView(
     companion object {
       private const val PALETTE_PAYLOAD = "palette"
       private const val SEARCH_PAYLOAD = "search"
+      private const val ZOOM_PAYLOAD = "zoom"
     }
   }
 
