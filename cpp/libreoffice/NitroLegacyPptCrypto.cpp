@@ -277,21 +277,31 @@ class CompoundFile final {
 
     std::set<std::uint32_t> uniqueFatSectors;
     const auto fatEntriesPerSector = sectorSize_ / 4U;
+    // Producers can retain surplus FAT sectors. Coverage is a minimum, not
+    // an upper bound; retain only entries for actual physical sectors so
+    // surplus tables cannot enlarge the in-memory allocation map.
     requireContainer(
-        fatSectorCount <=
-        (sectorCount_ + fatEntriesPerSector - 1U) / fatEntriesPerSector);
-    fat_.reserve(static_cast<std::size_t>(
-        static_cast<std::uint64_t>(fatSectorCount) * fatEntriesPerSector));
+        fatSectorCount >=
+        (sectorCount_ + fatEntriesPerSector - 1U) / fatEntriesPerSector &&
+        sectorCount_ <= fat_.max_size());
+    fat_.reserve(static_cast<std::size_t>(sectorCount_));
     for (const auto sector : fatSectorIds_) {
       deadline_.check();
       requireContainer(
           sector < sectorCount_ && uniqueFatSectors.insert(sector).second);
       const auto bytes = readSector(sector);
       for (std::size_t offset = 0; offset < bytes.size(); offset += 4U) {
-        fat_.push_back(little32(bytes, offset));
+        const auto entry = little32(bytes, offset);
+        if (fat_.size() < sectorCount_) {
+          fat_.push_back(entry);
+        } else {
+          // MS-CFB 2.3: entries past EOF must be FREESECT. Still inspect
+          // every listed table, including wholly redundant FAT sectors.
+          requireContainer(entry == kFreeSector);
+        }
       }
     }
-    requireContainer(fat_.size() >= sectorCount_);
+    requireContainer(fat_.size() == sectorCount_);
 
     directoryChain_ = chain(firstDirectorySector_, fat_, sectorCount_);
     if (majorVersion_ == 4U) {

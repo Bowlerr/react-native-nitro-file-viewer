@@ -211,7 +211,19 @@ jlong openDocument(
     jboolean hasPassword,
     jint maxWorksheetCount,
     jint maxRowCount,
-    jint maxColumnCount) {
+    jint maxColumnCount,
+    jint maxPopulatedCells,
+    jlong maxDecompressedSizeBytes,
+    jint maxRelationshipCount,
+    jlong maxProcessingTimeMilliseconds) {
+  if (maxDecompressedSizeBytes <= 0 || maxRelationshipCount <= 0 ||
+      maxProcessingTimeMilliseconds <= 0 ||
+      static_cast<unsigned long long>(maxProcessingTimeMilliseconds) >
+          std::numeric_limits<std::uint32_t>::max()) {
+    NFVLOError error{NFV_LOK_ERROR_INVALID_CONFIGURATION, "Invalid native import limit."};
+    throwNativeError(env, error);
+    return 0;
+  }
   const auto url = stringValue(env, fileUrl);
   std::vector<std::uint8_t> passwordBytes;
   if (password != nullptr) {
@@ -228,6 +240,10 @@ jlong openDocument(
       static_cast<std::uint32_t>(std::max(0, maxWorksheetCount)),
       static_cast<std::uint32_t>(std::max(0, maxRowCount)),
       static_cast<std::uint32_t>(std::max(0, maxColumnCount)),
+      static_cast<std::uint64_t>(std::max(0, maxPopulatedCells)),
+      static_cast<std::uint64_t>(maxDecompressedSizeBytes),
+      static_cast<std::uint32_t>(maxRelationshipCount),
+      static_cast<std::uint32_t>(maxProcessingTimeMilliseconds),
   };
   auto* document = nfv_lok_engine_open(
       fromHandle<NFVLOEngineHandle>(engineHandle),
@@ -500,6 +516,51 @@ jbyteArray selectTextAt(
   return output;
 }
 
+jbyteArray presentationPayload(JNIEnv* env, const NFVLOPresentationQueryResult& value) {
+  const std::string payload = "{\"status\":" + std::to_string(value.status)
+      + ",\"targetPart\":" + std::to_string(value.target_part)
+      + ",\"nextPart\":" + std::to_string(value.next_part)
+      + ",\"uri\":" + parsing::jsonString(std::string(value.uri, value.uri_size))
+      + ",\"text\":" + parsing::jsonString(std::string(value.text, value.text_size)) + "}";
+  jbyteArray output = env->NewByteArray(static_cast<jsize>(payload.size()));
+  if (output != nullptr && !payload.empty())
+    env->SetByteArrayRegion(output, 0, static_cast<jsize>(payload.size()),
+                           reinterpret_cast<const jbyte*>(payload.data()));
+  return output;
+}
+
+jbyteArray presentationPoint(JNIEnv* env, jclass, jlong handle, jint part,
+                             jboolean notes, jint x, jint y) try {
+  NFVLOPresentationQueryResult value{};
+  NFVLOError error{};
+  if (!nfv_lok_document_presentation_point(fromHandle<NFVLODocumentHandle>(handle), part,
+        notes == JNI_TRUE ? 1 : 0, x, y, &value, &error)) {
+    throwNativeError(env, error);
+    return nullptr;
+  }
+  return presentationPayload(env, value);
+} catch (...) {
+  const NFVLOError error{NFV_LOK_ERROR_RENDER_FAILED, "Native presentation query failed."};
+  throwNativeError(env, error);
+  return nullptr;
+}
+
+jbyteArray presentationNotes(JNIEnv* env, jclass, jlong handle, jint part,
+                             jint current, jboolean notes) try {
+  NFVLOPresentationQueryResult value{};
+  NFVLOError error{};
+  if (!nfv_lok_document_presentation_notes(fromHandle<NFVLODocumentHandle>(handle), part, current,
+        notes == JNI_TRUE ? 1 : 0, &value, &error)) {
+    throwNativeError(env, error);
+    return nullptr;
+  }
+  return presentationPayload(env, value);
+} catch (...) {
+  const NFVLOError error{NFV_LOK_ERROR_RENDER_FAILED, "Native Notes query failed."};
+  throwNativeError(env, error);
+  return nullptr;
+}
+
 jbyteArray activateLinkAt(
     JNIEnv* env,
     jclass,
@@ -601,7 +662,7 @@ const JNINativeMethod kMethods[] = {
     {const_cast<char*>("nativeCreateEngine"), const_cast<char*>("(Ljava/nio/ByteBuffer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJ)J"), reinterpret_cast<void*>(createEngine)},
     {const_cast<char*>("nativeDestroyEngine"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(destroyEngine)},
     {const_cast<char*>("nativeTrimMemory"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(trimMemory)},
-    {const_cast<char*>("nativeOpenDocument"), const_cast<char*>("(JLjava/lang/String;[BZIII)J"), reinterpret_cast<void*>(openDocument)},
+    {const_cast<char*>("nativeOpenDocument"), const_cast<char*>("(JLjava/lang/String;[BZIIIIJIJ)J"), reinterpret_cast<void*>(openDocument)},
     {const_cast<char*>("nativeDestroyDocument"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(destroyDocument)},
     {const_cast<char*>("nativeDocumentInfo"), const_cast<char*>("(J)[J"), reinterpret_cast<void*>(documentInfo)},
     {const_cast<char*>("nativePartName"), const_cast<char*>("(JI)Ljava/lang/String;"), reinterpret_cast<void*>(partName)},
@@ -615,6 +676,8 @@ const JNINativeMethod kMethods[] = {
     {const_cast<char*>("nativeSelectCellAt"), const_cast<char*>("(JII)[B"), reinterpret_cast<void*>(selectCellAt)},
     {const_cast<char*>("nativeSelectTextAt"), const_cast<char*>("(JII)[B"), reinterpret_cast<void*>(selectTextAt)},
     {const_cast<char*>("nativeActivateLinkAt"), const_cast<char*>("(JII)[B"), reinterpret_cast<void*>(activateLinkAt)},
+    {const_cast<char*>("nativePresentationPoint"), const_cast<char*>("(JIZII)[B"), reinterpret_cast<void*>(presentationPoint)},
+    {const_cast<char*>("nativePresentationNotes"), const_cast<char*>("(JIIZ)[B"), reinterpret_cast<void*>(presentationNotes)},
     {const_cast<char*>("nativeClearSelection"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(clearSelection)},
     {const_cast<char*>("nativeRenderTile"), const_cast<char*>("(JIIIIIII)J"), reinterpret_cast<void*>(renderTile)},
     {const_cast<char*>("nativeTileBuffer"), const_cast<char*>("(J)Ljava/nio/ByteBuffer;"), reinterpret_cast<void*>(tileBuffer)},

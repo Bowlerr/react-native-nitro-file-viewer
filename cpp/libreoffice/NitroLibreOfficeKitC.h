@@ -10,6 +10,8 @@ extern "C" {
 #define NFV_LOK_ERROR_MESSAGE_CAPACITY 512
 #define NFV_LOK_PART_NAME_CAPACITY 4096
 #define NFV_LOK_HYPERLINK_CAPACITY 8193
+#define NFV_LOK_PRESENTATION_URI_CAPACITY 4097
+#define NFV_LOK_PRESENTATION_TEXT_CAPACITY 16385
 
 typedef struct NFVLOEngineHandle NFVLOEngineHandle;
 typedef struct NFVLODocumentHandle NFVLODocumentHandle;
@@ -17,6 +19,17 @@ typedef struct NFVLOTileHandle NFVLOTileHandle;
 typedef struct NFVLOSearchResultHandle NFVLOSearchResultHandle;
 typedef struct NFVLOCellSelectionHandle NFVLOCellSelectionHandle;
 typedef struct NFVLOTextSelectionHandle NFVLOTextSelectionHandle;
+
+/** Private fixed query result. Lengths preserve authored embedded NUL. */
+typedef struct NFVLOPresentationQueryResult {
+  int32_t status;
+  int32_t target_part;
+  int32_t next_part;
+  uint32_t uri_size;
+  uint32_t text_size;
+  char uri[NFV_LOK_PRESENTATION_URI_CAPACITY];
+  char text[NFV_LOK_PRESENTATION_TEXT_CAPACITY];
+} NFVLOPresentationQueryResult;
 
 typedef enum NFVLOErrorCode {
   NFV_LOK_ERROR_NONE = 0,
@@ -76,6 +89,10 @@ typedef struct NFVLOOpenLimits {
   uint32_t max_worksheet_count;
   uint32_t max_row_count;
   uint32_t max_column_count;
+  uint64_t max_populated_cell_count;
+  uint64_t max_decompressed_size_bytes;
+  uint32_t max_relationship_count;
+  uint32_t max_processing_time_milliseconds;
 } NFVLOOpenLimits;
 
 typedef struct NFVLODocumentInfo {
@@ -159,6 +176,14 @@ int32_t nfv_lok_document_get_part_info(
     NFVLOPartInfo* info,
     NFVLOError* error);
 
+/** Additive iOS worksheet-navigation policy; generic/JNI compatibility is unchanged.
+ * Missing worksheet visibility fails; non-worksheet fallback remains legacy. */
+int32_t nfv_lok_document_get_part_info_for_worksheet_navigation(
+    const NFVLODocumentHandle* document,
+    int32_t part,
+    NFVLOPartInfo* info,
+    NFVLOError* error);
+
 int32_t nfv_lok_document_get_page_rectangle(
     const NFVLODocumentHandle* document,
     int32_t page,
@@ -222,6 +247,14 @@ int32_t nfv_lok_document_activate_link_at(
 int32_t nfv_lok_document_clear_selection(
     NFVLODocumentHandle* document,
     NFVLOError* error);
+
+int32_t nfv_lok_document_presentation_point(
+    NFVLODocumentHandle* document, int32_t part, int32_t notes_mode,
+    int32_t x_twips, int32_t y_twips,
+    NFVLOPresentationQueryResult* output, NFVLOError* error);
+int32_t nfv_lok_document_presentation_notes(
+    NFVLODocumentHandle* document, int32_t part, int32_t expected_current_part,
+    int32_t notes_mode, NFVLOPresentationQueryResult* output, NFVLOError* error);
 
 const uint8_t* nfv_lok_text_selection_data(const NFVLOTextSelectionHandle* result);
 size_t nfv_lok_text_selection_size(const NFVLOTextSelectionHandle* result);

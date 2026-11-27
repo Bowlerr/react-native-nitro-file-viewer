@@ -12,6 +12,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 
 #include <zlib.h>
 
@@ -3946,9 +3947,450 @@ std::optional<int> jsonInteger(std::string_view json, std::string_view key) {
   return static_cast<int>(parsed);
 }
 
+
+/** Whole-object validation for the opt-in worksheet boundary, never the legacy parser. */
+class StrictPartInfoReader final {
+ public:
+  explicit StrictPartInfoReader(std::string_view input) : input_(input) {}
+
+  std::optional<PartInfo> read() {
+    if (input_.size() > 4096 || !consume('{'))
+      return std::nullopt;
+    PartInfo result;
+    unsigned seen = 0;
+    if (consume('}'))
+      return std::nullopt;
+    for (;;) {
+      std::string key;
+      if (!string(&key) || !consume(':'))
+        return std::nullopt;
+      const unsigned field = key == "visible" ? 1U : key == "selected" ? 2U
+          : key == "rtllayout" ? 4U : key == "masterPageCount" ? 8U
+          : key == "mode" ? 16U : 0U;
+      if (field != 0) {
+        if ((seen & field) != 0)
+          return std::nullopt;
+        seen |= field;
+        std::string value;
+        if (!scalar(value))
+          return std::nullopt;
+        if (field <= 4) {
+          if (value != "true" && value != "false" && value != "1" && value != "0")
+            return std::nullopt;
+          const bool flag = value == "true" || value == "1";
+          if (field == 1) result.visible = flag;
+          else if (field == 2) result.selected = flag;
+          else result.rightToLeft = flag;
+        } else {
+          std::int64_t integer = 0;
+          if (!parseInteger(value, integer) || integer < 0 ||
+              integer > std::numeric_limits<int>::max())
+            return std::nullopt;
+          if (field == 8) result.masterPageCount = static_cast<int>(integer);
+          else result.mode = static_cast<int>(integer);
+        }
+      } else if (!skipValue(1)) {
+        return std::nullopt;
+      }
+      if (consume('}'))
+        break;
+      if (!consume(','))
+        return std::nullopt;
+    }
+    whitespace();
+    return position_ == input_.size() && (seen & 1U) != 0
+        ? std::optional<PartInfo>{result} : std::nullopt;
+  }
+
+  // A second fixed metadata schema reuses the existing strict JSON lexer,
+  // not its permissive legacy part parser or string-substring lookups.
+  std::optional<PresentationQueryResult> readPresentation(const PresentationQueryBinding& binding) {
+    if (input_.size() > maximumPresentationQueryBytes || !consume('{')) return std::nullopt;
+    unsigned rootSeen = 0;
+    std::string command;
+    PresentationFields fields;
+    for (;;) {
+      std::string key;
+      if (!string(&key) || !consume(':')) return std::nullopt;
+      const unsigned bit = key == "commandName" ? 1u : key == "commandValues" ? 2u : 0u;
+      if (!bit || (rootSeen & bit)) return std::nullopt;
+      rootSeen |= bit;
+      if (bit == 1u) { if (!string(&command)) return std::nullopt; }
+      else if (!presentationFields(fields)) return std::nullopt;
+      if (consume('}')) break;
+      if (!consume(',')) return std::nullopt;
+    }
+    whitespace();
+    const auto expected = binding.notes ? ".uno:NFVPresentationNotes" : ".uno:NFVPresentationPoint";
+    if (rootSeen != 3u || position_ != input_.size() || command != expected) return std::nullopt;
+    const auto integer = [&](const char* name) -> const std::int64_t* {
+      const auto it = fields.find(name);
+      return it == fields.end() ? nullptr : std::get_if<std::int64_t>(&it->second);
+    };
+    const auto text = [&](const char* name) -> const std::string* {
+      const auto it = fields.find(name);
+      return it == fields.end() ? nullptr : std::get_if<std::string>(&it->second);
+    };
+    const auto equal = [&](const char* name, std::int64_t expectedValue) {
+      const auto* value = integer(name); return value && *value == expectedValue;
+    };
+    static constexpr std::array<std::string_view, 19> allowed{
+      "schema", "status", "reason", "request", "view", "currentPart", "mode", "part", "x", "y",
+      "slideId", "version", "widthTwips", "heightTwips", "hidden", "nextPart", "targetPart", "uri", "text" };
+    for (const auto& [key, value] : fields) {
+      (void)value;
+      if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) return std::nullopt;
+    }
+    const auto* request = text("request"), *status = text("status"), *reason = text("reason");
+    if (!request || *request != binding.request || !status || !reason || reason->empty() || reason->size() > 64
+        || !equal("schema", 1) || !equal("view", binding.view) || !equal("currentPart", binding.currentPart)
+        || !equal("mode", binding.mode) || !equal("part", binding.part)) return std::nullopt;
+    for (char byte : *reason) if ((byte < 'a' || byte > 'z') && byte != '-') return std::nullopt;
+    if (binding.notes ? (fields.contains("x") || fields.contains("y"))
+                      : (!equal("x", binding.xTwips) || !equal("y", binding.yTwips))) return std::nullopt;
+    PresentationQueryResult result;
+    result.reason = *reason;
+    if (*status == "inert" && !binding.notes) result.status = PresentationStatus::inert;
+    else if (*status == "link" && !binding.notes) result.status = PresentationStatus::link;
+    else if (*status == "blocked" && !binding.notes) result.status = PresentationStatus::blocked;
+    else if (*status == "authored" && binding.notes) result.status = PresentationStatus::authored;
+    else if (*status == "empty" && binding.notes) result.status = PresentationStatus::empty;
+    else if (*status != "unknown") return std::nullopt;
+    const bool determinate = result.status != PresentationStatus::unknown && result.status != PresentationStatus::blocked;
+    const bool metadata = fields.contains("slideId") || fields.contains("version") || fields.contains("widthTwips")
+        || fields.contains("heightTwips") || fields.contains("hidden");
+    if (determinate || metadata) {
+      const auto* id = integer("slideId"), *version = integer("version"), *width = integer("widthTwips"), *height = integer("heightTwips");
+      const auto hidden = fields.find("hidden");
+      if (!id || *id <= 0 || static_cast<std::uint64_t>(*id) != binding.standardSlideId
+          || !version || *version < 0 || !width || *width <= 0 || *width > INT32_MAX
+          || !height || *height <= 0 || *height > INT32_MAX || hidden == fields.end()
+          || !std::holds_alternative<bool>(hidden->second)) return std::nullopt;
+      if (!binding.notes && (*width != binding.widthTwips || *height != binding.heightTwips)) return std::nullopt;
+    }
+    const auto* next = integer("nextPart"), *target = integer("targetPart");
+    const auto* uri = text("uri"), *notes = text("text");
+    if (result.status == PresentationStatus::inert) {
+      if (!next || binding.mode != 0 || binding.currentPart != binding.part || *next < -1
+          || *next >= binding.partCount || (*next >= 0 && *next <= binding.part)
+          || fields.contains("targetPart") || fields.contains("uri") || fields.contains("text")) return std::nullopt;
+      result.nextPart = static_cast<int>(*next);
+    } else if (result.status == PresentationStatus::link) {
+      if (!target || *target < -1 || *target >= binding.partCount || fields.contains("nextPart") || fields.contains("text")) return std::nullopt;
+      result.targetPart = static_cast<int>(*target);
+      if (fields.contains("uri")) {
+        if (!uri || uri->empty() || uri->size() > 4096 || *target != -1) return std::nullopt;
+        std::string prefix = uri->substr(0, 8);
+        for (char& byte : prefix) byte = static_cast<char>(std::tolower(static_cast<unsigned char>(byte)));
+        if (!prefix.starts_with("https://") && !prefix.starts_with("http://")
+            && !prefix.starts_with("mailto:") && !prefix.starts_with("tel:")) return std::nullopt;
+        for (unsigned char byte : *uri) if (byte <= 0x20 || byte == 0x7f) return std::nullopt;
+        result.uri = *uri;
+      }
+    } else {
+      if (fields.contains("nextPart") || fields.contains("targetPart") || fields.contains("uri")) return std::nullopt;
+      if (result.status == PresentationStatus::authored) {
+        if (!notes || notes->empty() || notes->size() > 16384) return std::nullopt;
+        result.text = *notes;
+      } else if (fields.contains("text")) return std::nullopt;
+    }
+    return result;
+  }
+
+ private:
+  using PresentationScalar = std::variant<std::string, std::int64_t, bool>;
+  using PresentationFields = std::unordered_map<std::string, PresentationScalar>;
+
+  bool presentationFields(PresentationFields& fields) {
+    if (!consume('{') || consume('}')) return false;
+    for (;;) {
+      std::string key;
+      if (fields.size() >= 20 || !string(&key) || !consume(':') || fields.contains(key)) return false;
+      whitespace();
+      if (position_ == input_.size()) return false;
+      if (input_[position_] == '"') {
+        std::string value; if (!string(&value)) return false;
+        fields.emplace(std::move(key), std::move(value));
+      } else if (literal("true")) fields.emplace(std::move(key), true);
+      else if (literal("false")) fields.emplace(std::move(key), false);
+      else {
+        std::string_view token;
+        std::int64_t value = 0;
+        if (!number(&token) || !parseInteger(token, value)) return false;
+        fields.emplace(std::move(key), value);
+      }
+      if (consume('}')) return true;
+      if (!consume(',')) return false;
+    }
+  }
+  static constexpr unsigned maximumDepth = 32;
+  std::string_view input_;
+  std::size_t position_ = 0;
+
+  void whitespace() {
+    while (position_ < input_.size() &&
+           (input_[position_] == ' ' || input_[position_] == '\t' ||
+            input_[position_] == '\r' || input_[position_] == '\n'))
+      ++position_;
+  }
+
+  bool consume(char value) {
+    whitespace();
+    if (position_ == input_.size() || input_[position_] != value)
+      return false;
+    ++position_;
+    return true;
+  }
+
+  bool literal(std::string_view value) {
+    if (input_.substr(position_, value.size()) != value)
+      return false;
+    position_ += value.size();
+    return true;
+  }
+
+  bool hex4(std::uint32_t& value) {
+    value = 0;
+    for (int index = 0; index < 4; ++index) {
+      if (position_ == input_.size()) return false;
+      const char digit = input_[position_++];
+      unsigned nibble = 0;
+      if (digit >= '0' && digit <= '9') nibble = digit - '0';
+      else if (digit >= 'a' && digit <= 'f') nibble = digit - 'a' + 10;
+      else if (digit >= 'A' && digit <= 'F') nibble = digit - 'A' + 10;
+      else return false;
+      value = (value << 4) | nibble;
+    }
+    return true;
+  }
+
+  static void appendUtf8(std::string* output, std::uint32_t value) {
+    if (output == nullptr) return;
+    if (value <= 0x7f) output->push_back(static_cast<char>(value));
+    else if (value <= 0x7ff) {
+      output->push_back(static_cast<char>(0xc0 | (value >> 6)));
+      output->push_back(static_cast<char>(0x80 | (value & 0x3f)));
+    } else if (value <= 0xffff) {
+      output->push_back(static_cast<char>(0xe0 | (value >> 12)));
+      output->push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3f)));
+      output->push_back(static_cast<char>(0x80 | (value & 0x3f)));
+    } else {
+      output->push_back(static_cast<char>(0xf0 | (value >> 18)));
+      output->push_back(static_cast<char>(0x80 | ((value >> 12) & 0x3f)));
+      output->push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3f)));
+      output->push_back(static_cast<char>(0x80 | (value & 0x3f)));
+    }
+  }
+
+  bool string(std::string* output) {
+    if (!consume('"')) return false;
+    if (output != nullptr) output->clear();
+    while (position_ < input_.size()) {
+      const std::size_t start = position_;
+      const unsigned char byte = input_[position_++];
+      if (byte == '"') return true;
+      if (byte < 0x20) return false;
+      if (byte == '\\') {
+        if (position_ == input_.size()) return false;
+        const char escape = input_[position_++];
+        char decoded = 0;
+        switch (escape) {
+          case '"': case '\\': case '/': decoded = escape; break;
+          case 'b': decoded = '\b'; break;
+          case 'f': decoded = '\f'; break;
+          case 'n': decoded = '\n'; break;
+          case 'r': decoded = '\r'; break;
+          case 't': decoded = '\t'; break;
+          case 'u': {
+            std::uint32_t codepoint = 0;
+            if (!hex4(codepoint)) return false;
+            if (codepoint >= 0xd800 && codepoint <= 0xdbff) {
+              if (input_.substr(position_, 2) != "\\u") return false;
+              position_ += 2;
+              std::uint32_t low = 0;
+              if (!hex4(low) || low < 0xdc00 || low > 0xdfff) return false;
+              codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + low - 0xdc00;
+            } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) {
+              return false;
+            }
+            appendUtf8(output, codepoint);
+            continue;
+          }
+          default: return false;
+        }
+        if (output != nullptr) output->push_back(decoded);
+        continue;
+      }
+      if (byte < 0x80) {
+        if (output != nullptr) output->push_back(static_cast<char>(byte));
+        continue;
+      }
+      // Validate UTF-8 once, including overlongs, surrogates and the Unicode ceiling.
+      unsigned continuation = 0;
+      std::uint32_t codepoint = 0, minimum = 0;
+      if (byte >= 0xc2 && byte <= 0xdf) { continuation = 1; codepoint = byte & 0x1f; minimum = 0x80; }
+      else if (byte >= 0xe0 && byte <= 0xef) { continuation = 2; codepoint = byte & 0x0f; minimum = 0x800; }
+      else if (byte >= 0xf0 && byte <= 0xf4) { continuation = 3; codepoint = byte & 0x07; minimum = 0x10000; }
+      else return false;
+      for (unsigned index = 0; index < continuation; ++index) {
+        if (position_ == input_.size()) return false;
+        const unsigned char next = input_[position_++];
+        if ((next & 0xc0) != 0x80) return false;
+        codepoint = (codepoint << 6) | (next & 0x3f);
+      }
+      if (codepoint < minimum || codepoint > 0x10ffff ||
+          (codepoint >= 0xd800 && codepoint <= 0xdfff))
+        return false;
+      if (output != nullptr) output->append(input_.substr(start, position_ - start));
+    }
+    return false;
+  }
+
+  bool number(std::string_view* output) {
+    const std::size_t start = position_;
+    if (position_ < input_.size() && input_[position_] == '-') ++position_;
+    if (position_ == input_.size()) return false;
+    if (input_[position_] == '0') ++position_;
+    else {
+      if (input_[position_] < '1' || input_[position_] > '9') return false;
+      do { ++position_; } while (position_ < input_.size() &&
+          input_[position_] >= '0' && input_[position_] <= '9');
+    }
+    if (position_ < input_.size() && input_[position_] == '.') {
+      const auto fraction = ++position_;
+      while (position_ < input_.size() && input_[position_] >= '0' && input_[position_] <= '9') ++position_;
+      if (position_ == fraction) return false;
+    }
+    if (position_ < input_.size() && (input_[position_] == 'e' || input_[position_] == 'E')) {
+      ++position_;
+      if (position_ < input_.size() && (input_[position_] == '+' || input_[position_] == '-')) ++position_;
+      const auto exponent = position_;
+      while (position_ < input_.size() && input_[position_] >= '0' && input_[position_] <= '9') ++position_;
+      if (position_ == exponent) return false;
+    }
+    if (output != nullptr) *output = input_.substr(start, position_ - start);
+    return true;
+  }
+
+  bool scalar(std::string& output) {
+    whitespace();
+    if (position_ == input_.size()) return false;
+    if (input_[position_] == '"') return string(&output);
+    for (const auto token : {"true", "false", "null"}) {
+      if (literal(token)) { output = token; return true; }
+    }
+    std::string_view token;
+    if (!number(&token)) return false;
+    output.assign(token);
+    return true;
+  }
+
+  bool skipValue(unsigned depth) {
+    whitespace();
+    if (position_ == input_.size()) return false;
+    const char value = input_[position_];
+    if (value == '"') return string(nullptr);
+    if (value == '{' || value == '[') {
+      if (depth >= maximumDepth) return false;
+      const bool object = value == '{';
+      ++position_;
+      const char end = object ? '}' : ']';
+      if (consume(end)) return true;
+      for (;;) {
+        if (object && (!string(nullptr) || !consume(':'))) return false;
+        if (!skipValue(depth + 1)) return false;
+        if (consume(end)) return true;
+        if (!consume(',')) return false;
+      }
+    }
+    if (literal("true") || literal("false") || literal("null")) return true;
+    return number(nullptr);
+  }
+};
+
 } // namespace
 
 std::optional<PartInfo> parsePartInfo(std::string_view value) {
+  return parsePartInfo(value, false);
+}
+
+std::optional<std::string> searchResultSelectionBody(std::string_view json) {
+  constexpr std::string_view key = "searchResultSelection";
+  const auto skipSpace = [&json](std::size_t index) {
+    while (index < json.size() &&
+           (json[index] == ' ' || json[index] == '\t' || json[index] == '\n' ||
+            json[index] == '\r')) {
+      ++index;
+    }
+    return index;
+  };
+  // Returns the index just past the closing quote, or npos when unterminated.
+  const auto skipString = [&json](std::size_t index) {
+    for (++index; index < json.size(); ++index) {
+      if (json[index] == '\\') {
+        ++index;
+      } else if (json[index] == '"') {
+        return index + 1;
+      }
+    }
+    return std::string_view::npos;
+  };
+
+  std::size_t index = skipSpace(0);
+  if (index >= json.size() || json[index] != '{') return std::nullopt;
+  int depth = 0;
+  while (index < json.size()) {
+    const char current = json[index];
+    if (current == '"') {
+      const std::size_t end = skipString(index);
+      if (end == std::string_view::npos) return std::nullopt;
+      const std::string_view token = json.substr(index + 1, end - index - 2);
+      std::size_t next = skipSpace(end);
+      if (depth == 1 && token == key && next < json.size() && json[next] == ':') {
+        next = skipSpace(next + 1);
+        if (next >= json.size() || json[next] != '[') return std::nullopt;
+        const std::size_t bodyStart = next + 1;
+        int arrayDepth = 1;
+        for (std::size_t cursor = bodyStart; cursor < json.size();) {
+          const char value = json[cursor];
+          if (value == '"') {
+            cursor = skipString(cursor);
+            if (cursor == std::string_view::npos) return std::nullopt;
+            continue;
+          }
+          if (value == '[' || value == '{') {
+            ++arrayDepth;
+          } else if (value == ']' || value == '}') {
+            if (--arrayDepth == 0) {
+              return std::string(trimAscii(json.substr(bodyStart, cursor - bodyStart)));
+            }
+          }
+          ++cursor;
+        }
+        return std::nullopt;
+      }
+      index = end;
+      continue;
+    }
+    if (current == '{' || current == '[') {
+      ++depth;
+    } else if (current == '}' || current == ']') {
+      --depth;
+    }
+    ++index;
+  }
+  return std::nullopt;
+}
+
+std::optional<PresentationQueryResult> parsePresentationQuery(
+    std::string_view value, const PresentationQueryBinding& binding) {
+  return StrictPartInfoReader(value).readPresentation(binding);
+}
+
+std::optional<PartInfo> parsePartInfo(std::string_view value,
+                                  bool requireVisibility) {
+  if (requireVisibility)
+    return StrictPartInfoReader(value).read();
   constexpr std::size_t kMaximumPartInfoBytes = 4096;
   value = trimAscii(value);
   if (value.empty())

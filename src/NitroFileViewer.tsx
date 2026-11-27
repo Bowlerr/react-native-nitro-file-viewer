@@ -29,6 +29,7 @@ import type {
   ViewerErrorEvent,
   ViewerOptions,
   WorksheetChangeEvent,
+  ZoomChangeEvent,
 } from './NitroFileViewer.nitro';
 import {
   normalizeOptions,
@@ -64,6 +65,7 @@ export interface NitroFileViewerComponentProps extends ViewProps {
   onCellSelect?: (event: CellSelectEvent) => void;
   onLinkPress?: (event: LinkPressEvent) => void;
   onSearchResult?: (event: SearchResultEvent) => void;
+  onZoomChange?: (event: ZoomChangeEvent) => void;
   onError?: (event: ViewerErrorEvent) => void;
 }
 
@@ -82,7 +84,10 @@ function wrapEvent<T>(handler: ((event: T) => void) | undefined) {
     : (callback(handler) as NitroViewWrappedCallback<(event: T) => void>);
 }
 
-function useWrappedEvent<T>(handler: ((event: T) => void) | undefined) {
+function useWrappedEvent<T>(
+  handler: ((event: T) => void) | undefined,
+  registration?: { active: boolean }
+) {
   const committedHandler = useRef(handler);
   const hasHandler = handler != null;
 
@@ -93,9 +98,12 @@ function useWrappedEvent<T>(handler: ((event: T) => void) | undefined) {
   return useMemo(
     () =>
       hasHandler
-        ? wrapEvent((event: T) => committedHandler.current?.(event))
+        ? wrapEvent((event: T) => {
+            if (registration !== undefined && !registration.active) return;
+            committedHandler.current?.(event);
+          })
         : undefined,
-    [hasHandler]
+    [hasHandler, registration]
   );
 }
 
@@ -245,6 +253,7 @@ export const NitroFileViewer = forwardRef<
     onCellSelect,
     onLinkPress,
     onSearchResult,
+    onZoomChange,
     onError,
     ...viewProps
   },
@@ -266,17 +275,72 @@ export const NitroFileViewer = forwardRef<
     [sourceDisplayName, sourceMimeType, sourceType, sourceUri]
   );
   const nativeOptions = useStableNormalizedOptions(options);
-  const nativeOnLoadStart = useWrappedEvent(onLoadStart);
+  // Retire already-queued untagged callbacks with their source registration,
+  // including unmount and A -> B -> A. This is not a native load-generation
+  // receipt: a same-source reload still needs originating native provenance.
+  type ZoomOwner = {
+    sessionId?: string;
+    ready: boolean;
+    pending?: ZoomChangeEvent;
+  };
+  const zoomSession = useRef<ZoomOwner>({ ready: false });
+  const zoomLoadSequence = useRef(0);
+  const sourceEvents = useMemo(
+    () => ({
+      active: true,
+      source: nativeSource,
+      zoomLoadSequenceAtRender: zoomLoadSequence.current,
+    }),
+    [nativeSource]
+  );
+  useLayoutEffect(() => {
+    sourceEvents.active = true;
+    // A native child may have delivered setup in its earlier layout effect.
+    // Only retire the old owner if this commit received no new setup. This
+    // preserves early child events while tagged lifecycle callbacks stay stable.
+    if (zoomLoadSequence.current === sourceEvents.zoomLoadSequenceAtRender) {
+      zoomSession.current = { ready: false };
+    }
+    return () => {
+      sourceEvents.active = false;
+    };
+  }, [sourceEvents]);
+  const nativeOnLoadStart = useWrappedEvent((event: LoadStartEvent) => {
+    zoomLoadSequence.current++;
+    zoomSession.current = { sessionId: event.sessionId, ready: false };
+    onLoadStart?.(event);
+  });
   const nativeOnProgress = useWrappedEvent(onProgress);
   const nativeOnPasswordRequired = useWrappedEvent(onPasswordRequired);
   const nativeOnPasswordRejected = useWrappedEvent(onPasswordRejected);
-  const nativeOnReady = useWrappedEvent(onReady);
-  const nativeOnPageChange = useWrappedEvent(onPageChange);
-  const nativeOnWorksheetChange = useWrappedEvent(onWorksheetChange);
-  const nativeOnSlideChange = useWrappedEvent(onSlideChange);
-  const nativeOnCellSelect = useWrappedEvent(onCellSelect);
-  const nativeOnLinkPress = useWrappedEvent(onLinkPress);
-  const nativeOnSearchResult = useWrappedEvent(onSearchResult);
+  const nativeOnReady = useWrappedEvent((event: ReadyEvent) => {
+    const owner = zoomSession.current;
+    if (owner.sessionId === event.sessionId) owner.ready = true;
+    onReady?.(event);
+    if (zoomSession.current === owner && owner.ready && owner.pending) {
+      const pending = owner.pending;
+      owner.pending = undefined;
+      onZoomChange?.(pending);
+    }
+  });
+  const nativeOnPageChange = useWrappedEvent(onPageChange, sourceEvents);
+  const nativeOnWorksheetChange = useWrappedEvent(
+    onWorksheetChange,
+    sourceEvents
+  );
+  const nativeOnSlideChange = useWrappedEvent(onSlideChange, sourceEvents);
+  const nativeOnCellSelect = useWrappedEvent(onCellSelect, sourceEvents);
+  const nativeOnLinkPress = useWrappedEvent(onLinkPress, sourceEvents);
+  const nativeOnSearchResult = useWrappedEvent(onSearchResult, sourceEvents);
+  const nativeOnZoomChange = useWrappedEvent((event: ZoomChangeEvent) => {
+    const owner = zoomSession.current;
+    if (owner.sessionId !== event.sessionId) return;
+    if (!owner.ready) {
+      owner.pending = event;
+      return;
+    }
+    onZoomChange?.(event);
+  }, sourceEvents);
   const nativeOnError = useWrappedEvent(onError);
 
   useImperativeHandle(
@@ -316,6 +380,9 @@ export const NitroFileViewer = forwardRef<
         validateZoomInput(scale);
         nativeRef.current?.setZoom(scale);
       },
+      zoomIn: () => nativeRef.current?.zoomIn(),
+      zoomOut: () => nativeRef.current?.zoomOut(),
+      resetZoom: () => nativeRef.current?.resetZoom(),
       getMetadata: () => {
         if (nativeRef.current == null) {
           throw new Error('NitroFileViewer is not mounted.');
@@ -338,8 +405,14 @@ export const NitroFileViewer = forwardRef<
         nativeRef.current?.cancelPasswordRequest(requestId);
       },
       retryPasswordPrompt: () => nativeRef.current?.retryPasswordPrompt(),
-      cancel: () => nativeRef.current?.cancel(),
-      reload: () => nativeRef.current?.reload(),
+      cancel: () => {
+        zoomSession.current = { ready: false };
+        nativeRef.current?.cancel();
+      },
+      reload: () => {
+        zoomSession.current = { ready: false };
+        nativeRef.current?.reload();
+      },
       clearTemporaryData: () => nativeRef.current?.clearTemporaryData(),
     }),
     []
@@ -370,6 +443,7 @@ export const NitroFileViewer = forwardRef<
       onCellSelect={nativeOnCellSelect}
       onLinkPress={nativeOnLinkPress}
       onSearchResult={nativeOnSearchResult}
+      onZoomChange={nativeOnZoomChange}
       onError={nativeOnError}
     />
   );

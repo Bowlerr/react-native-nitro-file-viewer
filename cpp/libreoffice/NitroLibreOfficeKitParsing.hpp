@@ -2,6 +2,7 @@
 
 #include "NitroLibreOfficeKitBridge.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -106,6 +107,62 @@ parsePageRectangle(std::string_view value);
 [[nodiscard]] std::optional<std::vector<PageRectangle>>
 parseRectangleList(std::string_view value);
 [[nodiscard]] std::optional<PartInfo> parsePartInfo(std::string_view value);
+/** Worksheet callers require explicit metadata; legacy non-sheet fallback is unchanged. */
+[[nodiscard]] std::optional<PartInfo> parsePartInfo(std::string_view value,
+                                                bool requireVisibility);
+/**
+ * Returns the contents of the root object's "searchResultSelection" array,
+ * without its brackets, so per-sheet search results can be merged. Returns
+ * nullopt when the payload is not an object with that array.
+ */
+[[nodiscard]] std::optional<std::string>
+searchResultSelectionBody(std::string_view json);
+
+struct PresentationQueryBinding {
+  bool notes;
+  std::string request;
+  int view;
+  int currentPart;
+  int mode;
+  int part;
+  int partCount;
+  std::uint64_t standardSlideId;
+  std::int64_t widthTwips;
+  std::int64_t heightTwips;
+  int xTwips;
+  int yTwips;
+};
+
+inline constexpr std::size_t maximumPresentationQueryBytes = 102400;
+[[nodiscard]] std::optional<PresentationQueryResult> parsePresentationQuery(
+    std::string_view value, const PresentationQueryBinding& binding);
+/**
+ * The engine's per-query hit-test budget (wall-clock time, measured inside
+ * the engine command after it takes SolarMutex).
+ */
+inline constexpr std::chrono::milliseconds presentationQueryBudget{50};
+/**
+ * Runs a slide point query and repeats it exactly once when the engine
+ * answered unknown and the first attempt took at least the engine's budget.
+ *
+ * The engine reports a spent budget as unknown, usually as work-limit but
+ * also under other reasons (for example while bounding a custom shape), and
+ * a descheduled query on a busy host can spend it. The engine starts its clock
+ * inside this call, so a first attempt shorter than the budget cannot have run
+ * out of time; its unknown comes from a fixed limit and is not repeated.
+ * A slow unknown that is fixed after all repeats once at bounded cost.
+ * Errors, determinate replies and bridge guard exits (no engine reason) are
+ * returned from the first call.
+ */
+template <typename Clock = std::chrono::steady_clock, typename Query>
+[[nodiscard]] Error queryPresentationPointWithRetry(Query&& query, PresentationQueryResult& output) {
+  const auto started = Clock::now();
+  Error error = query(output);
+  if (!error && output.status == PresentationStatus::unknown && !output.reason.empty()
+      && Clock::now() - started >= presentationQueryBudget)
+    error = query(output);
+  return error;
+}
 [[nodiscard]] std::optional<std::string>
 normalizeCellReference(std::string_view value, bool allowRange);
 [[nodiscard]] std::optional<std::tuple<PageRectangle, int, int>>

@@ -36,4 +36,5 @@ export type {
   ViewerOptions,
   ViewerTheme,
   WorksheetChangeEvent,
+  ZoomChangeEvent,
 } from './NitroFileViewer.nitro';

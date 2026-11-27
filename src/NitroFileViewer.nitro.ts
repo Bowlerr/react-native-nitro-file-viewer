@@ -213,6 +213,17 @@ export interface SearchResultEvent {
   total: number;
 }
 
+export interface ZoomChangeEvent {
+  sessionId: string;
+  scale: number;
+  minimum: number;
+  maximum: number;
+  canZoomOut: boolean;
+  canZoomIn: boolean;
+  /** Whether resetZoom fits the viewport instead of restoring reading scale. */
+  resetsToFit: boolean;
+}
+
 export interface NitroFileViewerProps extends HybridViewProps {
   source: NativeFileViewerSource;
   options: ViewerOptions;
@@ -227,6 +238,7 @@ export interface NitroFileViewerProps extends HybridViewProps {
   onCellSelect?: (event: CellSelectEvent) => void;
   onLinkPress?: (event: LinkPressEvent) => void;
   onSearchResult?: (event: SearchResultEvent) => void;
+  onZoomChange?: (event: ZoomChangeEvent) => void;
   onError?: (event: ViewerErrorEvent) => void;
 }
 
@@ -245,6 +257,9 @@ export interface NitroFileViewerMethods extends HybridViewMethods {
   enterPresentationMode(): void;
   exitPresentationMode(): void;
   setZoom(scale: number): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  resetZoom(): void;
   getMetadata(): ViewerMetadata;
   getCapabilities(): ViewerCapabilities;
   providePassword(requestId: string, password: string): void;

@@ -270,7 +270,11 @@ function validateImperativeString(
 export function normalizeOptions(
   options: Partial<ViewerOptions> | undefined
 ): ViewerOptions {
-  const value = { ...DEFAULT_VIEWER_OPTIONS, ...options };
+  const provided = { ...options };
+  for (const key of Object.keys(provided) as (keyof ViewerOptions)[]) {
+    if (provided[key] === undefined) delete provided[key];
+  }
+  const value = { ...DEFAULT_VIEWER_OPTIONS, ...provided };
   const countKeys = [
     'maximumPasswordAttemptsPerSession',
     'maxPageCount',

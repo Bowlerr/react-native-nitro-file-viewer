@@ -81,6 +81,10 @@ struct OpenRequest {
   std::uint32_t maxWorksheetCount = UINT32_MAX;
   std::uint32_t maxRowCount = UINT32_MAX;
   std::uint32_t maxColumnCount = UINT32_MAX;
+  std::uint64_t maxPopulatedCells = UINT64_MAX;
+  std::uint64_t maxDecompressedSizeBytes = UINT64_MAX;
+  std::uint32_t maxRelationshipCount = UINT32_MAX;
+  std::uint32_t maxProcessingTimeMilliseconds = UINT32_MAX;
 };
 
 struct SpreadsheetDataArea {
@@ -124,6 +128,19 @@ struct PageRectangle {
   std::int64_t heightTwips = 0;
 };
 
+/** Private, decoded read-only Impress query; unknown never permits fallback. */
+enum class PresentationStatus { unknown = 0, inert = 1, link = 2, blocked = 3, authored = 4, empty = 5 };
+
+struct PresentationQueryResult {
+  PresentationStatus status = PresentationStatus::unknown;
+  int targetPart = -1;
+  int nextPart = -1;
+  std::string uri;
+  std::string text;
+  /** The engine's validated reason word; empty when no reply was parsed. */
+  std::string reason;
+};
+
 struct TileRequest {
   int part = 0;
   int pixelWidth = 0;
@@ -155,6 +172,8 @@ class Document final {
   [[nodiscard]] DocumentInfo info() const;
   [[nodiscard]] Error partName(int part, std::string& output) const;
   [[nodiscard]] Error partInfo(int part, PartInfo& output) const;
+  [[nodiscard]] Error partInfo(int part, PartInfo& output,
+                               bool requireWorksheetVisibility) const;
   [[nodiscard]] Error pageRectangle(int page, PageRectangle& output) const;
   [[nodiscard]] Error search(
       const std::string& query,
@@ -188,6 +207,12 @@ class Document final {
       int xTwips,
       int yTwips,
       std::string& uri);
+  [[nodiscard]] Error presentationPoint(
+      int part, bool notesMode, int xTwips, int yTwips,
+      PresentationQueryResult& output);
+  [[nodiscard]] Error presentationNotes(
+      int part, int expectedCurrentPart, bool notesMode,
+      PresentationQueryResult& output);
   [[nodiscard]] Error clearSelection();
   /** Switches an Impress document between slide and speaker-notes pages. */
   [[nodiscard]] Error setPartMode(PartMode mode);
