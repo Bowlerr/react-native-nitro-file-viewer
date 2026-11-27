@@ -7,6 +7,9 @@ specific local viewer scenario.
 
 ## Evidence run
 
+Run these release-maintainer checks from a repository checkout. The collector
+is retained in the repository, not distributed in the npm package.
+
 1. Build the Release example with only the intended opt-in local fixtures.
 2. Uninstall or clear the example application's data so Android netstats cannot
    include an earlier scenario.

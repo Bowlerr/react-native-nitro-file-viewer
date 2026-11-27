@@ -20,16 +20,14 @@ The host app supplies a local file. The package does not pick, download,
 upload, edit, save, or redirect documents to another app.
 
 > [!IMPORTANT]
-> **Release-candidate status:** the built-in PDF, text, Markdown, CSV, and TSV paths
-> are implemented on iOS and Android. Office, OpenDocument, and presentation
-> support uses the pinned LibreOfficeKit runtime packages that normal 1.x Gradle
-> and CocoaPods installation resolves automatically. The fresh Android r27b
-> runtime and API-24 four-ABI AAR are verified and staged locally, unsigned and
-> unpublished; the iOS runtime is likewise release-held. Historical Release
-> fixture-matrix evidence exists on Android and iOS, but the exact current
-> artifacts still require consumer and device rebinding, and security,
-> accessibility, performance, leak, hostile-content, legal, and publication
-> gates remain open before a 1.0 claim. Review [format support](docs/FORMAT_SUPPORT.md) and
+> **Release-candidate status:** built-in PDF, text, Markdown, CSV, and TSV paths
+> are implemented on iOS and Android. Normal 1.x native integration selects the
+> pinned LibreOfficeKit runtime for Office, OpenDocument, and presentations.
+> The staged Package F binaries are historical. Matching successor runtimes,
+> a frozen RC, and exact consumer/device acceptance remain pending. Release
+> remains **HOLD** pending security, accessibility, performance, leak,
+> hostile-content, legal, and publication gates. Review
+> [format support](docs/FORMAT_SUPPORT.md) and
 > [release readiness](docs/RELEASE_READINESS.md) before production adoption.
 
 ## Why Nitro File Viewer?
@@ -83,7 +81,7 @@ can change what a particular file supports.
 | -------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | PDF            | `.pdf`                                   | Built in on iOS and Android                                            |
 | Documents      | `.doc`, `.docx`, `.odt`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
-| Rich text      | `.rtf`                                   | Built in on iOS; automatic LibreOfficeKit runtime on Android           |
+| Rich text      | `.rtf`                                   | Full iOS uses the registered Writer/Office provider; attributed-text fallback only when unavailable and never after a provider error; automatic LibreOfficeKit runtime on Android |
 | Plain text     | `.txt`                                   | Built in; configurable encodings, wrapping, scaling, and virtual pages |
 | Markdown       | `.md`, `.markdown`                       | Built in; local inert rendering, no remote image loading               |
 | Spreadsheets   | `.xls`, `.xlsx`, `.ods`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
@@ -100,11 +98,13 @@ scope.
 - React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
 - iOS 15.1 or newer
 - Android API 24 or newer
-- `react-native-nitro-modules` 0.36.5 or a compatible release
+- A `react-native-nitro-modules` version matching the viewer package's declared peer requirement.
+  The private `embedded-v1` release candidate requires exactly `0.37.1`.
 - A native rebuild after installation; Nitro modules do not run in Expo Go
 
-The repository validation baseline is React Native 0.87.0, React 19.2.8, and
-Nitro Modules 0.36.5.
+The historical repository-validation baseline was React Native 0.87.0,
+React 19.2.8, and Nitro Modules 0.36.5. It does not change the private
+package's exact Nitro peer requirement.
 
 ## Installation
 
@@ -117,12 +117,11 @@ Then rebuild the iOS or Android application.
 
 > [!NOTE]
 > The last public pre-1.0 package build is engine-free. This `1.0.0-rc.1`
-> source candidate is configured to resolve exact native LibreOffice runtime
-> packages automatically, but those binaries are not public until the
-> remaining security, legal, publication, and exact-RC gates pass. The verified
-> current-identity Android r27b candidate contains all four supported ABIs and
-> is staged locally, unsigned and unpublished. Until the native packages are public,
-> Office/ODF input fails with `UNSUPPORTED_FORMAT`. See the
+> source candidate selects exact LibreOffice runtime dependencies by default;
+> they remain unpublished pending security, legal, publication, and exact-RC
+> gates. If a required native dependency cannot resolve, `pod install` or the
+> native build fails. `UNSUPPORTED_FORMAT` applies to an installed app without
+> an available renderer, including explicit Lite mode. See the
 > [LibreOffice engine guide](docs/LIBREOFFICE_ENGINE.md); the viewer never falls
 > back to cloud conversion or another app.
 
@@ -275,7 +274,7 @@ password-attempt, or cache options for the current source.
 | Load lifecycle | `onLoadStart`, `onProgress`, `onReady`, `onError`    |
 | Passwords      | `onPasswordRequired`, `onPasswordRejected`           |
 | Navigation     | `onPageChange`, `onWorksheetChange`, `onSlideChange` |
-| Interaction    | `onCellSelect`, `onLinkPress`, `onSearchResult`      |
+| Interaction    | `onCellSelect`, `onLinkPress`, `onSearchResult`, `onZoomChange` |
 
 `onReady` returns both metadata and capability flags. Build controls from those
 flags instead of guessing from the filename.
@@ -285,7 +284,7 @@ flags instead of guessing from the filename.
 | Task           | Methods                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------ |
 | Search         | `search`, `clearSearch`, `nextSearchResult`, `previousSearchResult`                        |
-| Pages and zoom | `goToPage`, `setZoom`                                                                      |
+| Pages and zoom | `goToPage`, `setZoom`, `zoomIn`, `zoomOut`, `resetZoom`                                     |
 | Worksheets     | `goToWorksheet`, `goToCell`, `goToRange`                                                   |
 | Presentations  | `goToSlide`, `nextSlide`, `previousSlide`, `enterPresentationMode`, `exitPresentationMode` |
 | Metadata       | `getMetadata`, `getCapabilities`                                                           |

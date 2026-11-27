@@ -6,9 +6,11 @@ Last reviewed: 2026-08-23
 
 The core package has no npm runtime `dependencies`. React, React Native, and
 Nitro Modules are peer dependencies selected by the consuming application.
-Android pins `org.commonmark:commonmark:0.29.0` as a Gradle runtime dependency
-for local Markdown AST parsing. Its core artifact has no transitive runtime
-dependencies and is BSD-2-Clause licensed. Because Android packaging strips
+Android pins `org.commonmark:commonmark:0.29.0` and
+`org.commonmark:commonmark-ext-gfm-tables:0.29.0` as Gradle runtime
+dependencies for local Markdown AST parsing. The tables extension depends only
+on the core artifact, which has no transitive runtime dependencies. Both come
+from the commonmark-java project and are BSD-2-Clause licensed. Because Android packaging strips
 dependency `META-INF` resources, the exact licence from the pinned JAR is also
 shipped as
 `assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` and the
@@ -68,7 +70,9 @@ The normalized summary SHA-256 is
 `dd849dd12b83ee6a3ec9c04b864ace880cb40f8d71fe040aaf9c6c8d48320a0d`.
 
 - A GitHub Advisory Database query for the Maven coordinate
-  `org.commonmark:commonmark` returned no published vulnerabilities. This is a
+  `org.commonmark:commonmark` returned no published vulnerabilities. The same
+  query has not yet been recorded for `org.commonmark:commonmark-ext-gfm-tables`,
+  added on 26 November 2026. This is a
   point-in-time database result, not proof that the parser is vulnerability
   free; the viewer still applies independent source, AST, output, link, and
   deadline controls.

@@ -6,7 +6,12 @@ Candidate: `1.0.0-rc.1`
 
 Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 unresolved gates)**
 
-Last reconciled: 2026-09-21 (F physical iOS matrix: 11/11 groups and 40/40 fixtures pass; COR-02 promoted)
+Last gate-state reconciliation: 2026-09-21 (F physical iOS matrix: 11/11 groups and 40/40 fixtures pass; COR-02 promoted)
+
+Current-source host verification was reconciled on 2026-10-03 after the Writer/ODS
+corrections, changed-runtime matrix and one full verification in
+[`RELEASE_REPORT.md`](RELEASE_REPORT.md); it changes no gate state. The uncommitted
+successor source is not frozen Package F or exact-RC mobile runtime proof.
 
 This is the authoritative 42-gate checklist. Detailed logs, raw captures,
 historical inventories, and immutable candidate manifests remain under the
@@ -35,7 +40,11 @@ Evidence: `.artifacts/paged-text-cache-race-20260915-a`. Native engines are unch
 Identity and extracted-file verification:
 `.artifacts/package-cache-fix-f-20260915-a/frozen/result.json`.
 This was one pack, not a separate reproducibility run. It is 204 bytes below
-the unchanged 512 KiB limit. Historical device and consumer results below retain
+the unchanged 512 KiB limit.
+
+> Owner decision 2026-11-12: the npm packed-size ceiling is now 576 KiB
+> (589,824 bytes), raised from 512 KiB after native product growth. Rows below
+> that cite 512 KiB describe the limit in force when that evidence was recorded. Historical device and consumer results below retain
 their named candidate; the new F build-only proof is separately identified.
 
 ## Exact Package F Yarn/RN 0.82 Android consumer — 2026-09-15

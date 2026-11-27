@@ -78,9 +78,9 @@ See `docs/SECURITY.md`, `docs/ANDROID_ISOLATION.md`, and
 
 ## Candidate limitations
 
-- The pinned LibreOffice engine renders Office/OpenDocument formats only on
-  physical arm64 iOS devices. The binary pod includes arm64 and x86_64
-  Simulator-unavailable stubs so normal Simulator builds succeed.
+- Historical Package F has a real arm64 iOS device engine and arm64/x86_64
+  Simulator-unavailable stubs. The successor targets real arm64 device and
+  Simulator engines plus an x86_64 stub; combined acceptance is pending.
 - Android Office containment is not a permission sandbox because the worker
   shares the host UID.
 - Forms are view-only. Editing, saving, tracked-change review, animation,
@@ -102,14 +102,16 @@ pre-1.0 changes and migration examples are in `docs/MIGRATION.md`.
 
 ## Candidate validation
 
-The corrected current tree passes the complete repository verification suite
-and two byte-identical Node 24 package/SBOM generations. Ordinary PDF, DOC, and
-DOCX also pass against the exact corrected Release APK on a dedicated Android
-API 24 arm64 emulator. Historical arm64 candidates have passed 55/55 Android Release flows on a
-dedicated API 35 emulator and a physical Pixel 7a, plus all 40 fixtures in 11
-iOS Release groups on an iPhone 12. Those results include ordinary and Unicode
-passwords, search/navigation, hidden sheets/slides, speaker notes,
-presentation mode, keyboard dismissal, and unchanged source hashes.
+The recorded repository verification, two byte-identical Node 24 package/SBOM
+generations, and ordinary PDF/DOC/DOCX API 24 arm64 smoke results belong to
+historical candidates. Frozen Package F has one recorded pack; independent
+F pack reproducibility is not claimed. The successor RC and its exact-current
+consumer/device matrices remain pending. Historical arm64 candidates have passed
+55/55 Android Release flows on a dedicated API 35 emulator and a physical Pixel 7a,
+plus all 40 fixtures in 11 iOS Release groups on an iPhone 12.
+Those results include ordinary and Unicode passwords, search/navigation,
+hidden sheets/slides, speaker notes, presentation mode, keyboard dismissal,
+and unchanged source hashes.
 
 They are not the final RC proof. Publication requires the complete matrix to
 pass again against the exact npm tarball, signed four-ABI AAR/Maven bundle, and

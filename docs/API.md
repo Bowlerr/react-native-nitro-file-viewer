@@ -96,7 +96,7 @@ See `DEFAULT_VIEWER_OPTIONS` for the concrete defaults. A provider must enforce 
 - Lifecycle: `onLoadStart`, `onProgress`, `onReady`, `onError`
 - Passwords: `onPasswordRequired`, `onPasswordRejected`
 - Navigation: `onPageChange`, `onWorksheetChange`, `onSlideChange`
-- Interaction: `onCellSelect`, `onLinkPress`, `onSearchResult`
+- Interaction: `onCellSelect`, `onLinkPress`, `onSearchResult`, `onZoomChange`
 
 `onReady` supplies both metadata and capability flags. Hosts should show controls from those flags rather than inferring support from a filename.
 
@@ -129,6 +129,9 @@ previousSlide()
 enterPresentationMode()
 exitPresentationMode()
 setZoom(scale)
+zoomIn()
+zoomOut()
+resetZoom()
 getMetadata()
 getCapabilities()
 providePassword(requestId, password)
@@ -138,6 +141,20 @@ cancel()
 reload()
 clearTemporaryData()
 ```
+
+`zoomIn()` and `zoomOut()` use progressive native stops from the active
+renderer’s applied scale, including after a pinch. `setZoom(scale)` remains
+absolute. `resetZoom()` fits PDF to its viewport; other first-party renderers
+restore reading scale 1. Text zoom composes with `textScale`. Office uses
+0.5–8, text/grids 0.5–4, Android PDF 1–4, and iOS PDF its live PDFKit bounds.
+
+`onZoomChange` reports `sessionId`, `scale`, `minimum`, `maximum`,
+`canZoomOut`, `canZoomIn`, and `resetsToFit`. The last field describes the
+reset action, not whether the current view is fitted. Use these native limits
+for button state; do not maintain a guessed JavaScript zoom counter. The
+wrapper retires zoom state on replacement/reload and holds initial state until
+the matching Ready. Legacy custom providers retain absolute zoom; relative
+commands/state require the additive native zoom opt-in.
 
 `goToWorksheet(indexOrName)` accepts either a zero-based worksheet index or
 the displayed worksheet name. Name matching prefers an exact match and then a

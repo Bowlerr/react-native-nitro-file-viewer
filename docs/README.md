@@ -75,5 +75,11 @@ recommended starting point.
 - [Screenshot assets](assets/screenshots/README.md) — capture provenance,
   high-resolution masters, and optimized README variants.
 
-The media under `docs/assets` is intentionally excluded from the npm package;
-the implementation and consumer documentation under `docs` remain included.
+The media under `docs/assets` and complete historical guides below are excluded
+from npm; the implementation and compact consumer guides remain included.
+
+## Complete historical guides (repository only)
+
+- [Complete fuzzing history](FUZZING_FULL.md)
+- [Complete performance history](PERFORMANCE_FULL.md)
+- [Complete engine/build-support guide](LIBREOFFICE_ENGINE_FULL.md)

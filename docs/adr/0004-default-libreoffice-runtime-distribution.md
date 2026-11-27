@@ -21,7 +21,8 @@ npm install react-native-nitro-file-viewer react-native-nitro-modules
 cd ios && pod install
 ```
 
-The npm tarball must remain at most 512 KiB packed. The runtime is hundreds of
+The npm tarball must remain at most 576 KiB packed (raised from 512 KiB by
+owner decision on 2026-11-12 after native product growth). The runtime is hundreds of
 megabytes before application-store thinning, so it cannot live in the npm
 package. Runtime downloads must use standard authenticated and integrity-aware
 native dependency resolution rather than an npm lifecycle script. The engine
@@ -98,21 +99,20 @@ core pod continues to own the React Native view, policy, and lifecycle code.
 Engine resources live in a separately copied resource bundle so they are not
 duplicated by CocoaPods.
 
-The release target is:
+The successor production artifact targets three explicit identities:
 
-- iOS arm64 device;
-- Apple Silicon simulator;
-- Intel simulator while it remains part of the supported React Native/Xcode
-  matrix.
+- iOS device arm64: genuine in-process engine;
+- iOS Simulator arm64: genuine in-process engine;
+- iOS Simulator x86_64: explicit unavailable-engine stub.
 
-The pinned upstream build currently produces only iOS arm64 device code. This
-is an unresolved release gate, not permission to ship a misleading
-XCFramework. The packaging pipeline must retain the upstream build evidence
-and either produce genuine simulator slices or provide a reviewed simulator
-stub that compiles normally, reports the engine as unavailable explicitly, and
-is paired with a documented one-command physical-device Office workflow. A
-stub may support development builds; it cannot be counted as simulator runtime
-format support.
+The frozen 1.0.0 candidate still has arm64/x86_64 Simulator stubs. The
+27 August 2026 isolated Apple Silicon spike proves the real arm64 Simulator
+route, but its experimental package has no device slice and predates later
+native import-budget changes. It is a verified reference, not a replacement
+for the device runtime or release evidence. A combined successor must pass
+exhaustive member-platform checks, clean consumers, the full Simulator
+matrix, and a renewed device matrix before the arm64 Simulator identity can
+be promoted. The x86_64 stub must never be counted as Office-format support.
 
 The binary pod source uses CocoaPods' archive SHA-256 support. Verification
 also checks Mach-O platforms/architectures, relocatability, exported package

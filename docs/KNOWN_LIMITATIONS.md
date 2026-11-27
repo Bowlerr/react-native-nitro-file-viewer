@@ -1,5 +1,9 @@
 # Known limitations
 
+Runtime passes below retain their original artifact scope; historical
+"exact-current" results do not qualify the present successor. A frozen
+successor RC and complete exact-current mobile matrices remain pending.
+
 - Office, OpenDocument and presentation families require the pinned
   LibreOfficeKit runtime. Normal 1.x Gradle and CocoaPods installation resolves
   that matching runtime automatically; the native packages are currently
@@ -32,13 +36,15 @@
   embedded-object and common raster-image pixel limits for unencrypted
   ZIP-based Office/ODF. Encrypted OOXML wrappers and legacy binary Office files
   cannot expose equivalent inner-package data before the engine opens them.
-  After password authentication, the mobile COKit bridge now bounds the
-  decrypted Calc sheet count and every sheet's zero-based last used row and
-  column before returning a document handle. COKit does not expose decrypted
-  XML byte totals, formula/shared-string/style/populated-cell/embedded-object/
-  decoded-image counts, so parity for those values and exotic raster
-  formats beyond PNG/JPEG/GIF/BMP/DIB/ICO/WebP/classic TIFF remain release
-  gates. Recognized raster extensions now fail closed when their bounded
+  Historical Package F bounds decrypted Calc sheet count and each sheet's
+  zero-based last used row and column after authentication. The successor source
+  also supplies typed import budgets for decrypted/expanded bytes, serialized/live
+  cells, worksheets, source/storage copies and indices, directory entries, and
+  processing time. Exact-RC parity for decrypted XML bytes and
+  formula/shared-string/style/populated-cell/embedded-object/decoded-image limits
+  remains unproven, as does support for exotic raster formats beyond
+  PNG/JPEG/GIF/BMP/DIB/ICO/WebP/classic TIFF. These remain release gates.
+  Recognized raster extensions now fail closed when their bounded
   header cannot yield dimensions, and signature checks catch supported raster
   types disguised by another media extension. Internal non-hyperlink
   relationship paths and cycles are now bounded and rejected before engine
@@ -75,8 +81,9 @@
 - Android RTF requires the LibreOffice provider. Android Markdown now renders
   CommonMark headings, emphasis, strong text, code, block quotes, lists and
   allowlisted host-controlled links as native spans. It intentionally omits raw
-  HTML, does not fetch Markdown images, displays bounded image alt text instead,
-  and does not enable optional GitHub-flavored extensions such as tables.
+  HTML, does not fetch Markdown images, and displays bounded image alt text
+  instead. GitHub-flavored tables render as one line per row with a bold header
+  row, matching iOS. No other GitHub-flavored extension is enabled.
 - Android PDF password opening, metadata, outlines, links, search, word
   selection and permission-aware copy use the pinned Pdfium runtime on API 24+.
   The RN 0.87 API 35 and physical Pixel Release matrices now pass the
@@ -139,11 +146,11 @@
   UID-network, password-log, crash, and ANR checks. It has not published
   signed-package size, iOS physical performance or broad crash-scan proof,
   peak memory, a physical packet capture, or complete device fuzzing evidence.
-- The current four-ABI, engine-free Release APK passes automated 16 KB ZIP/ELF
+- The historical four-ABI, engine-free Release APK passed automated 16 KB ZIP/ELF
   checks. The historical arm64 RN 0.87 Office fixture APK independently passes
   those checks for all 27 packaged native libraries, including its then-pinned
-  LibreOfficeKit runtime. The fresh r27b LibreOffice AAR now independently
-  passes the four-ABI gate: all 14 libraries in each 64-bit ABI have 16 KB ELF
+  LibreOfficeKit runtime. The historical Package F r27b LibreOffice AAR passed
+  the four-ABI checks: all 14 libraries in each 64-bit ABI have 16 KB ELF
   `LOAD` alignment, and both 32-bit ABIs contain valid parseable `LOAD`
   segments. It remains locally staged, unsigned, unpublished, and unbound to a
   final exact-current consumer APK/AAB or device matrix; those final artifacts

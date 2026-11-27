@@ -4,14 +4,227 @@ Status: **HOLD — unpublished, not production-signed, and not release-approved*
 
 Gate summary: **6 PASS / 32 PARTIAL / 4 OPEN (36 unresolved gates)**
 
-Last reconciled: 2026-09-21 (parser prerequisite batch verified; F evidence retained; gate counts unchanged)
+Last reconciled: 2026-10-03 (Writer/ODS host corrections, changed-runtime matrix and one full verification pass; native mobile successors pending; gate counts unchanged)
 
 This report summarizes frozen Package F and retained historical evidence. The
 authoritative gate register is [`RELEASE_READINESS.md`](RELEASE_READINESS.md);
 raw logs, manifests, capture
 sets, and historical inventories remain under ignored `.artifacts/` paths.
 
-## Working-source parser fix and reader prerequisite — 2026-09-21
+## Current local verification and successor host preparation — 2026-10-03
+
+One complete `corepack yarn verify` after the coherent Writer/ODS batch passes 1,153 unit tests
+across 99 isolated files with zero failures, skips or cancellations, plus the 55-flow dry-run
+matrix, engine-free bridge, tooling and package checks. The working-tree boundary
+is 350 files, 521,339 packed bytes and
+2,491,018 unpacked bytes. The preceding 1,147-test bridge/KDF run retains its
+original scope. Frozen Package F and its SBOM retain their original hashes; no
+successor RC or mobile runtime acceptance is frozen yet.
+
+A bounded regression reproduced a live SSD-guard defect: a nonzero `df` probe
+could exit the monitor before stopping the build. The repaired guard handles
+command errors and missing guard-state files, terminates its own process group,
+and preserves the 20 GiB floor with an 8 GiB stopping reserve. Current guarded
+verification completed on the expected SSD volume without a probe/space failure.
+The September interruptions remain preserved historical evidence.
+
+The first October full run found lifecycle marker logging in two production
+Office sources. Production tracing and trace IPC fields were removed, and the
+original numeric markers are retained in an excluded diagnostic patch. All 13
+focused logging/lifecycle/helper tests pass; the patch reproduces the original
+three instrumented sources. Its helper restricts application to isolated
+diagnostic consumers, checks with zero fuzz, and rejects the differing frozen F
+timeout source. Existing staged F diagnostics retain their original scope.
+
+A fresh pinned-source host preparation passed under the repaired guard,
+including equality with tree `12023e2a7a65788e055dacf32ff35d1cb25a0158` and fresh
+out-of-tree configuration. Linked host Curl 8.21.0 passes load/entry-point checks
+with no unresolved internal Curl symbols. The approved cached command limit is
+restricted to Curl; five other host dependencies were repaired using normal
+kernel probes, not cached overrides. Missing Fontconfig host packaging was then
+resolved with the upstream package targets.
+
+The genuine linked shared-budget suite passes 53/53 cases and SOT passes 23/23.
+ZIP initially ran 24 cases with one missing `TempFile` service-context error.
+Registering `unotools/util/utl` in the ZIP test makefile fixes the focused case and
+the full suite passes 24/24. The failed run is preserved. At that stage, the sole test-build
+declaration changed the ordered iOS source tree to
+`0f7a54a06f501ca6817385ab9dd28f97e573c98d` and Android to
+`21ab80505747e7216dc64f11233f01b8cede8d0c`; no functional engine or fixture source
+changed. Prior source bundles and baseline-specific test evidence remain intact.
+
+Calc test linkage was repaired using upstream-style private core/filter objects
+and bundled fonts, without adding production exports. The genuine suite then
+ran 25 cases with three failures: duplicate/packed cell admission rejected early,
+and encrypted XLS reported ten live-cell charges for five actual cells. The
+importer precheck and canonical cell-store path both charged the same cells.
+The functional fix removes charging from the importer precheck and preserves
+canonical, pre-mutation scalar/range admission. All three affected cases and
+the complete 25-case suite now pass with unchanged exact/one-over assertions.
+The failed runs remain retained. This private-object proof does not establish
+the shared COKit ABI or release-device acceptance.
+
+Current fully attested ordered source identities include the KDF/ODF/ODS
+corrections, shared Writer input-owner restoration and strengthened regressions:
+iOS `d616c68e86df79094d2bb10abf7518de0bcb8c5f` and Android
+`22f06f84841aebe63f4d2d2c72a9ea24cf9c7375`; patch `0016` SHA-256 is
+`81a2225a4656d5ee92fc3823d1ec77c8fc2c3c2f2c861472e7cae7931b949561`
+(1,052,973 bytes; 123 unique source paths). The entire isolated
+iOS host source matches the final ordered stack. Earlier d83/ead910/45f5 and
+f40/eb50731/7b8bca4 source identities and their evidence remain historical. Repository
+fixtures and the encrypted-XLS producer remain unchanged. Generated ciphertext
+has random document IDs/salts and therefore different cross-run hashes; each
+import asserts that its own original ciphertext is unchanged.
+
+ODF tests exposed a genuine transport defect: the storage factory dropped the
+private budget property. Even an actual `content.xml` read recorded no expanded
+work. One-property forwarding fixes the four genuine ODF cases, retaining the
+accounting assertion and adding a valid one-byte rejection ceiling. Original
+fixtures and failed attempts are preserved. All 19 focused repository contracts
+pass. The first full verification failed at a stale 108-file inventory assertion;
+the exact expected count is now 109 with factory-path and uniqueness assertions.
+Full verification after that test-only reconciliation passes 1,143/1,143 tests
+in 99 files and all downstream checks. The failed attempt remains retained.
+
+The unsigned host runtime closure completed with empty signing/provisioning
+identities and its bootstrap resources present. Both the upstream XLSX control
+and required budgeted post-import spill now pass with unchanged assertions.
+The earlier loading failures remain preserved; the successful changed setup
+does not isolate their exact cause. Genuine COKit password isolation passes
+all twelve same/different-URL checks, and encrypted XLS/XLSX admission and
+cell-limit rejection pass for both fixtures. These are host proofs only.
+
+The bounded Agile experiment first exposed a separate bridge compatibility
+defect: compound preflight treated minimum FAT coverage as a maximum, rejecting
+the pinned valid MSO2013 encrypted DOCX. The bridge now accepts surplus FAT
+sectors while retaining only physical-sector entries and validating every
+table, padding, chain, ownership and DRM boundary. Thirty-five structural
+cases, fourteen existing Office preflight fixtures, all six upstream encrypted
+PPT/PPS fixtures and 21 focused repository contracts pass. A test-setup failure
+is retained; the unchanged final deadline control again uses a valid source.
+
+After that correction, the actual public Agile baseline opens and finds its
+expected text. The negative control returns exact `processingTimeout` after
+12,487.431 ms against the predeclared 1,000 ms cap plus 250 ms scheduling grace.
+The first pre-baseline failure and second late-return result are both retained,
+with unchanged input hashes. The actual runtime and four typed exports load
+with `RTLD_NOW`, and no concurrent heavy task was present in the recorded
+preflight. This is a demonstrated late host return, not device performance
+acceptance or general worst-case proof. Explicit owned-budget propagation now
+retains the same original policy through the encryption service, both Agile
+derivations, Standard iterations and hash iterations. Genuine hash tests pass
+56/56 and crypto tests pass 10/10. The first crypto run's AES-192 compatibility
+failure occurred before any budgeted call: the upstream encryption-only helper
+supplied an unpadded 24-byte key. The test now independently wraps a valid padded
+key and checks exact expected HMAC recovery with fresh, plaintext-empty legacy
+and budgeted consumers. No production encryption logic changed. Failed runtime
+and compile-only attempts remain preserved; this test is key/HMAC-value recovery,
+not an AES-192 document payload/integrity proof.
+
+Final bounded attempt 3 opens the same valid upstream Writer baseline and finds
+its expected text, then returns exact `processingTimeout` in 1,000.725 ms within
+the unchanged 1,000 + 250 ms criterion. Actual rebuilt KDF dependencies are bound
+in the evidence; all 64 relevant old public host exports remain present. This
+closes the focused late-host finding, not general worst-case, deterministic
+second-pass interruption, mobile ABI or device-performance acceptance. There is
+no attempt 4. At that preceding stage, all 27 targeted repository contracts and
+complete verification pass. The retained pre-ODF-correction host Office matrix passed DOC and DOCX, then
+stopped on ODT with typed import failure. Direct COKit controls open ODT
+without a budget, but both default and finite-budget loads fail with typed
+`InputOutput`. A genuine Sfx storage-before-`IsStorage` regression reproduces
+the blanket cached-storage policy rejection (one case, expected failure).
+The two-file correction authenticates the original shared policy and exact weak
+storage identity, including descriptor replacement/removal, terminal/error
+priority, trusted inner-package transfer and explicit close cleanup. It rejects
+the legacy unbudgeted version-extraction path. All 29 focused repository
+contracts and all nine genuine Sfx cases pass. The unchanged one-byte expansion
+ceiling now fails during version-list package inspection at storage acquisition;
+the test requires exact `IOException` and `ExpandedBytes`, rather than waiting
+for a later member read. The earlier eight-of-nine run and invalid-selector
+setup failure remain preserved. All eight relevant old host Sfx exports remain.
+All six fresh ordinary/default/finite-budgeted DOCX/ODT controls pass with
+unchanged runtime and fixture identities. A nested-sandbox setup restriction
+prevented an earlier control launch; no document executed in that attempt. The
+reviewed host-only escalation retains the harness's own no-network and
+owner-home-write sandbox. The retained pre-ODS-correction matrix passes DOC/DOCX/ODT/RTF,
+then terminates during ODS loading: an uncaught UNO exception in noexcept
+document teardown masks the original load failure. Complete logs and all
+runtime-library identities remain retained; no lifecycle result is claimed.
+That matrix does not establish a final source freeze. Hidden setters and the wholesome encrypted-inner
+transition have source review only, not dedicated runtime acceptance.
+The failed matrix and all control outputs remain retained. Affected native
+rebuilds, consumer/device binding and external approvals remain required; old
+native binaries and source-specific results are not relabelled current.
+The excluded host-harness change preserves inherited `HOME`, retains
+temporary profile/cache paths and denies owner-home writes. Its four sandbox
+boundary probes and the earlier combined full verification pass. The host tests
+reuse the genuine full service registry; no heavy workloads run concurrently. No device
+has been used and no release gate is promoted.
+
+The ODS failure was a genuine sequential-component lifetime conflict: the first
+component sealed the original policy before later components could attach it.
+One existing Calc import owner now spans the complete load and postprocessing.
+Cleanup uses a hidden, non-creating cached-storage identity peek instead of
+authenticated storage acquisition in a noexcept destructor. Three genuine
+shared-service Calc cases and three fresh ordinary/default/finite-budgeted ODS
+controls pass, including exact retained quota and low-LiveCells rejection.
+
+A stronger real Writer model teardown regression then exposed retained storage
+and policy owners in the module-singleton Reader. A per-call scope guard restores
+all five original input owners on normal, early-failure and exception exits.
+All ten genuine Sfx cases pass, including immediate weak-owner release in five
+teardown conditions without event pumping. Five instrumented real SwReader
+orchestration cases and the unchanged genuine DOC RC4 budget case pass 6/6;
+same-reader recursion, independent readers, direct input, setup failure and
+read exceptions preserve identities, counters, resource limits and first outcome.
+The instrumented Reader is not XML parser/model proof. Its first setup run
+failed five cases because the focused test registry lacked the ODT revision-list
+service; adding the existing xmloff component fixes setup without weakening
+production checks or assertions. All earlier runtime and compile-only failures
+remain preserved. Twenty-eight final targeted repository contracts pass.
+
+The changed-runtime final host matrix passes 38 renderer fixtures, 150
+Writer/Calc/Impress open-render-close cycles, 12 password-isolation checks and
+six external encrypted PPT/PPS cases. All actual library/source/metadata
+bindings are identical before and after. Original fixture hashes remain valid.
+The deny-network sandbox prevents successful access; it does not prove zero
+attempted sockets. This is host evidence, not exact-RC mobile/security/performance
+acceptance. Fresh corresponding source, affected native successors and
+consumer/device binding are next; the 42 gate states and external holds do not change.
+
+Evidence: `.artifacts/repository-hygiene/current/verify-writer-owner-20261003-h.log`
+and `.artifacts/engine-linked-host-successor-20261002-a`; the concise current
+checkpoint records exact hashes, attempt scopes and remaining actions.
+
+## Historical successor preflight and verification hold — 2026-09-25
+
+The current uncommitted source is newer than the 21 September parser snapshot
+described below. Successor patches `0016` (document/import/viewer hardening) and
+`0017` (fontconfig host-tool compatibility) now form part of the checked iOS
+device/Simulator and Android source orders. Clean source-stack application,
+metadata attestation, and corresponding-source-bundle checks pass. The
+working-tree npm boundary passes at 350 files, 521,245 packed bytes and
+2,493,654 unpacked bytes. These are **prebuild checks**, not a frozen successor
+package, linked engine regression, native runtime, clean consumer, or device
+acceptance result. The frozen 354-file Package F archive and core SBOM retain
+their original hashes; historical Candidate P and its sealed evidence are not
+relabeled as the current source.
+
+The disposable signing-test fixture passed 14/14 outside the sandbox under
+test-only approval; nothing was production-signed. An isolated Android
+integrated-evidence test passed 3/3, but two attempted full `corepack yarn
+verify` runs ended without a reported test assertion and **do not count as a
+full-suite pass**. During the second attempt macOS recorded the external SSD's
+USB/APFS disk disappearing at 15:15:53 BST and remounting shortly afterward.
+The first interruption remains unexplained. Write-heavy build and full-suite
+work is paused pending a stable SSD connection; the older retained Calc host
+workdir also uses Curl 8.14.1 and cannot prove the successor source, which pins
+8.21.0. No new engine ABI, device matrix, gate pass, commit, push, or publication
+is claimed. The concise current handoff is
+`.artifacts/repository-hygiene/current/RELEASE_STATE_CURRENT.json`; complete
+interrupted logs are beside it as `verify-successor-patch-stack-20260925-{a,b}.log`.
+
+## Historical working-source parser fix and reader prerequisite — 2026-09-21
 
 The working source now differs from frozen F in four npm-included files.
 A pre-existing dangling `string_view` in structured table-column parsing is
@@ -1029,8 +1242,11 @@ as `UNSIGNED_NON_PUBLISHABLE`; signatures live only in the separate overlay.
 The publication-facing draft note is `.github/releases/1.0.0-rc.1.md`. It is
 excluded from the npm package so it can be reconciled with final exact-current
 evidence without changing the frozen 354-file archive. The npm-included
-`docs/RELEASE_NOTES_1.0.0_RC1.md` remains unchanged historical candidate
-content and is not the GitHub publication note.
+`docs/RELEASE_NOTES_1.0.0_RC1.md` is the reviewed working successor draft,
+not the GitHub publication note or an immutable artifact. Its corrected claims
+require future successor package/SBOM/consumer binding; they do not requalify
+historical binaries. The sealed Package F archive retains its original notes
+at SHA-256 `be65fbf11ab4246f96fe3c645e438c16553ce60bebd6cad36c2d809fc9a25f8a`.
 
 After the exact RC commit, final manifest, signed overlay, and complete asset
 ledger are approved, configure GitHub authentication and run:

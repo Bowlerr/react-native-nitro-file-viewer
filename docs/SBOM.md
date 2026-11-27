@@ -17,7 +17,8 @@ The core SBOM records:
 
 - the npm package identity, MIT licence, repository, version, and archive hash;
 - React, React Native, and Nitro Modules as host-supplied peer requirements;
-- Android CommonMark 0.29.0 as the required BSD-2-Clause Gradle runtime; and
+- Android CommonMark 0.29.0 and its GFM tables extension 0.29.0 as the
+  required BSD-2-Clause Gradle runtime; and
 - Android `nitro-file-viewer-pdfium-runtime` 1.0.0-rc.1 as the required
   MIT/BSD-3-Clause/Apache-2.0 native runtime, including its exact AAR SHA-256,
   PDFium source revision, binary build revision, release tag, and attestation;

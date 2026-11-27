@@ -1,321 +1,105 @@
 # Performance budgets
 
-Performance is measured on release builds using representative low- and
-mid-range physical devices. Debug numbers are diagnostic only. A published
-threshold passes only when three consecutive runs pass on each required device
-class; medians do not hide a single run above the hard limit.
+Measure Release builds on representative low-/mid-range physical hardware. Debug, emulator, synthetic-swipe and ready-only memory samples are diagnostics. A published threshold requires three consecutive passes for every required renderer/device class; a median cannot hide one hard-limit failure. Bind the exact package, native runtime, fixture, built/installed app and tool identities.
 
-| Metric                                   |                Initial target |
-| ---------------------------------------- | ----------------------------: |
-| JS-thread blocking per imperative call   |                        < 4 ms |
-| First progress event after source change |                      < 100 ms |
-| First PDF page, 10 MB local file         |                      < 750 ms |
-| First text viewport, 5 MB UTF-8 file     |                      < 350 ms |
-| First CSV/TSV viewport, 100k rows        |                    < 1,000 ms |
-| Cached page/slide navigation             |                      < 100 ms |
-| Steady scrolling                         |              55+ FPS at 60 Hz |
-| Cancellation acknowledgement             |                      < 100 ms |
-| Native render cache                      | <= configured `maxCacheBytes` |
+| Initial metric | Limit |
+| --- | ---: |
+| JS-thread blocking per imperative call | <4 ms |
+| First progress event after source replacement | <100 ms |
+| First PDF page, 10 MB local file | <750 ms |
+| First TXT viewport, 5 MB UTF-8 | <350 ms |
+| First CSV/TSV viewport, 100k rows | <1,000 ms |
+| Cached navigation | <100 ms |
+| Steady 60 Hz scrolling | 55+ FPS |
+| Cancellation acknowledgement | <100 ms |
+| Native render cache | <= configured `maxCacheBytes` |
 
 ### 1.0 renderer-family acceptance budgets
 
-The standard Office scenarios are a Writer document no larger than 5 MiB and
-50 laid-out pages, a Calc workbook no larger than 10 MiB and 100,000 used
-cells, and an Impress document no larger than 10 MiB and 100 slides. The
-standard PDF scenario is a visually populated 10 MiB, 100-page document. Test
-fixtures must exercise real visible content; padding an otherwise small file
-does not qualify.
+Use visibly populated fixtures: Writer <=5 MiB/50 laid-out pages; Calc <=10 MiB/100,000 used cells; Impress <=10 MiB/100 slides; PDF 10 MiB/100 pages. Padding a small file does not qualify.
 
-| Metric                                       | PDF/text/delimited limit | Writer limit | Calc limit | Impress limit |
-| -------------------------------------------- | -----------------------: | -----------: | ---------: | ------------: |
-| Cold source-to-ready                         |                 1,000 ms |     3,000 ms |   4,000 ms |      3,000 ms |
-| Warm source-to-ready                         |                   600 ms |     1,500 ms |   2,000 ms |      1,500 ms |
-| Search to final result                       |                 1,000 ms |     1,000 ms |   1,500 ms |      1,000 ms |
-| Cached page/sheet/slide navigation           |                   100 ms |       150 ms |     200 ms |        150 ms |
-| First visible tile after navigation          |                   250 ms |       350 ms |     400 ms |        350 ms |
-| UI-thread stall caused by viewer work        |                   100 ms |       100 ms |     100 ms |        100 ms |
-| 60 Hz interaction frame rate                 |                 >=55 FPS |     >=55 FPS |   >=55 FPS |      >=55 FPS |
-| Frames over 16.67 ms                         |                     <=5% |         <=5% |       <=5% |          <=5% |
-| Peak viewer-attributed resident-memory delta |                <=192 MiB |    <=512 MiB |  <=512 MiB |     <=512 MiB |
-| Post-close retained delta after 10 seconds   |                 <=24 MiB |     <=32 MiB |   <=32 MiB |      <=32 MiB |
+| Metric | PDF/text/delimited | Writer | Calc | Impress |
+| --- | ---: | ---: | ---: | ---: |
+| Cold source-to-ready | 1,000 ms | 3,000 ms | 4,000 ms | 3,000 ms |
+| Warm source-to-ready | 600 ms | 1,500 ms | 2,000 ms | 1,500 ms |
+| Search to final result | 1,000 ms | 1,000 ms | 1,500 ms | 1,000 ms |
+| Cached page/sheet/slide navigation | 100 ms | 150 ms | 200 ms | 150 ms |
+| First visible tile after navigation | 250 ms | 350 ms | 400 ms | 350 ms |
+| Viewer-caused UI-thread stall | 100 ms | 100 ms | 100 ms | 100 ms |
+| 60 Hz interaction | >=55 FPS | >=55 FPS | >=55 FPS | >=55 FPS |
+| Frames over 16.67 ms | <=5% | <=5% | <=5% | <=5% |
+| Peak viewer-attributed resident delta | <=192 MiB | <=512 MiB | <=512 MiB | <=512 MiB |
+| Retained delta 10 s after close | <=24 MiB | <=32 MiB | <=32 MiB | <=32 MiB |
 
-The standard Impress threshold applies to a representative text-led deck, not
-to every possible 100-slide presentation. The deterministic standard fixture
-contains 100 visibly populated slides, four text boxes per slide, Unicode text,
-and a unique final-slide search marker. Its canonical artifact is 262,282 bytes
-with SHA-256
-`a881077ab5b979c73ce328ebea04cf58ca9aa96b5f457f952c82cb4414ffc0d5`.
-The generator normalizes ZIP timestamps, relationship IDs, shape creation IDs,
-slide creation IDs, and archive entry order; two isolated generations must be
-byte-for-byte identical. A separate 286,227-byte complex-object stress deck
-(SHA-256
-`ec4e198231b1077d2ba5403a057045688a95160bc3065d37439b563fcdfe2184`)
-retains 99 tables and 100 notes pages. It uses explicit 4,000 ms cold and
-3,500 ms warm diagnostic ceilings and cannot be substituted for the standard
-fixture when publishing the 3,000/1,500 ms threshold.
+The standard Impress fixture is text-led: 100 visible slides, four text boxes each, Unicode and a unique final-slide search marker. Canonical size is 262,282 bytes, SHA-256 `a881077ab5b979c73ce328ebea04cf58ca9aa96b5f457f952c82cb4414ffc0d5`. Two isolated generations must match after normalizing ZIP timestamps/order and relationship, shape and slide IDs. The separate 286,227-byte stress deck (`ec4e198231b1077d2ba5403a057045688a95160bc3065d37439b563fcdfe2184`) has 99 tables/100 notes pages and diagnostic cold/warm ceilings of 4,000/3,500 ms. It cannot replace the standard fixture or redefine its 3,000/1,500 ms limits.
+
+After 50 open/render/close cycles, require no surviving project session/store, crash, ANR or watchdog termination; retained memory <=32 MiB above the first warmed-and-closed cycle and least-squares growth <=1 MiB/cycle. Cache bytes must stay within the configured cap; temporary bytes must return to baseline after final close.
+
+Source replacement/cancellation must detach the obsolete view within 100 ms, suppress all stale ready/result events and remove its temporary store within 10 seconds. Background/foreground and memory-pressure tests must restore position without reopening the source and reduce regenerable caches to the configured pressure target within five seconds.
+
+Every provider needs cold open, first viewport, peak resident memory, search, measured scrolling/navigation frames, cancellation, cleanup and source-complexity results, repeated before/after optimization. A smaller fixture, emulator result, synthetic gesture or ready RSS/PSS snapshot is not peak sampling or physical-device FPS evidence.
 
 ### Current physical-iPhone Office diagnostic
 
-On 2026-08-27, a Release build on a physical iPhone 12 running iOS 18.5
-produced the following source-stage measurements. The standard and stress
-fixtures both met their respective limits in the focused runs:
+This heading preserves the original anchor; the results are historical, not a current-candidate pass. The 2026-08-27 Release diagnostic on iPhone 12/iOS 18.5 recorded cold/warm source-to-ready milliseconds: Writer 666.51/295.85, Calc 1,085.43/506.64, standard Impress 1,430.21/541.15 and stress Impress 3,567.47/2,798.77. Complex import dominated the stress case; removing close-time trimming did not improve it and was reverted.
 
-| Family and phase      | Source-to-ready | Preflight | Engine init | LibreOffice open |   Search |
-| --------------------- | --------------: | --------: | ----------: | ---------------: | -------: |
-| Writer cold           |       666.51 ms |         — |           — |                — |        — |
-| Writer warm           |       295.85 ms |         — |           — |                — |        — |
-| Calc cold             |     1,085.43 ms |         — |           — |                — |        — |
-| Calc warm             |       506.64 ms |         — |           — |                — |        — |
-| Impress standard cold |     1,430.21 ms |  88.44 ms |   540.38 ms |        756.29 ms | 34.63 ms |
-| Impress standard warm |       541.15 ms |  87.46 ms |     0.01 ms |        405.88 ms | 21.97 ms |
-| Impress stress cold   |     3,567.47 ms | 157.14 ms |   491.89 ms |      2,868.82 ms | 97.58 ms |
-| Impress stress warm   |     2,798.77 ms | 150.72 ms |     0.03 ms |      2,603.43 ms | 74.97 ms |
-
-The phase split shows that complex-deck import inside LibreOffice, rather than
-JavaScript or preflight, dominates the stress result. Removing close-time
-engine trimming did not improve the warm import time and was reverted.
-
-An app-scoped Activity Monitor trace of the complex-deck scenario contains 17
-samples over 20.35 seconds. The analyzer reports a 173.08 MiB peak physical
-footprint, 172.55 MiB while the viewer remained open, and a 380.80 MiB peak
-resident size, below the 512 MiB Office ceiling. A Time Profiler capture also
-attributes the dominant work to the native LibreOffice worker; sampled
-JavaScript and main-thread work were small by comparison. The trace, raw
-exports, and reproducible analyzer are under
-`.artifacts/performance/ios-time-profiler-candidate-i-20260827-a`.
-
-These are physical-device diagnostics, not the final published-threshold
-acceptance record. Fixture canonicalization and later source changes require a
-new exact packed candidate, three consecutive four-family runs, peak and
-post-close memory capture for every family, measured frame performance, and the
-remaining 50-cycle lifecycle matrix.
-
-The 50-cycle lifecycle run has additional hard limits: no surviving project
-session or temporary store, no crash/ANR/watchdog termination, final retained
-memory no more than 32 MiB above the first warmed-and-closed cycle, and a
-least-squares retained-memory slope no greater than 1 MiB per cycle. Cache
-bytes must never exceed the configured cap. Temporary bytes must return to the
-pre-run baseline after the final close.
-
-Cancellation and source replacement must detach the obsolete view within 100
-ms, suppress every stale ready/result event, and clean its temporary store
-within 10 seconds. Background/foreground and memory-pressure runs must restore
-the current position without reopening the source and must reduce regenerable
-cache bytes to the configured pressure target within five seconds.
-
-Every format provider must report cold open, first viewport, peak resident
-memory, search latency, scroll/navigation frame rate, cancellation, cleanup,
-and source size/complexity. Measurements must be repeated before and after
-optimization. A smaller synthetic check does not prove a large-format budget.
-Ready PSS/RSS snapshots, synthetic swipes, and emulator results are useful
-diagnostics but cannot substitute for peak sampling and measured frame times
-on physical devices.
+The app-scoped trace had 17 samples over 20.35 seconds, with 173.08 MiB peak physical footprint and 380.80 MiB peak resident size. Native LibreOffice work dominated the sampled trace. Retained raw exports/analyzer are under `.artifacts/performance/ios-time-profiler-candidate-i-20260827-a`. Fixture canonicalization and later source changes require a new exact packed candidate, three consecutive four-family runs, peak/post-close memory for every family, real frame measurements and the remaining 50-cycle matrix. Those requirements are still open.
 
 ### Required device and run matrix
 
-- iOS 15.1 floor device or the oldest supported hardware available, plus one
-  current iPhone/iOS combination.
-- Android API 24 low-range hardware, one representative middle API/device,
-  and the latest supported API on current mid-range hardware.
-- Exact non-debuggable `1.0.0-rc.1` binaries with their hashes recorded.
-- Three consecutive passing runs per renderer family, device class, and
-  published threshold after a reboot/thermal-state check.
-- Cold runs clear only this application's process/cache state; warm runs reuse
-  only documented in-app caches. No unrelated device state is modified.
+- iOS 15.1 floor device or oldest supported hardware available, plus a current iPhone/iOS combination.
+- Android API 24 low-range hardware, a representative middle API/device, and latest supported API on current mid-range hardware.
+- Exact non-debuggable candidate binaries and installed hashes. Historical `1.0.0-rc.1` evidence does not qualify another RC.
+- Three consecutive passes per renderer family, device class and published threshold after reboot/thermal-state checks.
+- Cold runs reset only this app's process/cache state; warm runs reuse only documented in-app caches. Do not alter unrelated device state.
 
-The ordinary four-ABI Android Release example is built with optimized R8 and
-resource shrinking enabled. On 2026-08-11 that build produced a 76,078,265-byte
-APK, retained all four pinned Pdfium and project JNI libraries, passed the
-56-entry ZIP / 28-entry 64-bit ELF 16 KB alignment gate, and preserved the
-name-bound `PdfiumNative` class according to the generated R8 mapping. This is
-packaging evidence, not a device performance result and is not directly
-comparable to the fixture-bearing single-ABI emulator APK below.
+R8/resource shrinking, retained native libraries, 16 KiB alignment, runtime verification and successful builds are packaging facts, not device performance passes.
 
 ## Current exact-source Android cancellation diagnostic
 
-On 2026-08-22, the repository collector ran the same five-launch scenario set
-on the dedicated API 35 arm64 Nitro emulator against the current curl 8.21.0
-runtime. The collector now stream-hashes both the local and installed APK, so
-engine-bearing apps larger than its former 256 MiB subprocess buffer do not
-cause evidence collection to fail. It also retains every individual run in a
-mode-0600 JSON record and binds that record from the Markdown summary.
+This anchor also names a historical diagnostic. On 2026-08-22 the API 35 arm64 emulator produced cancellation outliers of 220.84 ms and an earlier 284.07 ms because acknowledgement waited for renderer/store teardown on the main thread. The source fix invalidated the generation, detached the obsolete view, queued teardown and acknowledged immediately.
 
-The first raw-data run used 370,249,504-byte APK SHA-256
-`dc253c65b33e6e7cc43e28bcaa767fde9c10c9e09eab4867dd7d4bb3143e3b9a`.
-Four cancellation observations were below 100 ms, but the fifth reached
-220.84 ms, reproducing a 284.07 ms outlier from the immediately preceding
-summary-only run. The Android viewer acknowledged cancellation only after
-full renderer and temporary-store teardown on the main thread.
+The rebuilt 370,249,504-byte Release APK (`9e3940bc140df43d4d6f430558fb18645a73200d8008604af954a94d5b3826e3`) recorded five acknowledgements at 21.81-63.41 ms (35.61 ms median). TXT/CSV/PDF initial timings stayed below their limits, but several synthetic-swipe jank results exceeded 5%. The collector now stream-hashes large local/installed APKs and retains each run in mode-0600 JSON. Raw/report/before-change hashes remain in the offline full text under the original `.artifacts/performance/android-release-api35-rc1-current-20260822-*` names.
 
-The viewer now invalidates the load generation and detaches the obsolete view,
-queues full renderer cleanup for the next main-loop turn, and emits the typed
-`CANCELLED` acknowledgement immediately. The rebuilt non-debuggable Release
-APK is 370,249,504 bytes with SHA-256
-`9e3940bc140df43d4d6f430558fb18645a73200d8008604af954a94d5b3826e3`;
-it passes no-network/private-service and 27-library 16 KiB ZIP/ELF gates. All
-five post-change cancellation observations were below 100 ms at
-21.81–63.41 ms (35.61 ms median). The TXT, CSV, and PDF open/search timings
-also stayed below their initial latency limits, while emulator synthetic-swipe
-jank remained above 5% in several cases and is not accepted as physical FPS
-evidence.
-
-Post-change report:
-`.artifacts/performance/android-release-api35-rc1-current-20260822-cancel-ack.md`
-(SHA-256
-`c56a8d72f62f9e9962602624699756c48e50d264caec1e7630373f64331aaa96`).
-Raw evidence:
-`.artifacts/performance/android-release-api35-rc1-current-20260822-cancel-ack.json`
-(SHA-256
-`0ea39bbcac74dfd1e904a1e10e92b2c686a5fcf7fd5eb77e90b6ddfe67368c63`).
-The before-change raw record is
-`.artifacts/performance/android-release-api35-rc1-current-20260822-repeat.json`
-(SHA-256
-`2465370b6ac9c088dc9b7566c132911b5bf5e51997a881d1e830ad09bd4e7afb`).
-
-This validates the Android acknowledgement ordering and collector fix on one
-emulator. It does not satisfy the physical low-/mid-range device set, Office
-families, peak/retained memory, real frame performance, or three-consecutive-
-run publication gates.
+This proves acknowledgement ordering and collector behavior for that emulator/artifact only: it closes no physical low-/mid-range, Office, peak/retained-memory, real-frame or three-run publication gate.
 
 ## Historical diagnostics
 
-The [release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/RELEASE_REPORT.md#archived-performance-diagnostics)
-preserves the August 11 emulator, August 13 physical-device, and August 14
-React/Perfetto measurements. They are historical diagnostics, not current
-release-budget passes; all acceptance criteria above remain required.
+The full guide points to a separate release-report history for August 11 emulator, August 13 physical and August 14 React/Perfetto measurements; copying the guide does not preserve those separate measurements. It also describes later source-bound host/unit/build records. These are not current release-budget passes. In particular:
+
+- The 2026-08-26 lifecycle/search/callback unit/host ledger and 95-test Android JVM run are source-bound unit evidence, not physical rapid-search, teardown, leak or memory proof.
+- The exact-candidate-P performance APK was installed and hash-matched on a physical Pixel, but its 50-cycle collector had not run; installation proves no timing, frame, memory, cleanup or threshold result.
+- Host Writer/Calc/Impress 50-cycle measurements do not replace the physical mobile matrix.
+- Runtime/app sizes and a diagnostic executable strip are not signed download/installed-size budgets or isolated package overhead. Pruning filters/fonts/registries/resources needs the complete physical fixture suite first.
 
 ## Running the repository collector
 
-The opt-in harness and collector implementation are repository-only. From a
-full checkout, generate the private fixtures, build an arm64 Release APK with
-the absolute fixture directory supplied to `benchmarkFixturesDir`, and run the
-collector:
+The opt-in harness, generators and collector are repository-only. From the matching full checkout, generate private fixtures, build a Release arm64 APK with the exact absolute fixture directory, then collect:
 
 ```sh
 corepack yarn prepare:android-performance-fixtures
-
 cd example/android
 ./gradlew :app:assembleRelease --no-daemon --console=plain \
   -PreactNativeArchitectures=arm64-v8a \
   -PbenchmarkFixturesDir=/absolute/project/.artifacts/performance/android-fixtures
 cd ../..
-
 corepack yarn evidence:android-performance \
-  --serial emulator-5554 \
-  --runs 5 \
+  --serial emulator-5554 --runs 5 \
   --apk example/android/app/build/outputs/apk/release/app-release.apk
 ```
 
-The generated local report is retained under `.artifacts/performance` and binds
-the results to the installed/local APK hashes without recording source paths,
-file names, document text or search queries.
+That example is diagnostic emulator collection; choose the required physical target for acceptance. Retain `.artifacts/performance` reports and raw individual runs bound to both installed and local APK hashes. Collection must not record source paths, filenames, document text or search queries. Keep content-free diagnostics and exact fixture identities.
 
-The Android PDF foundation uses a RecyclerView, a single renderer executor,
-recycled page views, a bounded bitmap LRU, and the pinned Pdfium C runtime in a
-permissionless worker. JNI returns only bounded metadata/text/geometry and
-renders directly into Android bitmaps; document bytes never traverse JS or
-Binder. Its 1x-4x zoom path grows only
-the virtualized row geometry, applies focal horizontal offsets with image
-matrices, reuses cached pixels during an active pinch, and commits a
-cache-budgeted sharp render when the gesture ends. Release-emulator zoom/pan
-evidence predates the Pdfium switch and is not a physical-device frame-time or
-peak-memory result.
-iOS delegates PDF viewport behavior to PDFKit.
+Implementation boundaries explain what to measure, not what already passed:
 
-CSV/TSV parsing is streaming and writes length-prefixed rows into a private disk store. The in-memory index contains row offsets rather than cell objects. Both platforms draw a two-dimensional grid directly and request only visible rows through bounded caches, so cell count does not translate into a view hierarchy or JavaScript payload. Parsing, search, and row reads run away from the UI thread; lifecycle generation checks prevent stale results from replacing a newer source.
+- PDF uses native virtualized views and a bounded renderer/cache; Android parsing is in a permissionless worker and iOS uses PDFKit. Historical zoom/pan emulator results predate the Pdfium switch.
+- CSV/TSV streams into a private disk store with offset-only indexes and visible-cell native grids. TXT >=2 MiB uses off-thread, disk-backed pages and `maxCacheBytes`; neither design establishes large-file physical latency/FPS.
+- Office work is serialized natively; document models/pixels do not traverse JS. Android has a byte-bounded multi-tile LRU. iOS has per-tile limits/purge behavior; a measured global `CATiledLayer` ceiling remains open.
+- Generation checks and latest-wins search/barriers reject specific generation-bound search/render completions; view detachment is immediate and native destruction is serialized. Same-URI/untagged reload handling and physical lifecycle correctness remain unproved. Android retained-close work is bounded to one worker plus 16 queued sessions; batched sheet/slide metadata reduces calls. Unit/build coverage is not rapid-search, concurrent teardown, background/foreground or leak profiling.
+- Background/pressure purge retains the active position/model and rejects late worker completions. Repeated physical cycles and peak/post-close measurements are still required.
 
-TXT files below 2 MiB retain the single native text-control path. Larger TXT
-files are decoded off the UI thread into bounded, length-prefixed UTF-8 pages;
-only page offsets remain in the model, and reusable iOS/Android native views
-load visible pages through caches capped by `maxCacheBytes`. Page-aware search
-also remains native and off the UI thread. This is structural evidence for
-bounded memory, not proof of the 5 MB physical-device latency/FPS budget.
+Keep normal release engine debug sections separate for symbolication. Default iOS assembly strips DWARF while retaining executable code/global link symbols; `NITRO_FILE_VIEWER_KEEP_ENGINE_DEBUG_SYMBOLS=1` is a source-build symbolication option, not the ordinary dependency download.
 
-Both platform viewers now purge those regenerable caches during backgrounding
-and native memory pressure while retaining the active document, position and
-search/navigation model. Android's threshold policy is unit-tested, and both
-platforms use cache generations to reject late worker completions after a
-purge. Foreground restoration and listener teardown compile in fresh Release
-device-SDK builds. This is lifecycle design/build evidence; repeated
-background/foreground cycles, peak RSS/PSS, and leak behavior still require
-physical-device profiling.
+## Offline full text
 
-The selected LibreOfficeKit adapter uses direct tiled rendering on native workers. Only visible tiles are requested; decoded pixels remain native and no document model or bitmap is base64-encoded or serialized through JSI. Android uses a byte-bounded bitmap LRU. iOS transfers tiles into Core Graphics without a Swift-side pixel copy, applies a hard per-tile ceiling and purges on memory pressure; proving a global `CATiledLayer` cache ceiling remains a release gate.
-
-The implemented C++ bridge enforces overflow-safe tile geometry and a hard
-per-tile byte ceiling before allocation. It serializes every Office/document
-operation behind one native mutex and exposes owned pixel buffers through a C
-ABI. The Swift and Kotlin views add visible-area scheduling, stale-generation
-rejection and platform memory-pressure cleanup; the Android view additionally
-provides an explicit bounded multi-tile LRU.
-
-The lifecycle sweep gives both Office sessions a ticketed latest-wins search
-coordinator: one native search may be in flight, only the newest same-epoch
-replacement is retained, and epoch barriers keep clear-search and speaker-note
-changes in FIFO order. Writer selection clearing is coalesced with the retained
-search instead of queuing one native clear per keystroke. Swift and Kotlin unit
-tests exercise replacement, follow-up drain, hard reset, cancellation, queued
-barriers, and barriers that arrive while a search is in flight. iOS provider
-events weakly identify their session, `close()` clears the event graph, closes
-UIKit surfaces immediately, and serializes native document destruction off the
-main thread.
-Android bounds retained remote-close work to one worker plus sixteen queued
-sessions with a best-effort nonblocking fallback. Its worker protocol now
-fetches named worksheet metadata in batches of 32 and unnamed slide metadata
-in batches of 1,024: the configured maxima require 16 Binder calls for 512
-sheets and 10 calls for 10,000 slides instead of 1,024 and 10,000 individual
-name/info calls. Android unit tests and a fresh dual-architecture iOS Release
-consumer build pass. A current macOS host-runtime run also passes 50 independent
-open/render/close cycles for Writer, Calc, and Impress: peak RSS growth is at
-most 4,538,368 bytes and least-squares RSS slope is at most 93,846 bytes/cycle,
-well below the predeclared 32 MiB and 1 MiB/cycle limits. Physical rapid-search
-latency, simultaneous-viewer teardown, 50-cycle leak, and memory-growth
-profiling remain required.
-
-The focused current-source lifecycle/search/callback evidence is retained at
-`.artifacts/lifecycle-search-callback-validation-20260826-a`; its replayable
-evidence-tree ledger has SHA-256
-`6bbaae9bec36a967eeaeca67813be639058f0bd11bf4214e195ba3e2f31f76ba`.
-It binds the complete Swift native suite, seven focused Kotlin coordinator
-tests, ten Node lifecycle/render-identity regressions, the exact tested source
-hashes, and the commands used. This is host/unit evidence only and does not
-replace any of the open physical-device lifecycle or performance gates above.
-
-The exact-candidate-P Android arm64 performance host is separately retained at
-`.artifacts/performance/android-exact-p-performance-host-20260829-a`. Its
-373,247,986-byte side-by-side Release APK (`nitrofileviewer.example.performance`)
-has SHA-256 `ef7eb47f9024662b942107c22d70bae2de328f5eb62222d388676b4f84c5198a`;
-the static result has SHA-256
-`3cd47b57d0270b64d3c3de0e6776f76325e072ab9f1fbcfbb7e6dc2337f8f439`,
-and the 15-entry evidence ledger has SHA-256
-`533c60f06d469912a0298cb100293b77b58b289367166a5d53285a9f0f5b39cb`.
-The verified host accepts only six fixed fixtures and defines each requested
-run as exactly 50 cycles in one process with explicit ready, clear, unmount,
-fixture-cleanup, and cache-zero acknowledgements. The exact APK is installed on
-the selected physical Pixel and its installed base APK stream-hash matches, but
-the lifecycle collector has not run. It therefore supplies no device timing,
-frame, memory, cleanup, or threshold result and closes no physical gate.
-
-The separate full current-source Android JVM run is retained at
-`.artifacts/android-current-unit-validation-20260826-a`; all 95 tests across
-25 suites pass with zero failures, errors, or skips after all 45 Gradle tasks
-were forced to execute offline from the project-isolated SSD cache. Its
-replayable source/input/JUnit evidence ledger has SHA-256
-`7724a76e3ff5f83dc8241abc08ef269077f503e914cc7bad21da2352d92dddde`.
-This likewise remains host/unit evidence rather than a physical performance or
-lifecycle result.
-
-The current hardened, direct-linked iOS Release build establishes a size
-baseline, not a budget pass: the distributable external runtime is 782 MB
-instead of roughly 12 GB of unstripped build inputs (231 MiB as a compressed
-diagnostic archive); the clean unsigned current-source example app is 343 MB,
-its executable is 176 MB, and the unpruned engine resource tree is 148 MB. An
-earlier diagnostic executable strip reached 120 MB, but that operation has not
-been repeated on the current artifact and is not normal build output. Final
-download/installed-size budgets and any pruning decision require signed archive
-measurements plus the complete device fixture suite.
-
-The iOS runtime assembler strips archive DWARF sections for distributable
-developer artifacts while retaining code and global link symbols. Full engine
-debug sections are an explicit symbolication-build option and must be stored
-separately from normal dependency downloads.
+The corresponding-source packet must preserve `docs/PERFORMANCE.md` inside `NitroFileViewerLibreOfficeRuntime-<version>-build-support.zip`: **20,302 bytes**, SHA-256 `35e0b705ecc426a5bd1eef102071841ce95d7fc9fc31ab0fddd3dffb67bded01`. That full text retains the original phase tables, collector/architecture details and APK/report/ledger identities and locations. It does not bundle raw traces/reports or the separate release-report historical measurements. This npm guide does not include the repository-only tools or certify public availability of the companion packet. Obtain and verify the matching offline archive rather than depending on a private web link. All current device and publication gates remain unchanged.

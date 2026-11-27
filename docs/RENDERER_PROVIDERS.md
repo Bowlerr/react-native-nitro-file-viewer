@@ -1,9 +1,13 @@
 # Native renderer providers
 
 The package ships secure built-in PDF and text-family renderers plus a built-in
-LibreOfficeKit provider that activates only when a matching optional engine
-artifact is present. The provider boundary is deliberately below React Native:
-no document model, page bitmap, cell matrix, or password crosses JSI.
+LibreOfficeKit provider that activates only when a matching engine artifact
+is present. Normal 1.x native installation resolves it by default; Lite opts out.
+Large document models, page bitmaps and cell matrices remain native. The
+default native password prompt keeps the password out of JavaScript. Optional
+host UI submits passwords through `providePassword` and JSI; its temporary
+JavaScript string cannot be guaranteed fully zeroized. See the
+[password API](API.md) and [security caveat](SECURITY.md).
 
 ## Registration
 
@@ -60,12 +64,19 @@ identifier is atomic.
 - Call completion exactly once. Progress and completion may originate on any
   thread; session operations are dispatched on the main thread.
 
+Relative zoom is an additive opt-in: implement `NitroZoomableRendererSession`
+with applied `zoomState`, `zoomIn`, `zoomOut`, `resetZoom`, and
+`setZoomChangeListener`. Report applied gesture/part-change state too, and
+clear the listener on close. Existing `NitroRendererSession` and its event
+constructor are unchanged; a non-opt-in session keeps `setZoom` but does not
+advertise relative zoom state or report relative-command success.
+
 ## Packaging engine adapters
 
-The selected free LibreOfficeKit engine belongs in optional CocoaPods/Gradle
-artifacts so the core npm package remains small. The adapter itself is included
-but fails closed when the engine is absent. Engine binaries
-must be built from the audited source pin and ship with a matching SBOM,
+The selected free LibreOfficeKit engine belongs in separate CocoaPods/Gradle
+artifacts, resolved by default in 1.x so the core npm package remains small.
+The adapter itself is included but fails closed when the engine is absent.
+Engine binaries must be built from the audited source pin and ship with a matching SBOM,
 notices, and corresponding-source path. See the
 [LibreOffice engine integration](LIBREOFFICE_ENGINE.md) policy.
 

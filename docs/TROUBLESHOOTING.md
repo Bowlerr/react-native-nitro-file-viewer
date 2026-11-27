@@ -2,7 +2,11 @@
 
 ## The viewer reports `UNSUPPORTED_FORMAT`
 
-Check the [format matrix](FORMAT_SUPPORT.md). Office/OpenDocument formats currently require the selected LibreOfficeKit adapter and engine artifacts to be built and registered before the view opens. A matching extension alone is intentionally insufficient.
+Normal 1.x native installation resolves the matching LibreOffice runtime and
+registers its bundled provider automatically. Check the [format matrix](FORMAT_SUPPORT.md),
+Lite setting, and runtime/slice identity. A required native dependency that
+cannot resolve fails installation/build; consumers do not compile or manually
+register the default engine. A matching extension alone is insufficient.
 
 ## A local file is reported as corrupt
 
@@ -28,8 +32,8 @@ PDFium 154 binaries are built for API 23 and verified to import no API 26+
 3.0.4-alpha01: the reviewed binaries import `strtof_l@LIBC_O` and
 `strtod_l@LIBC_O` and fail to load at the package's API 24 floor. A Gradle
 checksum or provenance failure means the resolved AAR does not match the
-supported runtime; clear only that dependency from the consumer Gradle cache
-and resolve the exact public artifact again. Do not bypass the verifier or
+supported runtime. Resolve the exact pinned artifact from an approved source;
+the release-held candidate is not yet public. Do not bypass the verifier or
 raise the application's minimum SDK as a package workaround.
 
 ## Native methods are unavailable
