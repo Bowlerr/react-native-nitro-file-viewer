@@ -64,7 +64,7 @@ test('source package metadata pins the release candidate and supported React Nat
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   );
   assert.equal(SUPPORTED_REACT_NATIVE_PEER_RANGE, '>=0.82.1 <0.88.0');
-  const expectedVersion = '1.0.0-rc.2';
+  const expectedVersion = '1.0.0';
   assert.deepEqual(validatePackageManifest(manifest, expectedVersion), []);
   assert.deepEqual(
     validatePackageManifest(

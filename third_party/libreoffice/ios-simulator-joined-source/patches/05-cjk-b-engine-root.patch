@@ -1,0 +1,682 @@
+--- a/engine/vcl/quartz/SystemFontList.cxx
++++ b/engine/vcl/quartz/SystemFontList.cxx
+@@ -35,6 +35,118 @@
+ #include <quartz/salgdi.h>
+ #include <quartz/utils.h>
+ #include <sallayout.hxx>
++#ifdef IOS
++#include <comphelper/scopeguard.hxx>
++#include <cmath>
++#endif
++
++#ifdef IOS
++bool IOSCoreTextFontsMatch(CTFontRef pLeft, CTFontRef pRight)
++{
++    CFStringRef pLeftName = CTFontCopyPostScriptName(pLeft);
++    CFStringRef pRightName = CTFontCopyPostScriptName(pRight);
++    CFDictionaryRef pLeftTraits = CTFontCopyTraits(pLeft);
++    CFDictionaryRef pRightTraits = CTFontCopyTraits(pRight);
++    CFDictionaryRef pLeftVars = CTFontCopyVariation(pLeft);
++    CFDictionaryRef pRightVars = CTFontCopyVariation(pRight);
++    comphelper::ScopeGuard aRelease([&]() {
++        if (pLeftName) CFRelease(pLeftName);
++        if (pRightName) CFRelease(pRightName);
++        if (pLeftTraits) CFRelease(pLeftTraits);
++        if (pRightTraits) CFRelease(pRightTraits);
++        if (pLeftVars) CFRelease(pLeftVars);
++        if (pRightVars) CFRelease(pRightVars);
++    });
++    if (!pLeftName || !pRightName || !pLeftTraits || !pRightTraits
++        || !CFEqual(pLeftName, pRightName) || !CFEqual(pLeftTraits, pRightTraits))
++        return false;
++
++    const CFIndex nLeftVars = pLeftVars ? CFDictionaryGetCount(pLeftVars) : 0;
++    const CFIndex nRightVars = pRightVars ? CFDictionaryGetCount(pRightVars) : 0;
++    return nLeftVars == nRightVars
++           && (!nLeftVars || CFEqual(pLeftVars, pRightVars));
++}
++
++CTFontRef CreateIOSCoreTextVariationFont(CTFontRef pFont,
++                                        const std::vector<hb_variation_t>& rVariations)
++{
++    if (rVariations.empty())
++    {
++        CFRetain(pFont);
++        return pFont;
++    }
++
++    CFMutableDictionaryRef pValues = CFDictionaryCreateMutable(
++        kCFAllocatorDefault, rVariations.size(), &kCFTypeDictionaryKeyCallBacks,
++        &kCFTypeDictionaryValueCallBacks);
++    if (!pValues)
++        return nullptr;
++    comphelper::ScopeGuard aValues([&]() { CFRelease(pValues); });
++    for (const auto& rVariation : rVariations)
++    {
++        if (!std::isfinite(rVariation.value))
++            return nullptr;
++        hb_tag_t nTag = rVariation.tag;
++        double fValue = rVariation.value;
++        CFNumberRef pTag = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &nTag);
++        CFNumberRef pValue = CFNumberCreate(kCFAllocatorDefault, kCFNumberDoubleType, &fValue);
++        comphelper::ScopeGuard aNumbers([&]() {
++            if (pTag) CFRelease(pTag);
++            if (pValue) CFRelease(pValue);
++        });
++        if (!pTag || !pValue)
++            return nullptr;
++        CFDictionarySetValue(pValues, pTag, pValue);
++    }
++
++    const void* pKeys[] = { kCTFontVariationAttribute };
++    const void* pValuesArray[] = { pValues };
++    CFDictionaryRef pAttributes = CFDictionaryCreate(
++        kCFAllocatorDefault, pKeys, pValuesArray, 1, &kCFTypeDictionaryKeyCallBacks,
++        &kCFTypeDictionaryValueCallBacks);
++    if (!pAttributes)
++        return nullptr;
++    comphelper::ScopeGuard aAttributes([&]() { CFRelease(pAttributes); });
++    CTFontDescriptorRef pDescriptor = CTFontDescriptorCreateWithAttributes(pAttributes);
++    if (!pDescriptor)
++        return nullptr;
++    comphelper::ScopeGuard aDescriptor([&]() { CFRelease(pDescriptor); });
++    CTFontRef pResult = CTFontCreateCopyWithAttributes(pFont, 0.0, nullptr, pDescriptor);
++    if (!pResult)
++        return nullptr;
++    comphelper::ScopeGuard aResult([&]() { CFRelease(pResult); });
++
++    // Attribute matching can substitute or ignore axes. Do not adopt that as
++    // the same glyph-ID space merely because construction returned a font.
++    CFStringRef pOriginalName = CTFontCopyPostScriptName(pFont);
++    CFStringRef pResultName = CTFontCopyPostScriptName(pResult);
++    CFDictionaryRef pActualValues = CTFontCopyVariation(pResult);
++    comphelper::ScopeGuard aActual([&]() {
++        if (pOriginalName) CFRelease(pOriginalName);
++        if (pResultName) CFRelease(pResultName);
++        if (pActualValues) CFRelease(pActualValues);
++    });
++    if (!pOriginalName || !pResultName || !CFEqual(pOriginalName, pResultName)
++        || !pActualValues || CTFontGetSize(pResult) != CTFontGetSize(pFont)
++        || !CGAffineTransformEqualToTransform(CTFontGetMatrix(pResult), CTFontGetMatrix(pFont)))
++        return nullptr;
++    for (const auto& rVariation : rVariations)
++    {
++        hb_tag_t nTag = rVariation.tag;
++        CFNumberRef pTag = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &nTag);
++        if (!pTag)
++            return nullptr;
++        auto pValue = static_cast<CFNumberRef>(CFDictionaryGetValue(pActualValues, pTag));
++        CFRelease(pTag);
++        float fActual = 0;
++        if (!pValue || !CFNumberGetValue(pValue, kCFNumberFloatType, &fActual)
++            || fActual != rVariation.value)
++            return nullptr;
++    }
++    aResult.dismiss();
++    return pResult;
++}
++#endif
+ 
+ 
+ FontAttributes DevFontFromCTFontDescriptor( CTFontDescriptorRef pFD, bool* bFontEnabled )
+@@ -205,6 +317,7 @@
+ {
+     CTFontDescriptorRef pFD = static_cast<CTFontDescriptorRef>(pValue);
+ 
++#ifndef IOS
+     // tdf#163000 don't add any fonts with an 'hvgl' font table
+     // macOS Sequoia added a new PingFangUI.ttc font file which
+     // contains all of the PingFang font families. However, any
+@@ -260,6 +373,7 @@
+         if (bSkipFont)
+             return;
+     }
++#endif
+ 
+     bool bFontEnabled;
+     FontAttributes rDFA = DevFontFromCTFontDescriptor( pFD, &bFontEnabled );
+--- a/engine/vcl/quartz/salgdi.cxx
++++ b/engine/vcl/quartz/salgdi.cxx
+@@ -71,9 +71,16 @@
+ #include <quartz/CoreTextFont.hxx>
+ #include <quartz/CoreTextFontFace.hxx>
+ #include <quartz/salgdi.h>
++#ifdef IOS
++#include <font/PhysicalFontFaceCollection.hxx>
++#include <impfontcache.hxx>
++#include <comphelper/scopeguard.hxx>
++#include <cmath>
++#endif
+ 
+ using namespace vcl;
+ 
++#ifndef IOS
+ namespace {
+ 
+ class CoreTextGlyphFallbackSubstititution
+@@ -130,7 +137,155 @@
+ 
+     return bFound;
+ }
++#endif
+ 
++#ifdef IOS
++rtl::Reference<LogicalFontInstance> FindIOSCoreTextFallback(
++    const vcl::font::PhysicalFontCollection& rCollection, ImplFontCache& rCache,
++    vcl::font::FontSelectPattern& rPattern, LogicalFontInstance& rOriginal,
++    OUString& rMissingChars)
++{
++    auto* pOriginal = dynamic_cast<CoreTextFont*>(&rOriginal);
++    if (!pOriginal || rMissingChars.isEmpty() || rPattern.mnHeight <= 0
++        || !std::isfinite(rPattern.mfExactHeight) || rPattern.mfExactHeight <= 0)
++        return {};
++    CTFontRef pCurrent = CreateIOSCoreTextVariationFont(pOriginal->GetCTFont(),
++                                                     pOriginal->GetVariations());
++    if (!pCurrent)
++        return {};
++    comphelper::ScopeGuard aCurrent([&]() { CFRelease(pCurrent); });
++    CFStringRef pString = CreateCFString(rMissingChars);
++    if (!pString)
++        return {};
++    comphelper::ScopeGuard aString([&]() { CFRelease(pString); });
++    CTFontRef pFallback = CTFontCreateForString(
++        pCurrent, pString, CFRangeMake(0, CFStringGetLength(pString)));
++    if (!pFallback)
++        return {};
++    comphelper::ScopeGuard aFallback([&]() { CFRelease(pFallback); });
++
++    // Resolve the actual descriptor to a real family in this collection.
++    // Neither a localized family alias nor removal of a leading dot proves it.
++    auto xFaces = rCollection.GetFontFaceCollection();
++    vcl::font::PhysicalFontFamily* pFamily = nullptr;
++    const CGAffineTransform aIdentity = CGAffineTransformIdentity;
++    for (int i = 0; i < xFaces->Count(); ++i)
++    {
++        auto* pFace = dynamic_cast<const CoreTextFontFace*>(xFaces->Get(i));
++        if (!pFace)
++            continue;
++        CTFontRef pEnumerated = CTFontCreateWithFontDescriptor(
++            pFace->GetFontDescriptorRef(), CTFontGetSize(pFallback), &aIdentity);
++        if (!pEnumerated)
++            continue;
++        comphelper::ScopeGuard aEnumerated([&]() { CFRelease(pEnumerated); });
++        CFStringRef pExpectedName = static_cast<CFStringRef>(CTFontDescriptorCopyAttribute(
++            pFace->GetFontDescriptorRef(), kCTFontNameAttribute));
++        CFStringRef pActualName = CTFontCopyPostScriptName(pEnumerated);
++        comphelper::ScopeGuard aNames([&]() {
++            if (pExpectedName) CFRelease(pExpectedName);
++            if (pActualName) CFRelease(pActualName);
++        });
++        if (!pExpectedName || !pActualName || !CFEqual(pExpectedName, pActualName)
++            || !IOSCoreTextFontsMatch(pFallback, pEnumerated))
++            continue;
++        auto* pMatchedFamily = rCollection.FindFontFamily(pFace->GetFamilyName());
++        if (!pMatchedFamily)
++            continue;
++        if (pFamily && pFamily != pMatchedFamily)
++            return {}; // Ambiguous native identity must not invent a family.
++        pFamily = pMatchedFamily;
++    }
++    if (!pFamily)
++        return {};
++
++    auto aCandidate = rPattern;
++    OUString aFamilyName = pFamily->GetFamilyName();
++    const sal_Int32 nFeatures = rPattern.maTargetName.indexOf(
++        vcl::font::FontSelectPattern::FEAT_PREFIX);
++    if (nFeatures != -1)
++        aFamilyName += rPattern.maTargetName.copy(nFeatures);
++    aCandidate.SetFamilyName(aFamilyName);
++    aCandidate.maSearchName.clear();
++
++    // The selected style may be a different member of the resolved family.
++    // Validate its own glyph-ID space, never borrow coverage from the cascade.
++    // This is the real owning cache, not a temporary face used only for proof.
++    auto xSelected = rCache.GetFontInstance(&rCollection, aCandidate);
++    if (!xSelected || xSelected->GetFontFace() == rOriginal.GetFontFace()
++        || rCollection.FindFontFamily(aCandidate.maSearchName) != pFamily
++        || aCandidate.GetWeight() != rPattern.GetWeight())
++        return {};
++    auto* pSelected = dynamic_cast<CoreTextFont*>(xSelected.get());
++    auto* pSelectedFace = dynamic_cast<const CoreTextFontFace*>(xSelected->GetFontFace());
++    if (!pSelected || !pSelectedFace)
++        return {};
++    bool bEnumerated = false;
++    for (int i = 0; i < xFaces->Count(); ++i)
++        bEnumerated |= xFaces->Get(i) == pSelectedFace;
++    if (!bEnumerated
++        || rCollection.FindFontFamily(pSelectedFace->GetFamilyName()) != pFamily)
++        return {};
++    const auto& rSelectedPattern = pSelected->GetFontSelectPattern();
++    // Existing cache equivalence omits these drawing-relevant attributes.
++    if (rSelectedPattern.mfExactHeight != aCandidate.mfExactHeight
++        || rSelectedPattern.mbOpticalSizing != aCandidate.mbOpticalSizing
++        || rSelectedPattern.mbNonAntialiased != aCandidate.mbNonAntialiased
++        || rSelectedPattern.GetWidthType() != aCandidate.GetWidthType())
++        return {};
++
++    CTFontRef pDescriptorFont = CTFontCreateWithFontDescriptor(
++        pSelectedFace->GetFontDescriptorRef(), CTFontGetSize(pSelected->GetCTFont()), &aIdentity);
++    if (!pDescriptorFont)
++        return {};
++    comphelper::ScopeGuard aDescriptorFont([&]() { CFRelease(pDescriptorFont); });
++    if (!IOSCoreTextFontsMatch(pDescriptorFont, pSelected->GetCTFont()))
++        return {};
++    CTFontRef pUsed = CreateIOSCoreTextVariationFont(pSelected->GetCTFont(),
++                                                 pSelected->GetVariations());
++    if (!pUsed)
++        return {};
++    comphelper::ScopeGuard aUsed([&]() { CFRelease(pUsed); });
++
++    OUStringBuffer aResidual;
++    std::vector<sal_UCS4> aResolved;
++    for (sal_Int32 nIndex = 0; nIndex < rMissingChars.getLength();)
++    {
++        const sal_Int32 nStart = nIndex;
++        const sal_UCS4 nCodepoint = rMissingChars.iterateCodePoints(&nIndex);
++        const sal_Int32 nLength = nIndex - nStart;
++        CGGlyph aGlyphs[2] = {};
++        const bool bNative = CTFontGetGlyphsForCharacters(
++            pUsed, reinterpret_cast<const UniChar*>(rMissingChars.getStr() + nStart),
++            aGlyphs, nLength);
++        const sal_GlyphId nGlyph = pSelected->GetGlyphIndex(nCodepoint);
++        basegfx::B2DRectangle aBounds;
++        const bool bResolved = bNative && aGlyphs[0] && nGlyph == aGlyphs[0]
++            && pSelected->GetGlyphBoundRect(nGlyph, aBounds, aCandidate.mbVertical)
++            && std::isfinite(aBounds.getMinX()) && std::isfinite(aBounds.getMaxX())
++            && std::isfinite(aBounds.getMinY()) && std::isfinite(aBounds.getMaxY())
++            && aBounds.getWidth() > 0 && aBounds.getHeight() > 0;
++        if (bResolved)
++            aResolved.push_back(nCodepoint);
++        else
++            aResidual.append(rMissingChars.getStr() + nStart, nLength);
++    }
++    if (aResolved.empty())
++        return {};
++
++    // Native descriptor, actual selected instance, glyphs and bounds have all
++    // succeeded. Only now publish missing-character and Unicode-cache success.
++    // IOS deliberately revalidates on every call; old positive entries are
++    // never used to consume characters without this current face proof.
++    rPattern = aCandidate;
++    rMissingChars = aResidual.toString();
++    for (const sal_UCS4 nCodepoint : aResolved)
++        rOriginal.AddFallbackForUnicode(nCodepoint, rPattern.GetWeight(),
++            rPattern.maSearchName, rPattern.mbEmbolden, rPattern.maItalicMatrix);
++    return xSelected;
++}
++#endif
++
+ AquaSalGraphics::AquaSalGraphics(bool bPrinter)
+     : mnRealDPIX( 0 )
+     , mnRealDPIY( 0 )
+@@ -332,8 +487,10 @@
+     // Copy all PhysicalFontFace objects contained in the SystemFontList
+     pSalData->mpFontList->AnnounceFonts( *pFontCollection );
+ 
++#ifndef IOS
+     static CoreTextGlyphFallbackSubstititution aSubstFallback;
+     pFontCollection->SetFallbackHook(&aSubstFallback);
++#endif
+ }
+ 
+ void AquaSalGraphics::ClearDevFontCache()
+--- a/engine/vcl/source/font/PhysicalFontCollection.cxx
++++ b/engine/vcl/source/font/PhysicalFontCollection.cxx
+@@ -185,6 +185,13 @@
+ {
+     PhysicalFontFamily* pFallbackData = nullptr;
+ 
++#ifdef IOS
++    // IOS resolves through the owning ImplFontCache and returns its actual
++    // validated instance before any missing-character or positive-cache commit.
++    (void)rFontSelData;
++    (void)pFontInstance;
++    (void)rMissingCodes;
++#else
+     // find a matching font candidate for platform specific glyph fallback
+     if( mpFallbackHook )
+     {
+@@ -276,6 +283,7 @@
+         if( !rFontSelData.maSearchName.isEmpty() )
+             pFallbackData = FindFontFamily( rFontSelData.maSearchName );
+     }
++#endif
+ 
+     // else find a matching font candidate for generic glyph fallback
+     if( !pFallbackData )
+--- a/engine/vcl/inc/quartz/SystemFontList.hxx
++++ b/engine/vcl/inc/quartz/SystemFontList.hxx
+@@ -38,11 +38,23 @@
+ #endif
+ 
+ #include <unordered_map>
++#include <vector>
+ 
+ // TODO: move into cross-platform headers
+ 
+ class CoreTextFontFace;
++#ifdef IOS
++class ImplFontCache;
+ 
++// These are private Quartz/VCL boundaries, not new application APIs.
++bool IOSCoreTextNeedsNativeExtents(const LogicalFontInstance&);
++bool IOSCoreTextFontsMatch(CTFontRef, CTFontRef);
++CTFontRef CreateIOSCoreTextVariationFont(CTFontRef, const std::vector<hb_variation_t>&);
++rtl::Reference<LogicalFontInstance> FindIOSCoreTextFallback(
++    const vcl::font::PhysicalFontCollection&, ImplFontCache&,
++    vcl::font::FontSelectPattern&, LogicalFontInstance&, OUString&);
++#endif
++
+ class SystemFontList
+ {
+ public:
+--- a/engine/vcl/quartz/CoreTextFont.cxx
++++ b/engine/vcl/quartz/CoreTextFont.cxx
+@@ -34,6 +34,12 @@
+ #include <quartz/salgdi.h>
+ #include <quartz/utils.h>
+ #include <hb.h>
++#ifdef IOS
++#include <quartz/SystemFontList.hxx>
++#include <comphelper/scopeguard.hxx>
++#include <cmath>
++#include <limits>
++#endif
+ 
+ CoreTextFont::CoreTextFont(const CoreTextFontFace& rPFF, const vcl::font::FontSelectPattern& rFSP)
+     : LogicalFontInstance(rPFF, rFSP)
+@@ -69,8 +75,124 @@
+ {
+     if (mpCTFont)
+         CFRelease(mpCTFont);
++}
++
++#ifdef IOS
++namespace
++{
++void DestroyIOSMetricsFont(void* pData)
++{
++    CFRelease(static_cast<CTFontRef>(pData));
++}
++
++hb_bool_t GetIOSGlyphExtents(hb_font_t* pFont, void* pData, hb_codepoint_t nGlyph,
++                            hb_glyph_extents_t* pExtents, void*)
++{
++    if (nGlyph > std::numeric_limits<CGGlyph>::max())
++        return false;
++    const CTFontRef pMetrics = static_cast<CTFontRef>(pData);
++    const CGGlyph nNativeGlyph = static_cast<CGGlyph>(nGlyph);
++    const CGRect aBounds = CTFontGetBoundingRectsForGlyphs(
++        pMetrics, kCTFontOrientationHorizontal, &nNativeGlyph, nullptr, 1);
++    if (CGRectIsNull(aBounds) || !std::isfinite(aBounds.origin.x)
++        || !std::isfinite(aBounds.origin.y) || !std::isfinite(aBounds.size.width)
++        || !std::isfinite(aBounds.size.height) || aBounds.size.width < 0
++        || aBounds.size.height < 0)
++        return false;
++    if (CGRectIsEmpty(aBounds))
++    {
++        *pExtents = {};
++        return true; // A legitimate blank glyph has no outline bounds.
++    }
++
++    int nXScale = 0, nYScale = 0;
++    hb_font_get_scale(pFont, &nXScale, &nYScale);
++    // Font data is the immutable positive-UPEM font validated at adoption.
++    const double fUnits = CTFontGetSize(pMetrics);
++    if (!nXScale || !nYScale)
++        return false;
++    const double fX = nXScale / fUnits;
++    const double fY = nYScale / fUnits;
++    const double fLeft = fX >= 0 ? std::floor(CGRectGetMinX(aBounds) * fX)
++                               : std::ceil(CGRectGetMinX(aBounds) * fX);
++    const double fRight = fX >= 0 ? std::ceil(CGRectGetMaxX(aBounds) * fX)
++                                : std::floor(CGRectGetMaxX(aBounds) * fX);
++    const double fTop = fY >= 0 ? std::ceil(CGRectGetMaxY(aBounds) * fY)
++                              : std::floor(CGRectGetMaxY(aBounds) * fY);
++    const double fBottom = fY >= 0 ? std::floor(CGRectGetMinY(aBounds) * fY)
++                                 : std::ceil(CGRectGetMinY(aBounds) * fY);
++    // Keep room for signed edge differences and the existing HB synthetic slant.
++    constexpr double fLimit = std::numeric_limits<hb_position_t>::max() / 4;
++    for (const double fEdge : { fLeft, fRight, fTop, fBottom })
++        if (!std::isfinite(fEdge) || std::abs(fEdge) > fLimit)
++            return false;
++    pExtents->x_bearing = static_cast<hb_position_t>(fLeft);
++    pExtents->y_bearing = static_cast<hb_position_t>(fTop);
++    pExtents->width = static_cast<hb_position_t>(fRight - fLeft);
++    pExtents->height = static_cast<hb_position_t>(fBottom - fTop);
++    return true;
+ }
++}
+ 
++bool IOSCoreTextNeedsNativeExtents(const LogicalFontInstance& rFont)
++{
++    const auto* pNative = dynamic_cast<const CoreTextFont*>(&rFont);
++    if (!pNative)
++        return false;
++    CFArrayRef pTags = CTFontCopyAvailableTables(pNative->GetCTFont(), kCTFontTableOptionNoOptions);
++    if (!pTags)
++        return false;
++    comphelper::ScopeGuard aTags([&]() { CFRelease(pTags); });
++    bool bHvgl = false, bOTOutline = false;
++    for (CFIndex i = 0; i < CFArrayGetCount(pTags); ++i)
++    {
++        const auto nTag = reinterpret_cast<uintptr_t>(CFArrayGetValueAtIndex(pTags, i));
++        bHvgl |= nTag == HB_TAG('h', 'v', 'g', 'l');
++        bOTOutline |= nTag == kCTFontTableGlyf || nTag == HB_TAG('C', 'F', 'F', ' ')
++                      || nTag == HB_TAG('C', 'F', 'F', '2');
++    }
++    return bHvgl && !bOTOutline;
++}
++
++void CoreTextFont::ImplInitHbFont(hb_font_t* pHbFont)
++{
++    // InitHbFont prepared a child only for a native-only outline. Ordinary
++    // fonts and failed child allocations keep their original root OT font.
++    if (hb_font_is_immutable(pHbFont) || hb_font_get_parent(pHbFont) == hb_font_get_empty())
++        return;
++
++    const auto nUnits = GetFontFace()->UnitsPerEm();
++    if (!nUnits || CTFontGetUnitsPerEm(mpCTFont) != nUnits)
++        return;
++    CTFontRef pDrawing = CreateIOSCoreTextVariationFont(mpCTFont, GetVariations());
++    if (!pDrawing)
++        return;
++    comphelper::ScopeGuard aDrawing([&]() { CFRelease(pDrawing); });
++    const CGAffineTransform aIdentity = CGAffineTransformIdentity;
++    CTFontRef pMetrics = CTFontCreateCopyWithAttributes(pDrawing, nUnits, &aIdentity, nullptr);
++    if (!pMetrics)
++        return;
++    comphelper::ScopeGuard aMetrics([&]() { CFRelease(pMetrics); });
++    if (CTFontGetSize(pMetrics) != nUnits
++        || !CGAffineTransformEqualToTransform(CTFontGetMatrix(pMetrics), aIdentity)
++        || !IOSCoreTextFontsMatch(pDrawing, pMetrics))
++        return;
++
++    hb_font_funcs_t* pFuncs = hb_font_funcs_create();
++    comphelper::ScopeGuard aFuncs([&]() { hb_font_funcs_destroy(pFuncs); });
++    if (hb_font_funcs_is_immutable(pFuncs))
++        return;
++    hb_font_funcs_set_glyph_extents_func(pFuncs, GetIOSGlyphExtents, nullptr, nullptr);
++    hb_font_funcs_make_immutable(pFuncs);
++
++    // All unknown native results are now validated. Unset callbacks inherit
++    // from a complete OT parent; only extents use the owned identity/UPEM font.
++    hb_font_set_funcs(pHbFont, pFuncs,
++                     const_cast<void*>(static_cast<const void*>(pMetrics)), DestroyIOSMetricsFont);
++    aMetrics.dismiss(); // HB owns this independent CF reference, never `this`.
++}
++#endif
++
+ void CoreTextFont::GetFontMetric(FontMetricDataRef const& rxFontMetric)
+ {
+     rxFontMetric->ImplCalcLineSpacing(this);
+--- a/engine/vcl/inc/quartz/CoreTextFont.hxx
++++ b/engine/vcl/inc/quartz/CoreTextFont.hxx
+@@ -66,6 +66,9 @@
+     float mfFontRotation;
+ 
+ private:
++#ifdef IOS
++    void ImplInitHbFont(hb_font_t*) override;
++#endif
+     explicit CoreTextFont(const CoreTextFontFace&, const vcl::font::FontSelectPattern&);
+ 
+     CTFontRef mpCTFont;
+--- a/engine/vcl/source/font/LogicalFontInstance.cxx
++++ b/engine/vcl/source/font/LogicalFontInstance.cxx
+@@ -25,6 +25,10 @@
+ #include <font/PhysicalFontFace.hxx>
+ #include <font/LogicalFontInstance.hxx>
+ #include <impfontcache.hxx>
++#ifdef IOS
++#include <quartz/SystemFontList.hxx>
++#include <algorithm>
++#endif
+ 
+ #include <basegfx/matrix/b2dhommatrixtools.hxx>
+ 
+@@ -110,6 +114,36 @@
+     if (NeedsArtificialItalic())
+         hb_font_set_synthetic_slant(pHbFont, ARTIFICIAL_ITALIC_SKEW);
+ 
++#ifdef IOS
++    if (!hb_font_is_immutable(pHbFont) && IOSCoreTextNeedsNativeExtents(*this))
++    {
++        // Retain this already configured OT font as the independent parent.
++        // Reconstructing its functions later has no public failure result.
++        hb_font_t* pChild = hb_font_create_sub_font(pHbFont);
++        bool bCopied = false;
++        if (!hb_font_is_immutable(pChild))
++        {
++            unsigned int nCoords = 0, nChildCoords = 0;
++            const int* pCoords = hb_font_get_var_coords_normalized(pHbFont, &nCoords);
++            const int* pChildCoords = hb_font_get_var_coords_normalized(pChild, &nChildCoords);
++            bCopied = nCoords == nChildCoords
++                && (!nCoords || std::equal(pCoords, pCoords + nCoords, pChildCoords));
++        }
++        if (bCopied)
++        {
++            // The child copied the original synthetic settings. Apply them
++            // only at that visible layer, never a second time in its parent.
++            hb_font_set_synthetic_slant(pHbFont, 0);
++            hb_font_set_synthetic_bold(pHbFont, 0, 0, false);
++            hb_font_make_immutable(pHbFont);
++            hb_font_destroy(pHbFont); // The child owns the remaining reference.
++            pHbFont = pChild;
++        }
++        else
++            hb_font_destroy(pChild); // Keep the original OT font on failure.
++    }
++#endif
++
+     ImplInitHbFont(pHbFont);
+ 
+     return pHbFont;
+@@ -231,26 +265,35 @@
+ bool LogicalFontInstance::GetGlyphBoundRect(sal_GlyphId nID, basegfx::B2DRectangle& rRect,
+                                             bool bVertical) const
+ {
+-    // TODO: find out if it's possible for the same glyph in the same font to be used both
+-    // normally and vertically; if yes, then these two variants must be cached separately
+-
++#ifdef IOS
++    // IOS cache values are scaled/Y-flipped but unrotated. Rotate a local
++    // result on every request, including hits, so H/V call order cannot leak.
++    const bool bCached = mpFontCache && mpFontCache->GetCachedGlyphBoundRect(this, nID, rRect);
++    if (!bCached)
++#else
+     if (mpFontCache && mpFontCache->GetCachedGlyphBoundRect(this, nID, rRect))
+         return true;
++#endif
++    {
++        auto* pHbFont = const_cast<LogicalFontInstance*>(this)->GetHbFont();
++        hb_glyph_extents_t aExtents;
++        if (!hb_font_get_glyph_extents(pHbFont, nID, &aExtents))
++            return false;
+ 
+-    auto* pHbFont = const_cast<LogicalFontInstance*>(this)->GetHbFont();
+-    hb_glyph_extents_t aExtents;
+-    if (!hb_font_get_glyph_extents(pHbFont, nID, &aExtents))
+-        return false;
++        double nXScale = 0, nYScale = 0;
++        GetScale(&nXScale, &nYScale);
+ 
+-    double nXScale = 0, nYScale = 0;
+-    GetScale(&nXScale, &nYScale);
++        double fMinX = aExtents.x_bearing * nXScale;
++        double fMinY = -aExtents.y_bearing * nYScale;
++        double fMaxX = (aExtents.x_bearing + aExtents.width) * nXScale;
++        double fMaxY = -(aExtents.y_bearing + aExtents.height) * nYScale;
++        rRect = basegfx::B2DRectangle(fMinX, fMinY, fMaxX, fMaxY);
++#ifdef IOS
++        if (mpFontCache)
++            mpFontCache->CacheGlyphBoundRect(this, nID, rRect);
++#endif
++    }
+ 
+-    double fMinX = aExtents.x_bearing * nXScale;
+-    double fMinY = -aExtents.y_bearing * nYScale;
+-    double fMaxX = (aExtents.x_bearing + aExtents.width) * nXScale;
+-    double fMaxY = -(aExtents.y_bearing + aExtents.height) * nYScale;
+-    rRect = basegfx::B2DRectangle(fMinX, fMinY, fMaxX, fMaxY);
+-
+     auto orientation = mnOrientation;
+     if (bVertical)
+         orientation += 900_deg10;
+@@ -260,8 +303,10 @@
+         rRect.transform(basegfx::utils::createRotateB2DHomMatrix(-toRadians(orientation)));
+     }
+ 
++#ifndef IOS
+     if (mpFontCache)
+         mpFontCache->CacheGlyphBoundRect(this, nID, rRect);
++#endif
+ 
+     return true;
+ }
+--- a/engine/vcl/inc/impfontcache.hxx
++++ b/engine/vcl/inc/impfontcache.hxx
+@@ -64,6 +64,12 @@
+ 
+ class ImplFontCache
+ {
++#ifdef IOS
++    // The resolver must validate the exact cached instance that will be returned.
++    friend rtl::Reference<LogicalFontInstance> FindIOSCoreTextFallback(
++        const vcl::font::PhysicalFontCollection&, ImplFontCache&,
++        vcl::font::FontSelectPattern&, LogicalFontInstance&, OUString&);
++#endif
+ private:
+     // cache of recently used font instances
+     struct IFSD_Equal { bool operator()( const vcl::font::FontSelectPattern&, const vcl::font::FontSelectPattern& ) const; };
+--- a/engine/vcl/source/font/fontcache.cxx
++++ b/engine/vcl/source/font/fontcache.cxx
+@@ -28,6 +28,9 @@
+ #include <o3tl/test_info.hxx>
+ #include <tools/debug.hxx>
+ #include <impfontcache.hxx>
++#ifdef IOS
++#include <quartz/SystemFontList.hxx>
++#endif
+ 
+ using namespace vcl::font;
+ 
+@@ -227,6 +230,17 @@
+         //optimization
+         if (nFallbackLevel == 1)
+             pFallbackData = pFontCollection->FindFontFamily(u"EUDC");
++#ifdef IOS
++        if (!pFallbackData)
++        {
++            // Return the validated instance itself; a second family selection
++            // could choose a different cached face or discard font features.
++            auto xNativeFallback = FindIOSCoreTextFallback(
++                *pFontCollection, *this, rFontSelData, *pFontInstance, rMissingCodes);
++            if (xNativeFallback)
++                return xNativeFallback;
++        }
++#endif
+         if (!pFallbackData)
+             pFallbackData = pFontCollection->GetGlyphFallbackFont(rFontSelData, pFontInstance, rMissingCodes, nFallbackLevel-1);
+         // escape when there are no font candidates

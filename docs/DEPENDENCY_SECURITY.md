@@ -69,11 +69,17 @@ to lockfile SHA-256
 The normalized summary SHA-256 is
 `dd849dd12b83ee6a3ec9c04b864ace880cb40f8d71fe040aaf9c6c8d48320a0d`.
 
-- A GitHub Advisory Database query for the Maven coordinate
-  `org.commonmark:commonmark` returned no published vulnerabilities. The same
-  query has not yet been recorded for `org.commonmark:commonmark-ext-gfm-tables`,
-  added on 26 November 2026. This is a
-  point-in-time database result, not proof that the parser is vulnerability
+- GitHub Advisory Database queries for the Maven coordinates
+  `org.commonmark:commonmark` and `org.commonmark:commonmark-ext-gfm-tables`
+  (the latter added on 26 November 2026), run on 2026-11-26 at 23:47 UTC for
+  version 0.29.0 and again for all versions, returned no published
+  vulnerabilities. OSV.dev queries for the same two coordinates, ecosystem
+  `Maven`, version 0.29.0 and all versions, also returned none. A control
+  query in the same form for `org.apache.logging.log4j:log4j-core` 2.14.1
+  returned eight advisories from each source, so an empty answer is a
+  database result and not a failed lookup. Only the public Maven coordinates
+  were sent. These are
+  point-in-time database results, not proof that the parser is vulnerability
   free; the viewer still applies independent source, AST, output, link, and
   deadline controls.
 
