@@ -56,6 +56,23 @@ FOUNDATION_EXPORT NSErrorDomain const NFVLibreOfficeErrorDomain;
 
 @class NFVLibreOfficeEngine;
 
+typedef NS_ENUM(NSInteger, NFVLibreOfficePresentationStatus) {
+  NFVLibreOfficePresentationStatusUnknown = 0,
+  NFVLibreOfficePresentationStatusInert = 1,
+  NFVLibreOfficePresentationStatusLink = 2,
+  NFVLibreOfficePresentationStatusBlocked = 3,
+  NFVLibreOfficePresentationStatusAuthored = 4,
+  NFVLibreOfficePresentationStatusEmpty = 5,
+};
+
+@interface NFVLibreOfficePresentationQuery : NSObject
+@property(nonatomic, readonly) NFVLibreOfficePresentationStatus status;
+@property(nonatomic, readonly) NSInteger targetPart;
+@property(nonatomic, readonly) NSInteger nextPart;
+@property(nonatomic, copy, readonly) NSString *uri;
+@property(nonatomic, copy, readonly) NSString *text;
+@end
+
 @interface NFVLibreOfficeEngineCreationResult : NSObject
 
 @property(nonatomic, strong, readonly, nullable) NFVLibreOfficeEngine *engine;
@@ -82,8 +99,9 @@ FOUNDATION_EXPORT NSErrorDomain const NFVLibreOfficeErrorDomain;
 - (nullable NFVLibreOfficeDocumentInfo *)selectPart:(NSInteger)part
                                                error:(NSError *_Nullable *_Nullable)error;
 
-/// Switches between slide and speaker-notes pages and returns fresh metadata.
+/// Switches mode and reselects the requested slide under one document lock.
 - (nullable NFVLibreOfficeDocumentInfo *)setSpeakerNotesVisible:(BOOL)visible
+                                               retainingPart:(NSInteger)part
                                                            error:(NSError *_Nullable *_Nullable)error;
 
 - (nullable NSData *)search:(NSString *)query
@@ -110,6 +128,13 @@ FOUNDATION_EXPORT NSErrorDomain const NFVLibreOfficeErrorDomain;
                                       error:(NSError *_Nullable *_Nullable)error;
 
 - (BOOL)clearSelection:(NSError *_Nullable *_Nullable)error;
+
+- (nullable NFVLibreOfficePresentationQuery *)presentationPoint:(NSInteger)part
+  notesMode:(BOOL)notesMode xTwips:(NSInteger)xTwips yTwips:(NSInteger)yTwips
+  error:(NSError *_Nullable *_Nullable)error;
+- (nullable NFVLibreOfficePresentationQuery *)presentationNotes:(NSInteger)part
+  currentPart:(NSInteger)currentPart notesMode:(BOOL)notesMode
+  error:(NSError *_Nullable *_Nullable)error;
 
 /// Returns a zero-copy image whose pixel storage owns the native tile until
 /// Core Graphics releases it.
@@ -162,6 +187,10 @@ maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
                                maxWorksheetCount:(uint32_t)maxWorksheetCount
                                       maxRowCount:(uint32_t)maxRowCount
                                    maxColumnCount:(uint32_t)maxColumnCount
+                            maxPopulatedCellCount:(uint64_t)maxPopulatedCellCount
+                         maxDecompressedSizeBytes:(uint64_t)maxDecompressedSizeBytes
+                            maxRelationshipCount:(uint32_t)maxRelationshipCount
+                   maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
                                            error:(NSError *_Nullable *_Nullable)error;
 
 - (void)trimMemory;

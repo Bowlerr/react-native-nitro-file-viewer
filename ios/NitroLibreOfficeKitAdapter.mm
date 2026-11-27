@@ -73,6 +73,29 @@ void releaseTile(void *info, const void *, size_t) {
 @implementation NFVLibreOfficePartInfo
 @end
 
+@interface NFVLibreOfficePresentationQuery ()
+@property(nonatomic, readwrite) NFVLibreOfficePresentationStatus status;
+@property(nonatomic, readwrite) NSInteger targetPart;
+@property(nonatomic, readwrite) NSInteger nextPart;
+@property(nonatomic, copy, readwrite) NSString *uri;
+@property(nonatomic, copy, readwrite) NSString *text;
+@end
+
+@implementation NFVLibreOfficePresentationQuery
+@end
+
+namespace {
+NFVLibreOfficePresentationQuery *presentationResult(const NFVLOPresentationQueryResult& raw) {
+  auto *value = [NFVLibreOfficePresentationQuery new];
+  value.status = static_cast<NFVLibreOfficePresentationStatus>(raw.status);
+  value.targetPart = raw.target_part;
+  value.nextPart = raw.next_part;
+  value.uri = [[NSString alloc] initWithBytes:raw.uri length:raw.uri_size encoding:NSUTF8StringEncoding];
+  value.text = [[NSString alloc] initWithBytes:raw.text length:raw.text_size encoding:NSUTF8StringEncoding];
+  return value;
+}
+}
+
 @interface NFVLibreOfficeEngineCreationResult ()
 
 @property(nonatomic, strong, readwrite, nullable) NFVLibreOfficeEngine *engine;
@@ -325,7 +348,7 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
   }
   NFVLOPartInfo raw{};
   NFVLOError nativeError{};
-  if (nfv_lok_document_get_part_info(
+  if (nfv_lok_document_get_part_info_for_worksheet_navigation(
           _handle, static_cast<int32_t>(part), &raw, &nativeError) == 0) {
     if (error != nullptr) {
       *error = makeError(nativeError);
@@ -396,6 +419,7 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
 }
 
 - (NFVLibreOfficeDocumentInfo *)setSpeakerNotesVisible:(BOOL)visible
+                                      retainingPart:(NSInteger)part
                                                   error:(NSError **)error {
   std::scoped_lock lock(_handleMutex);
   if (_handle == nullptr) {
@@ -416,10 +440,26 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
     }
     return nil;
   }
+  // Changing part mode may select a different slide inside the engine. Restore
+  // the caller's selected slide before publishing any metadata or pixels.
+  if (nfv_lok_document_set_part(_handle, static_cast<int32_t>(part), &nativeError) == 0) {
+    if (error != nullptr) {
+      *error = makeError(nativeError);
+    }
+    return nil;
+  }
   NFVLODocumentInfo raw{};
   if (nfv_lok_document_get_info(_handle, &raw, &nativeError) == 0) {
     if (error != nullptr) {
       *error = makeError(nativeError);
+    }
+    return nil;
+  }
+  if (raw.current_part != part) {
+    if (error != nullptr) {
+      *error = [NSError errorWithDomain:NFVLibreOfficeErrorDomain
+                                   code:NFVLibreOfficeErrorCodeRenderFailed
+                               userInfo:@{NSLocalizedDescriptionKey : @"The selected slide could not be retained after mode selection."}];
     }
     return nil;
   }
@@ -583,6 +623,36 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
                                 encoding:NSUTF8StringEncoding];
 }
 
+- (NFVLibreOfficePresentationQuery *)presentationPoint:(NSInteger)part
+    notesMode:(BOOL)notesMode xTwips:(NSInteger)xTwips yTwips:(NSInteger)yTwips
+    error:(NSError **)error {
+  std::scoped_lock lock(_handleMutex);
+  if (_handle == nullptr || part < 0 || part > INT32_MAX || xTwips < 0 || yTwips < 0
+      || xTwips > INT32_MAX || yTwips > INT32_MAX) return nil;
+  NFVLOPresentationQueryResult raw{};
+  NFVLOError nativeError{};
+  if (nfv_lok_document_presentation_point(_handle, static_cast<int32_t>(part), notesMode ? 1 : 0,
+        static_cast<int32_t>(xTwips), static_cast<int32_t>(yTwips), &raw, &nativeError) == 0) {
+    if (error) *error = makeError(nativeError);
+    return nil;
+  }
+  return presentationResult(raw);
+}
+
+- (NFVLibreOfficePresentationQuery *)presentationNotes:(NSInteger)part
+    currentPart:(NSInteger)currentPart notesMode:(BOOL)notesMode error:(NSError **)error {
+  std::scoped_lock lock(_handleMutex);
+  if (_handle == nullptr || part < 0 || part > INT32_MAX || currentPart < 0 || currentPart > INT32_MAX) return nil;
+  NFVLOPresentationQueryResult raw{};
+  NFVLOError nativeError{};
+  if (nfv_lok_document_presentation_notes(_handle, static_cast<int32_t>(part), static_cast<int32_t>(currentPart),
+        notesMode ? 1 : 0, &raw, &nativeError) == 0) {
+    if (error) *error = makeError(nativeError);
+    return nil;
+  }
+  return presentationResult(raw);
+}
+
 - (BOOL)clearSelection:(NSError **)error {
   std::scoped_lock lock(_handleMutex);
   if (_handle == nullptr) {
@@ -607,8 +677,16 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
              heightTwips:(NSInteger)heightTwips
                    error:(NSError **)error {
   std::scoped_lock lock(_handleMutex);
-  if (_handle == nullptr) {
+  const auto failImage = [&](NSString *message) -> UIImage * {
+    if (error != nullptr) {
+      *error = [NSError errorWithDomain:NFVLibreOfficeErrorDomain
+                                  code:NFVLibreOfficeErrorCodeRenderFailed
+                              userInfo:@{NSLocalizedDescriptionKey : message}];
+    }
     return nil;
+  };
+  if (_handle == nullptr) {
+    return failImage(@"The document renderer is closed.");
   }
 
   const NFVLOTileRequest request{
@@ -621,11 +699,27 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
       static_cast<int32_t>(heightTwips),
   };
   NFVLOError nativeError{};
+  NFVLODocumentInfo before{};
+  if (!nfv_lok_document_get_info(_handle, &before, &nativeError)) {
+    if (error) *error = makeError(nativeError);
+    return nil;
+  }
+  const bool restorePart = before.kind == NFV_LOK_DOCUMENT_PRESENTATION && before.current_part != part;
   NFVLOTileHandle *tile = nfv_lok_document_render_tile(_handle, &request, &nativeError);
+  const bool terminalRefusal = nativeError.code == NFV_LOK_ERROR_PREFLIGHT_SECURITY_LIMIT
+      || nativeError.code == NFV_LOK_ERROR_PREFLIGHT_TIMEOUT || nativeError.code == NFV_LOK_ERROR_DECRYPTED_CELL_LIMIT;
+  NFVLOError restoreError{};
+  const bool restored = !restorePart || terminalRefusal
+      || nfv_lok_document_set_part(_handle, before.current_part, &restoreError) != 0;
   if (tile == nullptr) {
     if (error != nullptr) {
       *error = makeError(nativeError);
     }
+    return nil;
+  }
+  if (!restored) {
+    nfv_lok_tile_destroy(tile);
+    if (error) *error = makeError(restoreError);
     return nil;
   }
 
@@ -634,18 +728,25 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
   const auto width = nfv_lok_tile_width(tile);
   const auto height = nfv_lok_tile_height(tile);
   if (bytes == nullptr || width <= 0 || height <= 0 ||
-      byteCount != static_cast<size_t>(width) * static_cast<size_t>(height) * 4U) {
+      width != pixelWidth || height != pixelHeight ||
+      byteCount != static_cast<size_t>(width) * static_cast<size_t>(height) * 4U ||
+      (nfv_lok_tile_pixel_format(tile) != NFV_LOK_PIXEL_RGBA8888 &&
+       nfv_lok_tile_pixel_format(tile) != NFV_LOK_PIXEL_BGRA8888)) {
     nfv_lok_tile_destroy(tile);
-    return nil;
+    return failImage(@"The document renderer returned malformed tile storage.");
   }
 
   CGDataProviderRef provider = CGDataProviderCreateWithData(
       tile, bytes, byteCount, &releaseTile);
   if (provider == nullptr) {
     nfv_lok_tile_destroy(tile);
-    return nil;
+    return failImage(@"The document tile image could not be created.");
   }
   CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+  if (colorSpace == nullptr) {
+    CGDataProviderRelease(provider);
+    return failImage(@"The document tile color space could not be created.");
+  }
   const CGBitmapInfo bitmapInfo = nfv_lok_tile_pixel_format(tile) == NFV_LOK_PIXEL_RGBA8888
       ? static_cast<CGBitmapInfo>(
             static_cast<uint32_t>(kCGBitmapByteOrder32Big) |
@@ -668,11 +769,11 @@ BOOL configureBootstrapEnvironment(NSString *installPath,
   CGColorSpaceRelease(colorSpace);
   CGDataProviderRelease(provider);
   if (image == nullptr) {
-    return nil;
+    return failImage(@"The document tile image could not be created.");
   }
   UIImage *result = [UIImage imageWithCGImage:image];
   CGImageRelease(image);
-  return result;
+  return result ?: failImage(@"The document tile image could not be assembled.");
 }
 
 - (void)close {
@@ -842,7 +943,18 @@ maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
       .max_source_bytes = 250U * 1024U * 1024U,
       .max_decryption_time_milliseconds = 120'000U,
   };
-  _handle = nfv_lok_engine_create(&config, &nativeError);
+  // C++ initialization errors are contained by the bridge; Objective-C
+  // exceptions need their own boundary before leaving this bootstrap thread.
+  @try {
+    _handle = nfv_lok_engine_create(&config, &nativeError);
+  } @catch (NSException *exception) {
+    (void)exception;
+    if (error != nullptr) {
+      *error = bootstrapError(
+          @"LibreOfficeKit initialization raised an Objective-C exception.");
+    }
+    return nil;
+  }
   if (_handle == nullptr) {
     if (error != nullptr) {
       *error = makeError(nativeError);
@@ -862,6 +974,10 @@ maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
                        maxWorksheetCount:(uint32_t)maxWorksheetCount
                               maxRowCount:(uint32_t)maxRowCount
                            maxColumnCount:(uint32_t)maxColumnCount
+                    maxPopulatedCellCount:(uint64_t)maxPopulatedCellCount
+                 maxDecompressedSizeBytes:(uint64_t)maxDecompressedSizeBytes
+                    maxRelationshipCount:(uint32_t)maxRelationshipCount
+           maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
                                    error:(NSError **)error {
   std::scoped_lock lock(_handleMutex);
   if (_handle == nullptr || !fileURL.isFileURL) {
@@ -873,6 +989,10 @@ maxProcessingTimeMilliseconds:(uint32_t)maxProcessingTimeMilliseconds
       maxWorksheetCount,
       maxRowCount,
       maxColumnCount,
+      maxPopulatedCellCount,
+      maxDecompressedSizeBytes,
+      maxRelationshipCount,
+      maxProcessingTimeMilliseconds,
   };
   auto *document = nfv_lok_engine_open(
       _handle,

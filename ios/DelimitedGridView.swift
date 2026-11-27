@@ -2,6 +2,10 @@ import UIKit
 
 /// A two-dimensional, canvas-rendered grid with a byte-bounded visible-row cache.
 final class DelimitedGridView: UIView {
+  var onZoomChange: (() -> Void)?
+  var zoomState: NitroRendererZoomState {
+    NitroRendererZoomState(scale: Double(zoom), minimum: 0.5, maximum: 4)
+  }
   private let document: DelimitedTextDocument
   private let onCellSelected: (Int, Int, String) -> Void
   private let rowLoader = DispatchQueue(
@@ -19,12 +23,21 @@ final class DelimitedGridView: UIView {
   private var selectedRow = -1
   private var selectedColumn = -1
   private var closed = false
-  private var lastAccessibilityWindow: DelimitedGridVisibleWindow?
+  private var lastAccessibilityViewport: DelimitedGridAccessibilityViewport?
 
-  private let baseCellWidth: CGFloat = 160
-  private let baseRowHeight: CGFloat = 44
-  private let rowHeaderWidth: CGFloat = 64
-  private let columnHeaderHeight: CGFloat = 44
+  private let rowHeaderWidth = DelimitedGridGeometry.rowHeaderWidth
+  private let columnHeaderHeight = DelimitedGridGeometry.columnHeaderHeight
+  private var bodyFont: UIFont {
+    let preferred = UIFont.preferredFont(forTextStyle: .body)
+    return preferred.withSize(DelimitedGridGeometry.bodyFontSize(preferred.pointSize, zoom: zoom))
+  }
+  private var headerFont: UIFont {
+    let preferred = UIFont.preferredFont(forTextStyle: .caption1)
+    return preferred.withSize(DelimitedGridGeometry.headerFontSize(preferred.pointSize, lineHeight: preferred.lineHeight))
+  }
+  private var geometry: DelimitedGridGeometry {
+    DelimitedGridGeometry(size: bounds.size, zoom: zoom, scaledBodyLineHeight: bodyFont.lineHeight)
+  }
 
   init(
     frame: CGRect,
@@ -54,34 +67,45 @@ final class DelimitedGridView: UIView {
     super.layoutSubviews()
     clampOffsets()
     updateAccessibilityElementsForCurrentViewport(force: true)
+    setNeedsDisplay()
+  }
+
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+      previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
+      clampOffsets()
+      setNeedsDisplay()
+      updateAccessibilityElementsForCurrentViewport(force: true)
+    }
   }
 
   override func draw(_ rect: CGRect) {
-    guard
-      let context = UIGraphicsGetCurrentContext(),
-      document.rowCount > 0,
-      document.columnCount > 0
+    guard let context = UIGraphicsGetCurrentContext(), document.rowCount > 0, document.columnCount > 0
     else { return }
-
-    let cellWidth = baseCellWidth * zoom
-    let rowHeight = baseRowHeight * zoom
-    let firstRow = max(0, Int(floor(verticalOffset / rowHeight)))
-    let lastRow = min(document.rowCount - 1, firstRow + Int(bounds.height / rowHeight) + 2)
-    let firstColumn = max(0, Int(floor(horizontalOffset / cellWidth)))
-    let lastColumn = min(
-      document.columnCount - 1,
-      firstColumn + Int(bounds.width / cellWidth) + 2
-    )
-
+    let grid = geometry
+    let font = bodyFont
+    let headings = headerFont
     context.setLineWidth(1 / UIScreen.main.scale)
     context.setStrokeColor(UIColor.separator.cgColor)
-    for row in firstRow...lastRow {
-      let top = columnHeaderHeight + CGFloat(row) * rowHeight - verticalOffset
+    UIColor.secondarySystemBackground.setFill()
+    context.fill(CGRect(x: 0, y: 0, width: bounds.width, height: columnHeaderHeight))
+    context.fill(CGRect(x: 0, y: 0, width: rowHeaderWidth, height: bounds.height))
+    context.stroke(CGRect(x: 0, y: 0, width: rowHeaderWidth, height: columnHeaderHeight))
+    let offset = CGPoint(x: horizontalOffset, y: verticalOffset)
+    guard let window = grid.visibleWindow(rows: document.rowCount, columns: document.columnCount, offset: offset)
+    else {
+      accessibilityElements = []
+      lastAccessibilityViewport = nil
+      return
+    }
+    context.saveGState()
+    context.clip(to: grid.body)
+    for row in window.firstRow...window.lastRow {
       let values = rowCache.object(forKey: NSNumber(value: row))?.values
       if values == nil { requestRow(row) }
-      for column in firstColumn...lastColumn {
-        let left = rowHeaderWidth + CGFloat(column) * cellWidth - horizontalOffset
-        let cellRect = CGRect(x: left, y: top, width: cellWidth, height: rowHeight)
+      for column in window.firstColumn...window.lastColumn {
+        let cellRect = grid.cellFrame(row: row, column: column, offset: offset)
         if row == selectedRow, column == selectedColumn {
           UIColor.systemBlue.withAlphaComponent(0.14).setFill()
           context.fill(cellRect)
@@ -91,35 +115,30 @@ final class DelimitedGridView: UIView {
         }
         context.stroke(cellRect)
         if let value = values?[safe: column] {
-          drawText(value, in: cellRect.insetBy(dx: 10, dy: 5))
+          drawText(value, in: cellRect.insetBy(dx: 10 * zoom, dy: 5 * zoom), font: font)
         }
       }
     }
-
-    UIColor.secondarySystemBackground.setFill()
-    context.fill(CGRect(x: 0, y: 0, width: bounds.width, height: columnHeaderHeight))
-    context.fill(CGRect(x: 0, y: 0, width: rowHeaderWidth, height: bounds.height))
-    for column in firstColumn...lastColumn {
-      let left = rowHeaderWidth + CGFloat(column) * cellWidth - horizontalOffset
-      let headerRect = CGRect(x: left, y: 0, width: cellWidth, height: columnHeaderHeight)
+    context.restoreGState()
+    context.saveGState()
+    context.clip(to: CGRect(x: grid.body.minX, y: 0, width: grid.body.width, height: columnHeaderHeight))
+    for column in window.firstColumn...window.lastColumn {
+      let left = grid.cellFrame(row: 0, column: column, offset: offset).minX
+      let headerRect = CGRect(x: left, y: 0, width: grid.cellWidth, height: columnHeaderHeight)
       context.stroke(headerRect)
-      drawText(columnName(column), in: headerRect.insetBy(dx: 10, dy: 5))
+      drawText(columnName(column), in: headerRect.insetBy(dx: 10, dy: 5), font: headings)
     }
-    for row in firstRow...lastRow {
-      let top = columnHeaderHeight + CGFloat(row) * rowHeight - verticalOffset
-      let headerRect = CGRect(x: 0, y: top, width: rowHeaderWidth, height: rowHeight)
+    context.restoreGState()
+    context.saveGState()
+    context.clip(to: CGRect(x: 0, y: grid.body.minY, width: rowHeaderWidth, height: grid.body.height))
+    for row in window.firstRow...window.lastRow {
+      let top = grid.cellFrame(row: row, column: 0, offset: offset).minY
+      let headerRect = CGRect(x: 0, y: top, width: rowHeaderWidth, height: grid.rowHeight)
       context.stroke(headerRect)
-      drawText(String(row + 1), in: headerRect.insetBy(dx: 10, dy: 5))
+      drawText(String(row + 1), in: headerRect.insetBy(dx: 10, dy: 5), font: headings)
     }
-    context.stroke(CGRect(x: 0, y: 0, width: rowHeaderWidth, height: columnHeaderHeight))
-    updateAccessibilityElements(
-      window: DelimitedGridVisibleWindow(
-        firstRow: firstRow,
-        lastRow: lastRow,
-        firstColumn: firstColumn,
-        lastColumn: lastColumn
-      )
-    )
+    context.restoreGState()
+    updateAccessibilityElements(window: window)
   }
 
   func goTo(row: Int, column: Int) {
@@ -129,8 +148,8 @@ final class DelimitedGridView: UIView {
     else { return }
     selectedRow = row
     selectedColumn = column
-    horizontalOffset = CGFloat(column) * baseCellWidth * zoom
-    verticalOffset = CGFloat(row) * baseRowHeight * zoom
+    horizontalOffset = CGFloat(column) * geometry.cellWidth
+    verticalOffset = CGFloat(row) * geometry.rowHeight
     clampOffsets()
     requestRow(row)
     setNeedsDisplay()
@@ -138,10 +157,16 @@ final class DelimitedGridView: UIView {
   }
 
   func setZoom(_ scale: Double) {
-    zoom = CGFloat(scale).clamped(to: 0.5...4)
+    let previous = geometry
+    zoom = DelimitedGridGeometry.boundedZoom(CGFloat(scale))
+    let next = geometry.offsetKeepingFocus(CGPoint(x: bounds.midX, y: bounds.midY), from: previous,
+      offset: CGPoint(x: horizontalOffset, y: verticalOffset))
+    horizontalOffset = next.x
+    verticalOffset = next.y
     clampOffsets()
     setNeedsDisplay()
     updateAccessibilityElementsForCurrentViewport(force: true)
+    onZoomChange?()
   }
 
   func close() {
@@ -152,7 +177,7 @@ final class DelimitedGridView: UIView {
     }
     rowCache.removeAllObjects()
     accessibilityElements = []
-    lastAccessibilityWindow = nil
+    lastAccessibilityViewport = nil
   }
 
   func purgeCaches() {
@@ -163,7 +188,7 @@ final class DelimitedGridView: UIView {
     }
     rowCache.removeAllObjects()
     accessibilityElements = []
-    lastAccessibilityWindow = nil
+    lastAccessibilityViewport = nil
   }
 
   func restoreAfterBackground() {
@@ -175,8 +200,10 @@ final class DelimitedGridView: UIView {
   override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
     let previousX = horizontalOffset
     let previousY = verticalOffset
-    let horizontalPage = max(baseCellWidth * zoom, bounds.width - rowHeaderWidth)
-    let verticalPage = max(baseRowHeight * zoom, bounds.height - columnHeaderHeight)
+    let grid = geometry
+    guard grid.body.width > 0, grid.body.height > 0 else { return false }
+    let horizontalPage = max(grid.cellWidth, grid.body.width)
+    let verticalPage = max(grid.rowHeight, grid.body.height)
     switch direction {
     case .left:
       horizontalOffset -= horizontalPage
@@ -206,6 +233,7 @@ final class DelimitedGridView: UIView {
     setNeedsDisplay()
     if recognizer.state == .ended || recognizer.state == .cancelled {
       updateAccessibilityElementsForCurrentViewport(force: true)
+      onZoomChange?()
     }
   }
 
@@ -216,19 +244,12 @@ final class DelimitedGridView: UIView {
     }
     guard recognizer.state == .changed else { return }
     let location = recognizer.location(in: self)
-    let previous = zoom
-    zoom = (zoom * recognizer.scale).clamped(to: 0.5...4)
-    let factor = zoom / previous
-    horizontalOffset = max(
-      0,
-      (horizontalOffset + location.x - rowHeaderWidth) * factor -
-        (location.x - rowHeaderWidth)
-    )
-    verticalOffset = max(
-      0,
-      (verticalOffset + location.y - columnHeaderHeight) * factor -
-        (location.y - columnHeaderHeight)
-    )
+    let previous = geometry
+    zoom = DelimitedGridGeometry.boundedZoom(zoom * recognizer.scale)
+    let next = geometry.offsetKeepingFocus(location, from: previous,
+      offset: CGPoint(x: horizontalOffset, y: verticalOffset))
+    horizontalOffset = next.x
+    verticalOffset = next.y
     recognizer.scale = 1
     clampOffsets()
     setNeedsDisplay()
@@ -236,18 +257,9 @@ final class DelimitedGridView: UIView {
 
   @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
     let point = recognizer.location(in: self)
-    guard point.x >= rowHeaderWidth, point.y >= columnHeaderHeight else { return }
-    let column = Int(
-      floor((point.x - rowHeaderWidth + horizontalOffset) / (baseCellWidth * zoom))
-    )
-    let row = Int(
-      floor((point.y - columnHeaderHeight + verticalOffset) / (baseRowHeight * zoom))
-    )
-    guard
-      (0..<document.rowCount).contains(row),
-      (0..<document.columnCount).contains(column)
-    else { return }
-    selectCell(row: row, column: column, announce: true)
+    guard let coordinate = geometry.hit(point, rows: document.rowCount, columns: document.columnCount,
+      offset: CGPoint(x: horizontalOffset, y: verticalOffset)) else { return }
+    selectCell(row: coordinate.row, column: coordinate.column, announce: true)
   }
 
   private func requestRow(_ row: Int) {
@@ -278,6 +290,9 @@ final class DelimitedGridView: UIView {
       (0..<document.rowCount).contains(row),
       (0..<document.columnCount).contains(column)
     else { return false }
+    let grid = geometry
+    guard grid.clippedCellFrame(row: row, column: column,
+      offset: CGPoint(x: horizontalOffset, y: verticalOffset)) != nil else { return false }
     selectCell(row: row, column: column, announce: false)
     updateAccessibilityElementsForCurrentViewport(force: true)
     if let element = (accessibilityElements as? [DelimitedGridCellAccessibilityElement])?
@@ -304,7 +319,7 @@ final class DelimitedGridView: UIView {
   private func updateAccessibilityElementsForCurrentViewport(force: Bool = false) {
     guard let window = visibleWindow() else {
       accessibilityElements = []
-      lastAccessibilityWindow = nil
+      lastAccessibilityViewport = nil
       return
     }
     updateAccessibilityElements(window: window, force: force)
@@ -314,10 +329,12 @@ final class DelimitedGridView: UIView {
     window: DelimitedGridVisibleWindow,
     force: Bool = false
   ) {
-    guard force || window != lastAccessibilityWindow else { return }
-    lastAccessibilityWindow = window
-    let cellWidth = baseCellWidth * zoom
-    let rowHeight = baseRowHeight * zoom
+    let grid = geometry
+    let offset = CGPoint(x: horizontalOffset, y: verticalOffset)
+    let viewport = DelimitedGridAccessibilityViewport(window: window, offset: offset,
+      body: grid.body, cellSize: CGSize(width: grid.cellWidth, height: grid.rowHeight))
+    guard force || viewport != lastAccessibilityViewport else { return }
+    lastAccessibilityViewport = viewport
     accessibilityElements = DelimitedGridAccessibility.visibleCoordinates(
       rowCount: document.rowCount,
       columnCount: document.columnCount,
@@ -331,17 +348,8 @@ final class DelimitedGridView: UIView {
         row: coordinate.row,
         column: coordinate.column
       )
-      let left = rowHeaderWidth + CGFloat(coordinate.column) * cellWidth - horizontalOffset
-      let top = columnHeaderHeight + CGFloat(coordinate.row) * rowHeight - verticalOffset
-      let clippedFrame = CGRect(
-        x: left,
-        y: top,
-        width: cellWidth,
-        height: rowHeight
-      ).intersection(bounds)
-      guard !clippedFrame.isNull, clippedFrame.width > 0, clippedFrame.height > 0 else {
-        return nil
-      }
+      guard let clippedFrame = grid.clippedCellFrame(row: coordinate.row, column: coordinate.column, offset: offset)
+      else { return nil }
       element.accessibilityFrameInContainerSpace = clippedFrame
       element.accessibilityLabel = DelimitedGridAccessibility.cellLabel(
         row: coordinate.row,
@@ -366,21 +374,8 @@ final class DelimitedGridView: UIView {
   }
 
   private func visibleWindow() -> DelimitedGridVisibleWindow? {
-    guard bounds.width > 0, bounds.height > 0, document.rowCount > 0, document.columnCount > 0
-    else { return nil }
-    let cellWidth = baseCellWidth * zoom
-    let rowHeight = baseRowHeight * zoom
-    let firstRow = max(0, Int(floor(verticalOffset / rowHeight)))
-    let firstColumn = max(0, Int(floor(horizontalOffset / cellWidth)))
-    return DelimitedGridVisibleWindow(
-      firstRow: firstRow,
-      lastRow: min(document.rowCount - 1, firstRow + Int(bounds.height / rowHeight) + 2),
-      firstColumn: firstColumn,
-      lastColumn: min(
-        document.columnCount - 1,
-        firstColumn + Int(bounds.width / cellWidth) + 2
-      )
-    )
+    geometry.visibleWindow(rows: document.rowCount, columns: document.columnCount,
+      offset: CGPoint(x: horizontalOffset, y: verticalOffset))
   }
 
   private func accessibilityPageDescription() -> String {
@@ -388,14 +383,14 @@ final class DelimitedGridView: UIView {
     return "Rows \(window.firstRow + 1) to \(window.lastRow + 1), columns \(columnName(window.firstColumn)) to \(columnName(window.lastColumn))"
   }
 
-  private func drawText(_ value: String, in rect: CGRect) {
+  private func drawText(_ value: String, in rect: CGRect, font: UIFont) {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineBreakMode = .byTruncatingTail
     paragraph.alignment = .left
     (value as NSString).draw(
       in: rect,
       withAttributes: [
-        .font: UIFont.preferredFont(forTextStyle: .body),
+        .font: font,
         .foregroundColor: UIColor.label,
         .paragraphStyle: paragraph,
       ]
@@ -403,18 +398,10 @@ final class DelimitedGridView: UIView {
   }
 
   private func clampOffsets() {
-    let maximumX = max(
-      0,
-      CGFloat(document.columnCount) * baseCellWidth * zoom -
-        max(0, bounds.width - rowHeaderWidth)
-    )
-    let maximumY = max(
-      0,
-      CGFloat(document.rowCount) * baseRowHeight * zoom -
-        max(0, bounds.height - columnHeaderHeight)
-    )
-    horizontalOffset = horizontalOffset.clamped(to: 0...maximumX)
-    verticalOffset = verticalOffset.clamped(to: 0...maximumY)
+    let offset = geometry.clampedOffset(CGPoint(x: horizontalOffset, y: verticalOffset),
+      rows: document.rowCount, columns: document.columnCount)
+    horizontalOffset = offset.x
+    verticalOffset = offset.y
   }
 
   private func columnName(_ index: Int) -> String {
@@ -428,11 +415,11 @@ final class DelimitedGridView: UIView {
   }
 }
 
-private struct DelimitedGridVisibleWindow: Equatable {
-  let firstRow: Int
-  let lastRow: Int
-  let firstColumn: Int
-  let lastColumn: Int
+private struct DelimitedGridAccessibilityViewport: Equatable {
+  let window: DelimitedGridVisibleWindow
+  let offset: CGPoint
+  let body: CGRect
+  let cellSize: CGSize
 }
 
 private final class DelimitedGridCellAccessibilityElement: UIAccessibilityElement {

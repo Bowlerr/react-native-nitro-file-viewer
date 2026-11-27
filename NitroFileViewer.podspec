@@ -19,6 +19,14 @@ end
 if binary_runtime_flag == "1" && lite_runtime_flag == "1"
   raise "binary LibreOffice runtime and lite mode cannot both be enabled"
 end
+if libreoffice_runtime
+  unless libreoffice_runtime.start_with?("/")
+    raise "NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR must be a non-empty absolute path; unset it to use the default binary runtime"
+  end
+  if binary_runtime_flag == "1" || lite_runtime_flag == "1"
+    raise "manual LibreOffice runtime cannot be combined with NITRO_FILE_VIEWER_USE_BINARY_RUNTIME=1 or NITRO_FILE_VIEWER_LITE=1"
+  end
+end
 
 distribution_file = File.join(__dir__, "third_party/libreoffice/distribution.env")
 artifact_pin_file = File.join(__dir__, "third_party/libreoffice/runtime-artifacts.env")
@@ -64,9 +72,8 @@ Pod::Spec.new do |s|
   s.frameworks = 'PDFKit'
   s.libraries = ['z']
 
-  if libreoffice_runtime && !libreoffice_runtime.empty?
+  if libreoffice_runtime
     runtime = File.expand_path(libreoffice_runtime)
-    raise "NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR must be absolute" unless libreoffice_runtime.start_with?("/")
     raise "LibreOffice iOS runtime directory does not exist: #{runtime}" unless File.directory?(runtime)
 
     revision_file = File.join(__dir__, "third_party/libreoffice/revision.env")

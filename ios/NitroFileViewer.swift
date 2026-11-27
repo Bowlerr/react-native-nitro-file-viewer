@@ -24,6 +24,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     didSet {
       guard !Self.sourcesMatch(source, oldValue) else { return }
       scheduleLoad()
+      showOpeningIfUnloaded()
     }
   }
 
@@ -81,6 +82,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   var onCellSelect: ((CellSelectEvent) -> Void)?
   var onLinkPress: ((LinkPressEvent) -> Void)?
   var onSearchResult: ((SearchResultEvent) -> Void)?
+  var onZoomChange: ((ZoomChangeEvent) -> Void)?
   var onError: ((ViewerErrorEvent) -> Void)?
 
   private let container = NitroViewerContainerView()
@@ -109,6 +111,8 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   private weak var pdfDocumentView: NitroPDFDocumentView?
   private var pdfLinkDelegate: NitroPDFLinkDelegate?
   private weak var textView: UITextView?
+  private var textZoom: Double = 1
+  private var pdfZoomObserver: NSObjectProtocol?
   private var textLinkDelegate: NitroTextLinkDelegate?
   private var pagedTextDocument: PagedTextDocument?
   private weak var pagedTextView: NitroPagedTextView?
@@ -155,6 +159,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     loadGeneration.invalidate()
     lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
     lifecycleObservers.removeAll(keepingCapacity: false)
+    if let pdfZoomObserver { NotificationCenter.default.removeObserver(pdfZoomObserver) }
     scheduledLoad?.cancel()
     loadWatchdog.cancel()
     loadWorkers.cancelAllOperations()
@@ -261,7 +266,8 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       allowEmpty: false
     )
     if delimitedDocument != nil {
-      guard ["0", "1", "Sheet1"].contains(indexOrName) else {
+      guard indexOrName == "0" ||
+        indexOrName.caseInsensitiveCompare("Sheet1") == .orderedSame else {
         throw ViewerNativeError.worksheetNotFound("Worksheet not found.")
       }
       DispatchQueue.main.async { [weak self] in
@@ -269,9 +275,9 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       }
       return
     }
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Spreadsheet renderer is not configured.")
-    }
+    // Teardown can retire the renderer while the hybrid view is still mounted.
+    // Keep the original failure; a valid stale command is not a new error.
+    guard let providerSession else { return }
     dispatchProviderAction(.goToWorksheet, session: providerSession) {
       try $0.goToWorksheet(indexOrName)
     }
@@ -293,9 +299,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       DispatchQueue.main.async { delimitedGrid.goTo(row: location.row, column: location.column) }
       return
     }
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Spreadsheet renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.goToCell, session: providerSession) {
       try $0.goToCell(cellReference)
     }
@@ -318,9 +322,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       DispatchQueue.main.async { delimitedGrid.goTo(row: location.row, column: location.column) }
       return
     }
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Spreadsheet renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.goToRange, session: providerSession) {
       try $0.goToRange(rangeReference)
     }
@@ -328,32 +330,24 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
 
   func goToSlide(slide: Double) throws {
     try Self.validateOneBasedPosition(slide, name: "slide")
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Presentation renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.goToSlide, session: providerSession) {
       try $0.goToSlide(Int(slide))
     }
   }
 
   func nextSlide() throws {
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Presentation renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.nextSlide, session: providerSession) { try $0.nextSlide() }
   }
 
   func previousSlide() throws {
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Presentation renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.previousSlide, session: providerSession) { try $0.previousSlide() }
   }
 
   func enterPresentationMode() throws {
-    guard let providerSession else {
-      throw ViewerNativeError.unsupported("Presentation renderer is not configured.")
-    }
+    guard let providerSession else { return }
     dispatchProviderAction(.enterPresentationMode, session: providerSession) {
       try $0.enterPresentationMode()
     }
@@ -370,24 +364,140 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     guard scale.isFinite, (0.1...16).contains(scale) else {
       throw ViewerNativeError.securityLimit("The zoom must be between 0.1 and 16.")
     }
+    queueZoom(.absolute(scale))
+  }
+
+  func zoomIn() throws { queueZoom(.step(1)) }
+  func zoomOut() throws { queueZoom(.step(-1)) }
+  func resetZoom() throws { queueZoom(.reset) }
+
+  private enum ZoomCommand { case absolute(Double), step(Int), reset }
+
+  private func queueZoom(_ command: ZoomCommand) {
+    let expectedGeneration = loadGeneration.current()
+    let sessionId = activeSessionId
     DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
+      guard let self, self.loadGeneration.isCurrent(expectedGeneration),
+            self.activeSessionId == sessionId, self.capabilities.zoomable else { return }
       if let providerSession = self.providerSession {
         self.executeProviderAction(
           .setZoom,
           session: providerSession,
-          expectedGeneration: self.loadGeneration.current(),
-          sessionId: self.activeSessionId
-        ) { try $0.setZoom(scale) }
+          expectedGeneration: expectedGeneration,
+          sessionId: sessionId
+        ) { session in
+          switch command {
+          case .absolute(let scale): try session.setZoom(scale)
+          case .step(let direction):
+            guard let zoom = session as? any NitroZoomableRendererSession else {
+              throw NitroImperativeActionFailure.unsupportedFailure(for: .setZoom)
+            }
+            if direction > 0 { try zoom.zoomIn() } else { try zoom.zoomOut() }
+          case .reset:
+            guard let zoom = session as? any NitroZoomableRendererSession else {
+              throw NitroImperativeActionFailure.unsupportedFailure(for: .setZoom)
+            }
+            try zoom.resetZoom()
+          }
+        }
+        self.emitZoomState()
         return
       }
-      if let delimitedGrid = self.delimitedGrid {
-        delimitedGrid.setZoom(scale)
-        return
+      guard let state = self.currentZoomState() else { return }
+      let scale: Double
+      switch command {
+      case .absolute(let requested): scale = requested
+      case .step(let direction): scale = adjacentNativeZoom(state, direction: direction)
+      case .reset: scale = 1
       }
-      guard let pdfView = self.pdfView else { return }
-      pdfView.scaleFactor = min(pdfView.maxScaleFactor, max(pdfView.minScaleFactor, scale))
+      if let grid = self.delimitedGrid {
+        grid.setZoom(scale)
+      } else if let paged = self.pagedTextView {
+        paged.setZoom(scale)
+      } else if let text = self.textView {
+        self.setTextZoom(scale, in: text)
+      } else if let pdf = self.pdfView {
+        let destination = pdf.currentDestination.flatMap { old -> PDFDestination? in
+          guard let page = old.page else { return nil }
+          let anchor = PDFDestination(page: page, at: old.point)
+          anchor.zoom = kPDFDestinationUnspecifiedValue
+          return anchor
+        }
+        if case .reset = command {
+          pdf.autoScales = true
+          pdf.scaleFactor = pdf.scaleFactorForSizeToFit
+        } else {
+          pdf.autoScales = false
+          pdf.scaleFactor = min(pdf.maxScaleFactor, max(pdf.minScaleFactor, scale))
+        }
+        if let destination { pdf.go(to: destination) }
+      }
+      self.emitZoomState()
     }
+  }
+
+  private func currentZoomState() -> NitroRendererZoomState? {
+    if let session = providerSession { return (session as? any NitroZoomableRendererSession)?.zoomState }
+    if let grid = delimitedGrid { return grid.zoomState }
+    if let paged = pagedTextView { return paged.zoomState }
+    if textView != nil { return NitroRendererZoomState(scale: textZoom, minimum: 0.5, maximum: 4) }
+    if let pdf = pdfView, pdf.minScaleFactor > 0, pdf.maxScaleFactor >= pdf.minScaleFactor {
+      return NitroRendererZoomState(scale: pdf.scaleFactor, minimum: pdf.minScaleFactor,
+                                    maximum: pdf.maxScaleFactor, resetsToFit: true)
+    }
+    return nil
+  }
+
+  private func emitZoomState() {
+    guard capabilities.zoomable, let state = currentZoomState(),
+          state.scale.isFinite, state.minimum.isFinite, state.maximum.isFinite,
+          state.minimum > 0, state.minimum <= state.scale, state.scale <= state.maximum else { return }
+    onZoomChange?(ZoomChangeEvent(sessionId: activeSessionId, scale: state.scale,
+      minimum: state.minimum, maximum: state.maximum, canZoomOut: state.canZoomOut,
+      canZoomIn: state.canZoomIn, resetsToFit: state.resetsToFit))
+  }
+
+  private func setTextZoom(_ requested: Double, in text: UITextView) {
+    let next = min(4, max(0.5, requested))
+    guard next != textZoom else { return }
+    let ratio = CGFloat(next / textZoom)
+    let selected = text.selectedRange
+    let offset = text.contentOffset
+    let glyph = text.layoutManager.glyphIndex(for: CGPoint(
+      x: max(0, offset.x - text.textContainerInset.left),
+      y: max(0, offset.y - text.textContainerInset.top)), in: text.textContainer)
+    let character = glyph < text.layoutManager.numberOfGlyphs
+      ? text.layoutManager.characterIndexForGlyph(at: glyph) : 0
+    let before = text.layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph,
+      length: glyph < text.layoutManager.numberOfGlyphs ? 1 : 0), in: text.textContainer)
+    text.textStorage.beginEditing()
+    text.textStorage.enumerateAttributes(in: NSRange(location: 0, length: text.textStorage.length)) { attributes, range, _ in
+      if let font = attributes[.font] as? UIFont {
+        text.textStorage.addAttribute(.font, value: font.withSize(font.pointSize * ratio), range: range)
+      }
+      if let paragraph = attributes[.paragraphStyle] as? NSParagraphStyle,
+         let scaled = paragraph.mutableCopy() as? NSMutableParagraphStyle {
+        scaled.lineSpacing *= ratio
+        scaled.paragraphSpacing *= ratio
+        scaled.paragraphSpacingBefore *= ratio
+        scaled.firstLineHeadIndent *= ratio
+        scaled.headIndent *= ratio
+        scaled.tailIndent *= ratio
+        scaled.minimumLineHeight *= ratio
+        scaled.maximumLineHeight *= ratio
+        text.textStorage.addAttribute(.paragraphStyle, value: scaled, range: range)
+      }
+    }
+    text.textStorage.endEditing()
+    textZoom = next
+    text.layoutManager.ensureLayout(for: text.textContainer)
+    let afterGlyph = text.layoutManager.glyphIndexForCharacter(at: min(character, text.textStorage.length))
+    let after = text.layoutManager.boundingRect(forGlyphRange: NSRange(location: afterGlyph,
+      length: afterGlyph < text.layoutManager.numberOfGlyphs ? 1 : 0), in: text.textContainer)
+    text.selectedRange = selected
+    text.setContentOffset(CGPoint(
+      x: min(max(0, after.minX + offset.x - before.minX), max(0, text.contentSize.width - text.bounds.width)),
+      y: min(max(0, after.minY + offset.y - before.minY), max(0, text.contentSize.height - text.bounds.height))), animated: false)
   }
 
   private func dispatchProviderAction(
@@ -540,9 +650,32 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   }
 
   func clearTemporaryData() throws {
-    providerSession?.clearTemporaryData()
+    let expectedGeneration = loadGeneration.current()
+    guard isCurrent(expectedGeneration) else { return }
+    // Provider purging reaches UIKit's tile surface and readiness state.
+    // Nitro can call this off main; retain only this session's weak identity
+    // and drop the queued purge if a newer load has superseded it.
+    if let session = providerSession {
+      if Thread.isMainThread {
+        session.clearTemporaryData()
+      } else {
+        DispatchQueue.main.async { [weak self, weak session] in
+          guard let self, let session, self.isCurrent(expectedGeneration) else { return }
+          session.clearTemporaryData()
+        }
+      }
+    }
     PagedTextDocument.cleanupAbandoned(in: try textCacheDirectory())
     DelimitedTextDocument.cleanupAbandoned(in: try tableCacheDirectory())
+  }
+
+  /// Fabric can commit the initial source before the queued load begins.
+  /// Replace only the initial empty message, without covering live content.
+  private func showOpeningIfUnloaded() {
+    let expectedGeneration = loadGeneration.current()
+    guard Thread.isMainThread, !source.uri.isEmpty, isCurrent(expectedGeneration),
+          container.displayedMessage == "No local file supplied" else { return }
+    container.showMessage("Opening document…")
   }
 
   private func scheduleLoad() {
@@ -631,6 +764,18 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       )
       guard isCurrent(generation) else { return }
 
+      if format == .rtf {
+        guard fileSize <= options.maxDecodedTextBytes else {
+          throw ViewerNativeError.securityLimit("The RTF exceeds maxDecodedTextBytes.")
+        }
+      }
+      let rendererProvider: (any NitroDocumentRendererProvider)?
+      switch format {
+      case .pdf, .txt, .markdown, .csv, .tsv:
+        rendererProvider = nil
+      default:
+        rendererProvider = NitroRendererProviderRegistry.shared.provider(for: format.stringValue)
+      }
       switch format {
       case .pdf:
         guard let document = PDFDocument(url: url) else {
@@ -647,10 +792,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
             options: options
           )
         }
-      case .rtf:
-        guard fileSize <= options.maxDecodedTextBytes else {
-          throw ViewerNativeError.securityLimit("The RTF exceeds maxDecodedTextBytes.")
-        }
+      case .rtf where rendererProvider == nil:
         let data = try Data(contentsOf: url, options: [.mappedIfSafe])
         let attributed = try NSAttributedString(
           data: data,
@@ -658,7 +800,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           documentAttributes: nil
         )
         acceptText(
-          attributed,
+          NitroTextDocument(attributed),
           format: format,
           source: source,
           fileSize: fileSize,
@@ -698,7 +840,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           var text = try decodeText(data, encoding: options.textEncoding)
           if options.showLineNumbers { text = addLineNumbers(to: text) }
           acceptText(
-            NSAttributedString(string: text),
+            NitroTextDocument(NSAttributedString(string: text)),
             format: format,
             source: source,
             fileSize: fileSize,
@@ -719,7 +861,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           options: .init(interpretedSyntax: .full)
         )
         acceptText(
-          NSAttributedString(parsed),
+          NitroTextDocument(markdown: parsed),
           format: format,
           source: source,
           fileSize: fileSize,
@@ -759,7 +901,13 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           options: options
         )
       default:
+        guard let rendererProvider else {
+          throw ViewerNativeError.unsupported(
+            "The \(format.stringValue) renderer provider is not configured in this build."
+          )
+        }
         try openWithProvider(
+          provider: rendererProvider,
           url: url,
           format: format,
           source: source,
@@ -810,6 +958,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   }
 
   private func openWithProvider(
+    provider: any NitroDocumentRendererProvider,
     url: URL,
     format: ResolvedFormat,
     source: NativeFileViewerSource,
@@ -820,13 +969,9 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     password: String?
   ) throws {
     guard isCurrent(generation) else { return }
-    guard let provider = NitroRendererProviderRegistry.shared.provider(for: format.stringValue) else {
-      throw ViewerNativeError.unsupported(
-        "The \(format.stringValue) renderer provider is not configured in this build."
-      )
-    }
 
     let context = ProviderPasswordContext(
+      provider: provider,
       url: url,
       format: format,
       source: source,
@@ -872,26 +1017,36 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       password == nil ? 0.25 : 0.2,
       generation: generation
     )
-    let task = provider.prepare(
-      request: request,
-      progress: { [weak self] stage, value in
-        self?.emitProgress(
-          sessionId,
-          stage.loadingStage,
-          min(0.95, max(0.2, value)),
-          generation: generation
+    let progress: (NitroRendererProgressStage, Double) -> Void = { [weak self] stage, value in
+      self?.emitProgress(
+        sessionId,
+        stage.loadingStage,
+        min(0.95, max(0.2, value)),
+        generation: generation
+      )
+    }
+    let completion: (Result<any NitroRendererSession, NitroRendererError>) -> Void = { [weak self] result in
+      DispatchQueue.main.async {
+        self?.handleProviderResult(
+          result,
+          context: context,
+          suppliedPassword: password != nil
         )
-      },
-      completion: { [weak self] result in
-        DispatchQueue.main.async {
-          self?.handleProviderResult(
-            result,
-            context: context,
-            suppliedPassword: password != nil
-          )
-        }
       }
-    )
+    }
+    let task: any NitroRendererTask
+    if let libreOffice = provider as? NitroLibreOfficeRendererProvider {
+      // The built-in provider can fence queued engine/UI work at the producing
+      // load, without changing the public optional-provider protocol.
+      task = libreOffice.prepare(
+        request: request,
+        isCurrent: { [weak self] in self?.isCurrent(generation) ?? false },
+        progress: progress,
+        completion: completion
+      )
+    } else {
+      task = provider.prepare(request: request, progress: progress, completion: completion)
+    }
     stateLock.withLock { providerTask = task }
     if !isCurrent(generation) { task.cancel() }
   }
@@ -983,6 +1138,10 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           )
         }
       ))
+      (session as? any NitroZoomableRendererSession)?.setZoomChangeListener { [weak self, weak session] _ in
+        guard let self, let session else { return }
+        self.dispatchProviderEvent(context: context, session: session) { [weak self] in self?.emitZoomState() }
+      }
       container.show(session.view)
 
       let providedMetadata = session.metadata
@@ -1159,14 +1318,14 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
         guard
           let self,
           self.isCurrent(generation),
-          self.activeSessionId == sessionId,
-          self.providerSession === rendererSession
+          viewerFailureMatchesRenderer(rendererSession, current: self.providerSession,
+            sessionId: sessionId, activeSessionId: self.activeSessionId)
         else { return }
         self.emitImperativeActionFailure(failure, sessionId: sessionId)
       }
       return
     }
-    fail(sessionId, generation, code, message)
+    fail(sessionId, generation, code, message, expectedRendererSession: rendererSession)
   }
 
   private func acceptPDF(
@@ -1266,6 +1425,16 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     }
     container.show(documentView)
     self.pdfView = pdfView
+    pdfZoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView,
+      queue: .main) { [weak self, weak pdfView] _ in
+      guard let self, let pdfView, self.isCurrent(generation), self.pdfView === pdfView else { return }
+      self.emitZoomState()
+    }
+    pdfView.layoutIfNeeded()
+    if options.initialZoom != 1 {
+      pdfView.autoScales = false
+      pdfView.scaleFactor = min(pdfView.maxScaleFactor, max(pdfView.minScaleFactor, options.initialZoom))
+    }
     pdfDocumentView = documentView
     pdfDocument = document
     if let page = document.page(at: max(0, min(document.pageCount - 1, Int(options.initialPage) - 1))) {
@@ -1337,7 +1506,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   }
 
   private func acceptText(
-    _ attributed: NSAttributedString,
+    _ document: NitroTextDocument,
     format: ResolvedFormat,
     source: NativeFileViewerSource,
     fileSize: Double,
@@ -1345,30 +1514,19 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     generation: Int,
     options: ViewerOptions
   ) {
-    let fullRange = NSRange(location: 0, length: attributed.length)
-    var containsLinks = false
-    if fullRange.length > 0 {
-      attributed.enumerateAttribute(
-        .link,
-        in: fullRange,
-        options: [.longestEffectiveRangeNotRequired]
-      ) { value, _, stop in
-        if value != nil {
-          containsLinks = true
-          stop.pointee = true
-        }
-      }
-    }
     let interactionPolicy = NitroTextInteractionPolicy(
       copyingPermitted: options.allowCopy,
       externalLinksPermitted: options.allowExternalLinks,
-      containsLinks: containsLinks
+      containsLinks: document.containsLinks
     )
     DispatchQueue.main.async { [weak self] in
       guard let self, self.isCurrent(generation) else { return }
       let textView = NitroPolicyTextView(frame: self.container.bounds)
       textView.copyingPermitted = interactionPolicy.enablesCopyAction
-      textView.attributedText = attributed
+      textView.attributedText = document.rendered(
+        baseFont: UIFont.preferredFont(forTextStyle: .body),
+        textScale: CGFloat(options.textScale)
+      )
       textView.isEditable = false
       textView.isSelectable = interactionPolicy.enablesSelection
       let linkDelegate = NitroTextLinkDelegate { [weak self] url in
@@ -1378,16 +1536,15 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       textView.delegate = linkDelegate
       self.textLinkDelegate = linkDelegate
       textView.adjustsFontForContentSizeCategory = true
-      let baseFont = UIFont.preferredFont(forTextStyle: .body)
-      textView.font = textView.font ?? baseFont.withSize(baseFont.pointSize * options.textScale)
       textView.textContainer.widthTracksTextView = options.wrapText
       textView.alwaysBounceHorizontal = !options.wrapText
       textView.showsHorizontalScrollIndicator = !options.wrapText
       textView.backgroundColor = .systemBackground
-      textView.textColor = .label
       textView.dataDetectorTypes = []
       self.container.show(textView)
       self.textView = textView
+      self.textZoom = 1
+      self.setTextZoom(options.initialZoom, in: textView)
 
       let nextMetadata = ViewerMetadata(
         format: format,
@@ -1405,7 +1562,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
         paginated: false,
         searchable: true,
         selectable: options.allowCopy,
-        zoomable: false,
+        zoomable: true,
         encrypted: false,
         passwordRequired: false,
         encryptionSupported: false,
@@ -1447,6 +1604,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       )
       self.pagedTextDocument = document
       self.pagedTextView = content
+      content.setZoom(options.initialZoom)
       self.pagedTextSearchResults.removeAll(keepingCapacity: false)
       self.pagedTextSearchIndex = -1
       self.pagedTextSearchTotal = 0
@@ -1468,7 +1626,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
         paginated: false,
         searchable: true,
         selectable: options.allowCopy,
-        zoomable: false,
+        zoomable: true,
         encrypted: false,
         passwordRequired: false,
         encryptionSupported: false,
@@ -1519,8 +1677,13 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
           formula: formula
         ))
       }
+      grid.onZoomChange = { [weak self, weak grid] in
+        guard let self, let grid, self.isCurrent(generation), self.delimitedGrid === grid else { return }
+        self.emitZoomState()
+      }
       self.delimitedDocument = document
       self.delimitedGrid = grid
+      grid.setZoom(options.initialZoom)
       self.container.show(grid)
       let metadata = ViewerMetadata(
         format: format,
@@ -1659,6 +1822,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       )
       do {
         try openWithProvider(
+          provider: context.provider,
           url: context.url,
           format: context.format,
           source: context.source,
@@ -1985,6 +2149,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
         metadata: metadata,
         capabilities: capabilities
       ))
+      if isCurrent(generation) { emitZoomState() }
     }
   }
 
@@ -1992,10 +2157,13 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     _ sessionId: String,
     _ generation: Int,
     _ code: ViewerErrorCode,
-    _ message: String
+    _ message: String,
+    expectedRendererSession: (any NitroRendererSession)? = nil
   ) {
     DispatchQueue.main.async { [weak self] in
-      guard let self, self.isCurrent(generation) else { return }
+      guard let self, self.isCurrent(generation),
+            viewerFailureMatchesRenderer(expectedRendererSession, current: self.providerSession,
+              sessionId: sessionId, activeSessionId: self.activeSessionId) else { return }
       self.cancelActiveLoad(emit: false)
       self.container.showMessage(message)
       self.emitError(
@@ -2243,10 +2411,13 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     clearPasswordState()
     clearSearchOnMain()
     pdfDocument = nil
+    if let pdfZoomObserver { NotificationCenter.default.removeObserver(pdfZoomObserver) }
+    pdfZoomObserver = nil
     pdfView = nil
     pdfDocumentView = nil
     pdfLinkDelegate = nil
     textView = nil
+    textZoom = 1
     textLinkDelegate = nil
     pagedTextView?.close()
     pagedTextView = nil
@@ -2395,6 +2566,11 @@ private final class NitroPolicyPDFView: PDFView {
     guard copyingPermitted else { return false }
     return super.canPerformAction(action, withSender: sender)
   }
+
+  override func copy(_ sender: Any?) {
+    guard copyingPermitted else { return }
+    super.copy(sender)
+  }
 }
 
 private final class NitroPDFLinkDelegate: NSObject, PDFViewDelegate {
@@ -2498,6 +2674,7 @@ private enum ViewerNativeError: Error {
 }
 
 private struct ProviderPasswordContext {
+  let provider: any NitroDocumentRendererProvider
   let url: URL
   let format: ResolvedFormat
   let source: NativeFileViewerSource

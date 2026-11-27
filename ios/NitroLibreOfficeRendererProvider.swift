@@ -1,6 +1,69 @@
 import Foundation
 import UIKit
 
+/// Content-free classification at the renderer error boundary.
+enum NitroLibreOfficePaintFailure: Equatable {
+  case tileBudget
+  case cellLimit
+  case securityLimit
+  case renderer
+
+  init(error: NSError, rendererDomain: String) {
+    guard error.domain == rendererDomain else { self = .renderer; return }
+    switch error.code {
+    case 9: self = .tileBudget
+    case 14, 15: self = .cellLimit
+    case 12: self = .securityLimit
+    default: self = .renderer
+    }
+  }
+
+  var isDocumentTerminal: Bool { self != .tileBudget }
+}
+
+struct NitroLibreOfficePaintFailureEvent {
+  let failure: NitroLibreOfficePaintFailure
+  let required: Bool
+  /// Evaluated when the owning session applies the queued event, not at catch.
+  let isCurrentRequest: () -> Bool
+}
+
+/// One instance per renderer session, shared by required tiles and thumbnails.
+/// Call apply on the session/UI executor; never while holding a view state lock.
+final class NitroLibreOfficePaintFailureDelivery {
+  private var delivered = false
+
+  @discardableResult
+  func apply(
+    _ event: NitroLibreOfficePaintFailureEvent,
+    sessionCurrent: Bool,
+    deliver: (NitroLibreOfficePaintFailure) -> Void
+  ) -> Bool {
+    guard sessionCurrent, !delivered else { return false }
+    if event.failure == .tileBudget &&
+        (!event.required || !event.isCurrentRequest()) { return false }
+    delivered = true
+    deliver(event.failure)
+    return true
+  }
+}
+
+
+extension NitroLibreOfficePaintFailure {
+  var rendererError: NitroRendererError {
+    switch self {
+    case .tileBudget:
+      return .securityLimitExceeded("A rendered document tile exceeded the configured memory limit.")
+    case .cellLimit:
+      return .cellLimitExceeded("The decrypted workbook exceeds a configured worksheet or cell limit.")
+    case .securityLimit:
+      return .securityLimitExceeded("The Office renderer exceeded a configured security limit.")
+    case .renderer:
+      return .renderingFailed("The offline document renderer failed.")
+    }
+  }
+}
+
 private let libreOfficeFormats: Set<String> = [
   "doc", "docx", "rtf", "odt",
   "xls", "xlsx", "ods",
@@ -23,44 +86,6 @@ private struct NitroLibreOfficeCellSelection {
 private struct NitroLibreOfficeTextSelection {
   let text: String
   let rectangles: [CGRect]
-}
-
-struct NitroLibreOfficePartDescriptor {
-  let enginePart: Int
-  let name: String
-  let visible: Bool
-  let rightToLeft: Bool
-  let masterPageCount: Int
-  let mode: Int
-}
-
-private func resolveLibreOfficeWorksheetTarget(
-  _ indexOrName: String,
-  parts: [NitroLibreOfficePartDescriptor]
-) -> Int? {
-  if let index = Int(indexOrName) {
-    return parts.first { $0.enginePart == index }?.enginePart
-  }
-  if let exact = parts.first(where: { $0.name == indexOrName }) {
-    return exact.enginePart
-  }
-  return parts.first {
-    $0.name.caseInsensitiveCompare(indexOrName) == .orderedSame
-  }?.enginePart
-}
-
-private func adjacentVisibleLibreOfficePart(
-  currentPart: Int,
-  direction: Int,
-  parts: [NitroLibreOfficePartDescriptor]
-) -> Int? {
-  if direction > 0 {
-    return parts.first { $0.visible && $0.enginePart > currentPart }?.enginePart
-  }
-  if direction < 0 {
-    return parts.last { $0.visible && $0.enginePart < currentPart }?.enginePart
-  }
-  return nil
 }
 
 private func parseCellSelection(_ data: Data) -> NitroLibreOfficeCellSelection? {
@@ -220,15 +245,29 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
     progress: @escaping (NitroRendererProgressStage, Double) -> Void,
     completion: @escaping (Result<any NitroRendererSession, NitroRendererError>) -> Void
   ) -> any NitroRendererTask {
+    prepare(request: request, isCurrent: { true }, progress: progress, completion: completion)
+  }
+
+  func prepare(
+    request: NitroRendererRequest,
+    isCurrent: @escaping () -> Bool,
+    progress: @escaping (NitroRendererProgressStage, Double) -> Void,
+    completion: @escaping (Result<any NitroRendererSession, NitroRendererError>) -> Void
+  ) -> any NitroRendererTask {
     let task = NitroLibreOfficeRendererTask()
+    let canPrepare = { isCurrent() && !task.isCancelled }
     worker.async {
-      if task.isCancelled {
+      guard canPrepare() else {
         completion(.failure(.cancelled))
         return
       }
 
       let startedAt = CFAbsoluteTimeGetCurrent()
       progress(request.password == nil ? .parsing : .decrypting, 0.25)
+      guard canPrepare() else {
+        completion(.failure(.cancelled))
+        return
+      }
 
       do {
         do {
@@ -254,13 +293,13 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
         }
         progress(.parsing, 0.4)
 
-        if task.isCancelled {
+        guard canPrepare() else {
           completion(.failure(.cancelled))
           return
         }
 
         let engine: NFVLibreOfficeEngine
-        switch self.engine() {
+        switch self.engine(isCurrent: canPrepare) {
         case .success(let value):
           engine = value
         case .failure(let error):
@@ -269,7 +308,7 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
         }
         progress(.parsing, 0.5)
 
-        if task.isCancelled {
+        guard canPrepare() else {
           completion(.failure(.cancelled))
           return
         }
@@ -285,6 +324,10 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
         }
 
         let document: NFVLibreOfficeDocument
+        guard canPrepare() else {
+          completion(.failure(.cancelled))
+          return
+        }
         do {
           document = try engine.openFileURL(
             request.sourceURL,
@@ -292,14 +335,18 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
             hasPassword: hasPassword,
             maxWorksheetCount: UInt32(request.maxWorksheetCount),
             maxRowCount: UInt32(request.maxRowCount),
-            maxColumnCount: UInt32(request.maxColumnCount)
+            maxColumnCount: UInt32(request.maxColumnCount),
+            maxPopulatedCellCount: UInt64(request.maxPopulatedCells),
+            maxDecompressedSizeBytes: UInt64(request.maxDecompressedSizeBytes),
+            maxRelationshipCount: UInt32(request.maxRelationshipCount),
+            maxProcessingTimeMilliseconds: UInt32(request.maxProcessingTimeMilliseconds)
           )
         } catch {
           completion(.failure(Self.map(error: error as NSError)))
           return
         }
 
-        if task.isCancelled {
+        guard canPrepare() else {
           document.close()
           completion(.failure(.cancelled))
           return
@@ -321,7 +368,7 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
 
         progress(.layingOut, 0.65)
         DispatchQueue.main.async {
-          if task.isCancelled {
+          guard canPrepare() else {
             document.close()
             completion(.failure(.cancelled))
             return
@@ -334,8 +381,14 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
             openedWithPassword: hasPassword,
             allowCopy: request.allowCopy,
             allowExternalLinks: request.allowExternalLinks,
-            maxCacheBytes: request.maxCacheBytes
+            maxCacheBytes: request.maxCacheBytes,
+            documentOperations: NitroLibreOfficeDocumentOperationCoordinator(isCurrent: isCurrent)
           )
+          guard canPrepare() else {
+            session.close()
+            completion(.failure(.cancelled))
+            return
+          }
           progress(.rendering, 0.9)
           completion(.success(session))
         }
@@ -349,9 +402,10 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
   /// COKit owns a process singleton and cannot be safely torn down and
   /// initialized again. Keep exactly one Objective-C/C++ owner for the app
   /// process; its bridge serializes all office operations across documents.
-  private func engine() -> Result<NFVLibreOfficeEngine, NitroRendererError> {
+  private func engine(isCurrent: () -> Bool) -> Result<NFVLibreOfficeEngine, NitroRendererError> {
     engineLock.lock()
     defer { engineLock.unlock() }
+    guard isCurrent() else { return .failure(.cancelled) }
     if let sharedEngine {
       return .success(sharedEngine)
     }
@@ -372,6 +426,7 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
     // A custom profile makes each process launch independent and disposable.
     // LibreOffice's non-null-profile bootstrap derives BRAND_BASE_DIR as the
     // parent of its install path, so point it at the packaged program folder.
+    guard isCurrent() else { return .failure(.cancelled) }
     let creation = NFVLibreOfficeEngine.create(
       withInstallPath: Self.installRootURL
         .appendingPathComponent("program", isDirectory: true).path,
@@ -430,7 +485,7 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
     }
   }
 
-  private static func map(error: NSError?) -> NitroRendererError {
+  fileprivate static func map(error: NSError?) -> NitroRendererError {
     guard let error else {
       return .renderingFailed("LibreOfficeKit did not provide an error.")
     }
@@ -474,7 +529,7 @@ final class NitroLibreOfficeRendererProvider: NitroDocumentRendererProvider {
       return .cellLimitExceeded(description)
     case .decryptedCellLimit:
       return .cellLimitExceeded(
-        "The decrypted workbook exceeds the configured worksheet dimensions."
+        "The decrypted workbook exceeds a configured worksheet or cell limit."
       )
     default:
       return .renderingFailed("The offline document renderer failed.")
@@ -489,7 +544,7 @@ private struct NitroLibreOfficePendingSearch {
   let clearTextSelection: Bool
 }
 
-final class NitroLibreOfficeRendererSession: NitroRendererSession {
+final class NitroLibreOfficeRendererSession: NitroZoomableRendererSession {
   let view: UIView
   let metadata: NitroRendererMetadata
   let capabilities: NitroRendererCapabilities
@@ -501,28 +556,34 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   private let spreadsheetView: NitroLibreOfficeSpreadsheetView?
   private var closed = false
   private var events = NitroRendererSessionEvents()
+  private var zoomChangeListener: ((NitroRendererZoomState) -> Void)?
   private let documentKind: NFVLibreOfficeDocumentKind
   private let partCount: Int
   private let pageCount: Int
   private let allowCopy: Bool
   private let allowExternalLinks: Bool
-  private let searchWorker = DispatchQueue(
-    label: "com.margelo.nitro.fileviewer.libreoffice.search",
-    qos: .userInitiated
-  )
+  private let documentOperations: NitroLibreOfficeDocumentOperationCoordinator
+  private var isCurrent: Bool { documentOperations.isCurrent() }
+  private let searchWorker: DispatchQueue
   private let latestSearch = NitroLatestWinsWorkCoordinator<NitroLibreOfficePendingSearch>()
   private var searchGeneration = 0
   private var searchHits: [NitroLibreOfficeSearchHit] = []
   private var searchIndex = -1
   private var searchQuery = ""
   private var selectionGeneration = 0
-  private var linkGeneration = 0
   private var navigationGeneration = 0
   private var speakerNotesGeneration = 0
-  private var partDescriptors: [NitroLibreOfficePartDescriptor]?
+  private var partMetadataCache: NitroLibreOfficePartMetadataCache
+  private var worksheetNames: [Int: String] = [:]
   private var presentationMode: Bool
+  private var presentationModeGeneration = 0
   private var speakerNotesVisible = false
+  private var speakerNotesPreview = false
+  private var speakerNotesContent: NFVLibreOfficePresentationQuery?
+  private var presentationPartIntent: Int?
   private var speakerNotesTarget = false
+  private var speakerNotesTransitionPending = false
+  private let paintFailureDelivery = NitroLibreOfficePaintFailureDelivery()
 
   init(
     document: NFVLibreOfficeDocument,
@@ -532,12 +593,22 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     openedWithPassword: Bool,
     allowCopy: Bool,
     allowExternalLinks: Bool,
-    maxCacheBytes: Int64
+    maxCacheBytes: Int64,
+    documentOperations: NitroLibreOfficeDocumentOperationCoordinator = .init(),
+    searchWorker: DispatchQueue = DispatchQueue(
+      label: "com.margelo.nitro.fileviewer.libreoffice.search",
+      qos: .userInitiated
+    )
   ) {
     self.document = document
     self.engine = engine
+    self.documentOperations = documentOperations
+    self.searchWorker = searchWorker
     documentKind = info.kind
     partCount = info.partCount
+    partMetadataCache = NitroLibreOfficePartMetadataCache(
+      partCount: info.partCount, isWorksheet: info.kind == .spreadsheet
+    )
     pageCount = info.pageCount
     self.allowCopy = allowCopy
     self.allowExternalLinks = allowExternalLinks
@@ -548,14 +619,18 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     tiledView = NitroLibreOfficeTiledDocumentView(
       document: document,
       info: info,
-      maxCacheBytes: max(4, maxCacheBytes - thumbnailCacheBytes)
+      maxCacheBytes: max(4, maxCacheBytes - thumbnailCacheBytes),
+      operationCoordinator: documentOperations
     )
+    // A worksheet or slide change keeps the painted viewport until the new part paints.
+    tiledView.retainsViewportAcrossParts = info.kind == .spreadsheet || info.kind == .presentation
     if info.kind == .presentation {
       let presentation = NitroLibreOfficePresentationView(
         tiledView: tiledView,
         document: document,
         info: info,
-        maxCacheBytes: thumbnailCacheBytes
+        maxCacheBytes: thumbnailCacheBytes,
+        operationCoordinator: documentOperations
       )
       presentationView = presentation
       spreadsheetView = nil
@@ -616,6 +691,10 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
       guard let self else { return }
       try? self.changeSlide(by: direction)
     }
+    tiledView.onZoomChange = { [weak self] in
+      guard let self, self.isCurrent else { return }
+      self.zoomChangeListener?(self.tiledView.zoomState)
+    }
     tiledView.onCellTap = { [weak self] xTwips, yTwips in
       self?.selectCell(atXTwips: xTwips, yTwips: yTwips)
     }
@@ -628,29 +707,30 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     tiledView.onTextSelectionDismiss = { [weak self] in
       self?.dismissTextSelection()
     }
+    tiledView.onRenderingFailure = { [weak self] event in self?.reportPaintFailure(event) }
+    presentationView?.onRenderingFailure = { [weak self] event in self?.reportPaintFailure(event) }
   }
 
   func setEventHandlers(_ events: NitroRendererSessionEvents) {
+    guard isCurrent else { return }
     self.events = events
     guard documentKind == .spreadsheet || documentKind == .presentation else {
       emitPartChange(tiledView.currentPart)
       return
     }
-    let part = tiledView.currentPart
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
-      let parts = self.loadPartDescriptorsOnWorker()
+      guard let self, self.isCurrent else { return }
+      let snapshot = self.loadPartMetadataOnWorker()
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed else { return }
-        self.spreadsheetView?.setParts(parts)
-        self.presentationView?.setParts(parts)
-        self.emitPartChange(part)
+        guard let self, self.isCurrent else { return }
+        self.publishPartMetadata(snapshot)
+        self.emitPartChange(self.tiledView.currentPart)
       }
     }
   }
 
   func goToWorksheet(_ indexOrName: String) throws {
-    guard !closed, documentKind == .spreadsheet else {
+    guard isCurrent, documentKind == .spreadsheet else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .goToWorksheet)
     }
     if let index = Int(indexOrName) {
@@ -663,20 +743,22 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     guard !indexOrName.isEmpty, indexOrName.utf16.count <= 4_096 else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .goToWorksheet)
     }
-    navigationGeneration += 1
-    let generation = navigationGeneration
+    let generation = beginPartTransition()
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed, self.navigationGeneration == generation else { return }
-      let parts = self.loadPartDescriptorsOnWorker()
-      guard let part = resolveLibreOfficeWorksheetTarget(indexOrName, parts: parts) else {
+      guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+      let snapshot = self.loadPartMetadataOnWorker()
+      guard self.documentOperations.isCurrentPartTransition(generation) else { return }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+        self.publishPartMetadata(snapshot)
+      }
+      guard let part = resolveLibreOfficeWorksheetTarget(indexOrName, names: snapshot.names) else {
+        let info = self.document.info
         DispatchQueue.main.async { [weak self] in
-          guard let self, !self.closed, self.navigationGeneration == generation else { return }
+          guard let self, self.commitPartTransition(info, generation: generation, preserveViewport: true) else { return }
           self.events.onError(.actionFailed(.defaultFailure(for: .goToWorksheet)))
         }
         return
-      }
-      DispatchQueue.main.async { [weak self] in
-        self?.spreadsheetView?.setParts(parts)
       }
       self.changePartOnWorker(part, generation: generation)
     }
@@ -691,6 +773,7 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   func search(_ query: String, scope: String) throws {
+    guard isCurrent else { return }
     if query.isEmpty {
       try clearSearch()
       return
@@ -712,6 +795,7 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   func clearSearch() throws {
+    guard isCurrent else { return }
     let clearTextSelection = documentKind == .text
     if clearTextSelection { dismissTextSelection(clearNativeSelection: false) }
     searchGeneration += 1
@@ -721,18 +805,23 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     latestSearch.clearPending()
     tiledView.clearSearchHighlights()
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self else { return }
       if clearTextSelection { try? self.document.clearSelection() }
+      guard self.isCurrent else { return }
       try? self.document.clearSearch()
     }
     events.onSearchResult("", 0, 0)
   }
 
   private func executeDocumentOperation(_ operation: @escaping () -> Void) {
+    guard isCurrent else { return }
     if let beforeBarrier = latestSearch.advanceBarrier() {
       scheduleLatestSearchDrain(beforeBarrier)
     }
-    searchWorker.async(execute: operation)
+    let documentOperations = documentOperations
+    searchWorker.async {
+      _ = documentOperations.performCurrentInteractive(operation)
+    }
   }
 
   private func scheduleLatestSearchDrain(
@@ -747,11 +836,24 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     _ ticket: NitroLatestWinsWorkCoordinator<NitroLibreOfficePendingSearch>.DrainTicket
   ) {
     if let request = latestSearch.takePending(for: ticket) {
-      if request.clearTextSelection { try? document.clearSelection() }
-      let data = try? document.search(request.query, allTables: request.allTables)
-      let hits = data.map(parseSearchHits) ?? []
+      let result = documentOperations.performCurrentInteractive { () -> [NitroLibreOfficeSearchHit] in
+        if request.clearTextSelection { try? document.clearSelection() }
+        var hits: [NitroLibreOfficeSearchHit] = []
+        for attempt in 0..<2 {
+          guard isCurrent else { return [] }
+          let data = try? document.search(request.query, allTables: request.allTables)
+          hits = data.map(parseSearchHits) ?? []
+          if !hits.isEmpty || attempt == 1 || !isCurrent { break }
+          try? document.clearSearch()
+        }
+        return hits
+      }
+      guard let hits = result, isCurrent else {
+        latestSearch.cancel()
+        return
+      }
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed,
+        guard let self, self.isCurrent,
               self.searchGeneration == request.generation,
               self.searchQuery == request.query else { return }
         self.searchHits = hits
@@ -784,16 +886,18 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   func goToPage(_ page: Int) throws {
-    guard !closed, documentKind == .text, page > 0, page <= pageCount else {
+    guard isCurrent, documentKind == .text, page > 0, page <= pageCount else {
       throw NitroRendererError.renderingFailed("Document page is outside the available range.")
     }
-    navigationGeneration += 1
-    let generation = navigationGeneration
+    let generation = beginPartTransition()
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed, self.navigationGeneration == generation,
-            let rectangle = try? self.document.pageRectangle(page - 1).cgRectValue else { return }
+      guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+      let rectangle = try? self.document.pageRectangle(page - 1).cgRectValue
+      guard self.documentOperations.isCurrentPartTransition(generation) else { return }
+      let info = self.document.info
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed, self.navigationGeneration == generation else { return }
+        guard let self, self.commitPartTransition(info, generation: generation, preserveViewport: true),
+              let rectangle else { return }
         self.tiledView.scrollToTwips(
           x: rectangle.minX,
           y: rectangle.minY,
@@ -807,7 +911,7 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   func goToSlide(_ slide: Int) throws {
-    guard !closed, documentKind == .presentation else {
+    guard isCurrent, documentKind == .presentation else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .goToSlide)
     }
     guard (1...partCount).contains(slide) else {
@@ -825,12 +929,15 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   func enterPresentationMode() throws {
-    guard !closed, documentKind == .presentation else {
+    guard isCurrent, documentKind == .presentation else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .enterPresentationMode)
     }
-    if speakerNotesVisible || speakerNotesTarget {
+    presentationModeGeneration += 1
+    let request = presentationModeGeneration
+    if speakerNotesVisible || speakerNotesTarget || speakerNotesTransitionPending {
       setSpeakerNotesVisible(false) { [weak self] in
-        self?.activatePresentationMode()
+        guard let self, self.presentationModeGeneration == request else { return }
+        self.activatePresentationMode()
       }
       return
     }
@@ -838,24 +945,43 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func activatePresentationMode() {
-    guard !closed else { return }
+    guard isCurrent, !presentationMode, !speakerNotesTransitionPending else { return }
+    _ = documentOperations.advanceLinkGeneration()
     presentationMode = true
     presentationView?.setPresentationMode(true)
   }
 
   func exitPresentationMode() throws {
-    guard !closed, documentKind == .presentation else {
+    guard isCurrent, documentKind == .presentation else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .exitPresentationMode)
     }
+    presentationModeGeneration += 1
+    guard presentationMode else { return }
+    let displayedPart = tiledView.currentPart
+    presentationPartIntent = displayedPart
+    // Revoke both halves of an admitted presenter navigation. If its native
+    // selection already ran, reconcile back to the part the user actually saw.
+    let generation = beginPartTransition(suspendRendering: false)
     presentationMode = false
     presentationView?.setPresentationMode(false)
+    executeDocumentOperation { [weak self] in
+      self?.changePartOnWorker(displayedPart, generation: generation, notes: false,
+        preserveUnchangedDisplay: true)
+    }
   }
 
   func setZoom(_ scale: Double) throws {
     tiledView.setZoom(CGFloat(scale))
   }
 
+  var zoomState: NitroRendererZoomState { tiledView.zoomState }
+  func setZoomChangeListener(_ listener: ((NitroRendererZoomState) -> Void)?) { zoomChangeListener = listener }
+  func zoomIn() throws { tiledView.setZoom(CGFloat(adjacentNativeZoom(tiledView.zoomState, direction: 1))) }
+  func zoomOut() throws { tiledView.setZoom(CGFloat(adjacentNativeZoom(tiledView.zoomState, direction: -1))) }
+  func resetZoom() throws { tiledView.setZoom(1) }
+
   func clearTemporaryData() {
+    guard isCurrent else { return }
     tiledView.purgeTiles()
     presentationView?.purgeThumbnails()
     engine.trimMemory()
@@ -863,10 +989,13 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
 
   func close() {
     guard !closed else { return }
+    speakerNotesContent = nil
+    presentationPartIntent = nil
     closed = true
+    documentOperations.cancelTiles()
     searchGeneration += 1
     selectionGeneration += 1
-    linkGeneration += 1
+    _ = documentOperations.advanceLinkGeneration()
     navigationGeneration += 1
     speakerNotesGeneration += 1
     latestSearch.cancel()
@@ -874,7 +1003,7 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     // native document so a callback that identifies this session cannot form
     // session -> events -> closure -> session across repeated opens.
     events = NitroRendererSessionEvents()
-    tiledView.setTextSelection([], text: "", allowCopy: false)
+    zoomChangeListener = nil
     if let presentationView {
       presentationView.close()
     } else if let spreadsheetView {
@@ -888,37 +1017,129 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     // cannot block the main thread behind an in-flight engine call.
     let closingDocument = document
     let closingEngine = engine
+    let documentOperations = documentOperations
     searchWorker.async {
-      closingDocument.close()
-      closingEngine.trimMemory()
+      documentOperations.performInteractive {
+        closingDocument.close()
+        closingEngine.trimMemory()
+      }
     }
   }
 
   private func changePart(_ part: Int, afterChange: (() -> Void)? = nil) throws {
-    guard !closed, part >= 0, part < partCount else {
+    guard isCurrent, part >= 0, part < partCount else {
       throw NitroRendererError.renderingFailed("Document part is outside the available range.")
     }
-    navigationGeneration += 1
-    let generation = navigationGeneration
-    executeDocumentOperation { [weak self] in
-      self?.changePartOnWorker(part, generation: generation, afterChange: afterChange)
+    let generation = beginPartTransition()
+    let notes = speakerNotesTarget
+    if documentKind == .presentation { presentationPartIntent = part }
+    if notes {
+      speakerNotesTransitionPending = true
+      presentationView?.setResolvedSpeakerNotes(nil, pending: true)
     }
+    executeDocumentOperation { [weak self] in
+      self?.changePartOnWorker(part, generation: generation, notes: notes, afterChange: afterChange)
+    }
+  }
+
+  /** Main-thread request boundary. Never waits for an in-flight engine call. */
+  private func beginPartTransition(suspendRendering: Bool = true, retainingDisplay: Bool = false) -> Int {
+    navigationGeneration = documentOperations.beginPartTransition()
+    selectionGeneration += 1
+    _ = documentOperations.advanceLinkGeneration()
+    searchGeneration += 1
+    latestSearch.clearPending()
+    if suspendRendering {
+      tiledView.suspendRendering(retainingDisplay: retainingDisplay, coveringTransition: true)
+      presentationView?.suspendThumbnails()
+    }
+    return navigationGeneration
+  }
+
+  /** Main-thread native-result boundary, also used to reconcile failed requests. */
+  private func commitPartTransition(
+    _ info: NFVLibreOfficeDocumentInfo,
+    generation: Int,
+    notes: Bool? = nil,
+    preserveViewport: Bool = false,
+    preserveUnchangedDisplay: Bool = false
+  ) -> Bool {
+    guard documentOperations.isCurrentPartTransition(generation) else { return false }
+    guard info.kind == documentKind, info.partCount == partCount,
+          (0..<partCount).contains(info.currentPart),
+          info.widthTwips > 0, info.heightTwips > 0 else {
+      events.onError(.renderingFailed("Document navigation returned invalid geometry."))
+      tiledView.suspendRendering()
+      return false // Unknown native state must not resume painting old pixels.
+    }
+    if preserveUnchangedDisplay && tiledView.resumeRenderingIfUnchanged(info: info) {
+      presentationPartIntent = info.currentPart
+      if let notes {
+        speakerNotesTransitionPending = false
+        speakerNotesVisible = notes
+        speakerNotesTarget = notes
+        presentationView?.setSpeakerNotesVisible(notes)
+        presentationView?.resumeThumbnails()
+      }
+      return true
+    }
+    if preserveViewport && tiledView.currentPart == info.currentPart {
+      tiledView.refresh(info: info)
+    } else {
+      tiledView.setPart(info.currentPart, info: info)
+    }
+    presentationView?.setSelectedPart(info.currentPart)
+    if documentKind == .presentation { presentationPartIntent = info.currentPart }
+    spreadsheetView?.setSelectedPart(info.currentPart)
+    if let notes {
+      speakerNotesTransitionPending = false
+      speakerNotesVisible = notes
+      speakerNotesTarget = notes
+      presentationView?.setSpeakerNotesVisible(notes)
+    }
+    presentationView?.resumeThumbnails()
+    tiledView.setCellSelection(nil)
+    emitPartChange(info.currentPart)
+    return isCurrent
+  }
+
+  private func resolvePresentationPart(_ part: Int, notes: Bool) throws -> (
+    info: NFVLibreOfficeDocumentInfo, notes: NFVLibreOfficePresentationQuery?, preview: Bool
+  ) {
+    // Selection here is the explicit mode/thumbnail request, never a tap probe.
+    let slide = try document.setSpeakerNotesVisible(false, retainingPart: part)
+    guard notes else { return (slide, nil, false) }
+    guard isCurrent else { throw NitroRendererError.cancelled }
+    let result = try document.presentationNotes(part, currentPart: part, notesMode: false)
+    if result.status == .authored || result.status == .empty {
+      return (slide, result, false)
+    }
+    guard isCurrent else { throw NitroRendererError.cancelled }
+    return (try document.setSpeakerNotesVisible(true, retainingPart: part), nil, true)
   }
 
   private func setSpeakerNotesVisible(
     _ visible: Bool,
     afterChange: (() -> Void)? = nil
   ) {
-    guard !closed, documentKind == .presentation else {
+    guard isCurrent else { return }
+    guard documentKind == .presentation else {
       presentationView?.finishSpeakerNotesRequest()
       return
     }
-    guard speakerNotesVisible != visible || speakerNotesTarget != visible else {
+    guard speakerNotesTransitionPending || speakerNotesVisible != visible || speakerNotesTarget != visible else {
       presentationView?.setSpeakerNotesVisible(visible)
       afterChange?()
       return
     }
     speakerNotesTarget = visible
+    speakerNotesTransitionPending = true
+    let previousNotesVisible = speakerNotesVisible
+    let previousPreview = speakerNotesPreview
+    let previousContent = speakerNotesContent
+    presentationView?.setResolvedSpeakerNotes(nil, pending: true)
+    let selectedPart = presentationPartIntent ?? tiledView.currentPart
+    let partGeneration = beginPartTransition(retainingDisplay: selectedPart == tiledView.currentPart)
     speakerNotesGeneration += 1
     let generation = speakerNotesGeneration
     searchGeneration += 1
@@ -929,17 +1150,57 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     tiledView.setSearchHighlights([:])
     events.onSearchResult("", 0, 0)
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
-      guard let nextInfo = try? self.document.setSpeakerNotesVisible(visible),
-            nextInfo.kind == .presentation,
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
+      let resolved: (info: NFVLibreOfficeDocumentInfo, notes: NFVLibreOfficePresentationQuery?, preview: Bool)
+      do {
+        resolved = try self.resolvePresentationPart(selectedPart, notes: visible)
+      } catch {
+        guard self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
+        // The setter may have changed mode before failing. Never resume old
+        // thumbnails unless both original mode and raw slide are verified.
+        let restored = try? self.document.setSpeakerNotesVisible(
+          previousPreview, retainingPart: selectedPart
+        )
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.speakerNotesGeneration == generation,
+                self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
+          if let restored, restored.currentPart == selectedPart,
+             self.commitPartTransition(restored, generation: partGeneration, notes: previousNotesVisible,
+               preserveViewport: true, preserveUnchangedDisplay: true) {
+            self.presentationView?.setResolvedSpeakerNotes(previousContent)
+          }
+          self.presentationView?.finishSpeakerNotesRequest()
+        }
+        self.reportNavigationFailure(error, generation: partGeneration)
+        return
+      }
+      let nextInfo = resolved.info
+      guard nextInfo.kind == .presentation,
             nextInfo.partCount == self.partCount,
-            nextInfo.currentPart >= 0,
-            nextInfo.currentPart < self.partCount,
+            nextInfo.currentPart == selectedPart,
             nextInfo.widthTwips > 0,
             nextInfo.heightTwips > 0 else {
+        guard self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
+        let restoredInfo: NFVLibreOfficeDocumentInfo
+        do {
+          restoredInfo = try self.document.setSpeakerNotesVisible(previousPreview, retainingPart: selectedPart)
+        } catch {
+          self.reportNavigationFailure(error, generation: partGeneration)
+          return
+        }
         DispatchQueue.main.async { [weak self] in
-          guard let self, !self.closed, self.speakerNotesGeneration == generation else { return }
+          guard let self, self.speakerNotesGeneration == generation,
+                self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
+          guard restoredInfo.currentPart == selectedPart,
+                self.commitPartTransition(restoredInfo, generation: partGeneration, notes: previousNotesVisible,
+                  preserveViewport: true, preserveUnchangedDisplay: true) else {
+            self.tiledView.suspendRendering()
+            self.presentationView?.finishSpeakerNotesRequest()
+            self.events.onError(.renderingFailed("The original slide could not be verified after the notes request."))
+            return
+          }
           self.speakerNotesTarget = self.speakerNotesVisible
+          self.presentationView?.setResolvedSpeakerNotes(previousContent)
           self.presentationView?.finishSpeakerNotesRequest()
           self.events.onError(.actionFailed(NitroImperativeActionFailure(
             kind: .unsupportedPresentationFeature,
@@ -948,22 +1209,22 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
         }
         return
       }
+      guard self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
       try? self.document.clearSearch()
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed, self.speakerNotesGeneration == generation else { return }
-        self.speakerNotesVisible = visible
-        self.speakerNotesTarget = visible
-        self.tiledView.setPart(nextInfo.currentPart, info: nextInfo)
-        self.presentationView?.setSelectedPart(nextInfo.currentPart)
-        self.presentationView?.setSpeakerNotesVisible(visible)
-        self.emitPartChange(nextInfo.currentPart)
+        guard let self, self.speakerNotesGeneration == generation,
+              self.commitPartTransition(nextInfo, generation: partGeneration, notes: visible,
+                preserveViewport: true, preserveUnchangedDisplay: resolved.preview == previousPreview) else { return }
+        self.speakerNotesPreview = resolved.preview
+        self.speakerNotesContent = resolved.notes
+        self.presentationView?.setResolvedSpeakerNotes(resolved.notes)
         afterChange?()
       }
     }
   }
 
   private func changeSlide(by direction: Int) throws {
-    guard !closed, documentKind == .presentation else {
+    guard isCurrent, documentKind == .presentation else {
       throw NitroImperativeActionFailure.unsupportedFailure(for: .nextSlide)
     }
     guard presentationMode else {
@@ -972,16 +1233,25 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
       try changePart(nextPart)
       return
     }
-    navigationGeneration += 1
-    let generation = navigationGeneration
+    let generation = beginPartTransition()
+    let currentPart = tiledView.currentPart
+    let notes = speakerNotesTarget
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed, self.navigationGeneration == generation,
-            let nextPart = adjacentVisibleLibreOfficePart(
-              currentPart: self.tiledView.currentPart,
+      guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+      let parts = self.loadPartMetadataOnWorker().parts
+      guard self.documentOperations.isCurrentPartTransition(generation) else { return }
+      guard let nextPart = adjacentVisibleLibreOfficePart(
+              currentPart: currentPart,
               direction: direction,
-              parts: self.loadPartDescriptorsOnWorker()
-            ) else { return }
-      self.changePartOnWorker(nextPart, generation: generation)
+              parts: parts
+            ) else {
+        let info = self.document.info
+        DispatchQueue.main.async { [weak self] in
+          _ = self?.commitPartTransition(info, generation: generation, preserveViewport: true)
+        }
+        return
+      }
+      self.changePartOnWorker(nextPart, generation: generation, notes: notes)
     }
   }
 
@@ -989,37 +1259,100 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   private func changePartOnWorker(
     _ part: Int,
     generation: Int,
+    notes: Bool = false,
+    preserveUnchangedDisplay: Bool = false,
     afterChange: (() -> Void)? = nil
   ) {
-    guard !closed, navigationGeneration == generation,
-          let nextInfo = try? document.selectPart(part) else { return }
+    guard documentOperations.isCurrentPartTransition(generation) else { return }
+    // A newer navigation can supersede a pending notes callback; explicitly
+    // establish its requested mode before selecting the part.
+    let nextInfo: NFVLibreOfficeDocumentInfo
+    let resolvedNotes: NFVLibreOfficePresentationQuery?
+    let notesPreview: Bool
+    do {
+      if documentKind == .presentation {
+        let resolved = try resolvePresentationPart(part, notes: notes)
+        nextInfo = resolved.info
+        resolvedNotes = resolved.notes
+        notesPreview = resolved.preview
+      } else {
+        nextInfo = try document.selectPart(part)
+        resolvedNotes = nil
+        notesPreview = false
+      }
+    } catch {
+      reportNavigationFailure(error, generation: generation)
+      return
+    }
     DispatchQueue.main.async { [weak self] in
-      guard let self, !self.closed, self.navigationGeneration == generation else { return }
-      self.tiledView.setPart(part, info: nextInfo)
-      self.presentationView?.setSelectedPart(part)
-      self.spreadsheetView?.setSelectedPart(part)
-      self.tiledView.setCellSelection(nil)
-      self.emitPartChange(part)
+      guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+      guard nextInfo.currentPart == part else {
+        // A generic mismatch cannot prove an intact, unchanged native view.
+        // This transition will never commit: drop its cover now rather than
+        // offering the previous part until the cover times out.
+        self.tiledView.endTransitionCover()
+        self.events.onError(.renderingFailed("The requested document part could not be verified."))
+        return
+      }
+      guard self.commitPartTransition(
+        nextInfo, generation: generation, notes: self.documentKind == .presentation ? notes : nil,
+        preserveViewport: nextInfo.currentPart == self.tiledView.currentPart,
+        preserveUnchangedDisplay: preserveUnchangedDisplay
+      ) else { return }
+      if self.documentKind == .presentation {
+        self.speakerNotesPreview = notesPreview
+        self.speakerNotesContent = resolvedNotes
+        self.presentationView?.setResolvedSpeakerNotes(resolvedNotes)
+      }
       afterChange?()
     }
   }
 
+  private func reportPaintFailure(_ event: NitroLibreOfficePaintFailureEvent) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.isCurrent else { return }
+      self.paintFailureDelivery.apply(event, sessionCurrent: self.isCurrent) { failure in
+        let error = failure.rendererError
+        self.tiledView.markRenderingFailed()
+        self.events.onError(error)
+      }
+    }
+  }
+
+  /** A thrown native operation is not proof that cached metadata is still usable. */
+  private func reportNavigationFailure(_ error: Error, generation: Int) {
+    let failure = NitroLibreOfficeRendererProvider.map(error: error as NSError)
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.documentOperations.isCurrentPartTransition(generation) else { return }
+      // An unverified native failure must not keep offering the previous part.
+      self.tiledView.endTransitionCover()
+      if self.speakerNotesTransitionPending {
+        // No verified rollback committed: the engine may now be in another
+        // mode, so retained pixels cannot be offered as the current display.
+        self.tiledView.suspendRendering()
+      }
+      self.events.onError(failure)
+    }
+  }
+
   private func selectCell(reference: String, allowRange: Bool) throws {
-    guard !closed, documentKind == .spreadsheet else {
+    guard isCurrent, documentKind == .spreadsheet else {
       throw NitroImperativeActionFailure.unsupportedFailure(
         for: allowRange ? .goToRange : .goToCell
       )
     }
     selectionGeneration += 1
     let generation = selectionGeneration
+    let partGeneration = navigationGeneration
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
       let selection = (try? self.document.selectCellReference(
         reference,
         allowRange: allowRange
       )).flatMap(parseCellSelection)
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed, self.selectionGeneration == generation else { return }
+        guard let self, self.selectionGeneration == generation,
+              self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
         guard let selection else {
           self.events.onError(.actionFailed(.defaultFailure(
             for: allowRange ? .goToRange : .goToCell
@@ -1032,18 +1365,20 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func selectCell(atXTwips xTwips: Int, yTwips: Int) {
-    guard !closed, documentKind == .spreadsheet else { return }
+    guard isCurrent, documentKind == .spreadsheet else { return }
     selectionGeneration += 1
     let generation = selectionGeneration
+    let partGeneration = navigationGeneration
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
       let selection = (try? self.document.selectCell(
         atXTwips: xTwips,
         yTwips: yTwips
       )).flatMap(parseCellSelection)
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed,
+        guard let self,
               self.selectionGeneration == generation,
+              self.documentOperations.isCurrentPartTransition(partGeneration),
               let selection else { return }
         self.showCellSelection(selection)
       }
@@ -1051,18 +1386,20 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func selectText(atXTwips xTwips: Int, yTwips: Int) {
-    guard !closed, documentKind == .text else { return }
+    guard isCurrent, documentKind == .text else { return }
     dismissTextSelection()
     selectionGeneration += 1
     let generation = selectionGeneration
+    let partGeneration = navigationGeneration
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
       let selection = (try? self.document.selectText(
         atXTwips: xTwips,
         yTwips: yTwips
       )).flatMap(parseTextSelection)
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed, self.selectionGeneration == generation else { return }
+        guard let self, self.selectionGeneration == generation,
+              self.documentOperations.isCurrentPartTransition(partGeneration) else { return }
         guard let selection, !selection.text.isEmpty, !selection.rectangles.isEmpty else {
           self.dismissTextSelection()
           return
@@ -1077,25 +1414,58 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func activateLink(atXTwips xTwips: Int, yTwips: Int) {
-    guard !closed, documentKind != .spreadsheet else { return }
-    linkGeneration += 1
-    let generation = linkGeneration
+    guard isCurrent, documentKind != .spreadsheet, !speakerNotesTransitionPending,
+          speakerNotesTarget == speakerNotesVisible else { return }
+    if documentKind == .presentation && (presentationMode || speakerNotesVisible) {
+      queryPresenterTap(xTwips: xTwips, yTwips: yTwips)
+      return
+    }
+    let displayedPart = tiledView.currentPart
+    let displayedNotes = speakerNotesPreview
+    let requestedPresentationMode = presentationMode
+    // Hit testing may be inert or resolve an external link without changing
+    // the rendered part. Retire stale work without clearing visible pixels.
+    let partGeneration = beginPartTransition(suspendRendering: false)
+    let generation = documentOperations.advanceLinkGeneration()
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration),
+            self.documentOperations.isCurrentLinkGeneration(generation) else { return }
+      if self.documentKind == .presentation {
+        // Off-part thumbnail painting can leave another native part active.
+        // Establish the displayed part/mode inside this same serialized action,
+        // before the pointer event, never after a genuine internal link jump.
+        do {
+          let target = try self.document.setSpeakerNotesVisible(
+            displayedNotes, retainingPart: displayedPart
+          )
+          guard target.currentPart == displayedPart else {
+            self.reportNavigationFailure(
+              NitroRendererError.renderingFailed("The displayed slide could not be verified for hit testing."),
+              generation: partGeneration
+            )
+            return
+          }
+        } catch {
+          self.reportNavigationFailure(error, generation: partGeneration)
+          return
+        }
+      }
+      guard self.documentOperations.isCurrentLinkGeneration(generation) else { return }
       let uri = try? self.document.activateLink(
         atXTwips: xTwips,
         yTwips: yTwips
       )
+      guard self.documentOperations.isCurrentLinkGeneration(generation) else { return }
       let nextInfo = self.document.info
       DispatchQueue.main.async { [weak self] in
-        guard let self, !self.closed, self.linkGeneration == generation else { return }
-        if nextInfo.currentPart != self.tiledView.currentPart,
-           nextInfo.currentPart >= 0,
-           nextInfo.currentPart < self.partCount {
-          self.tiledView.setPart(nextInfo.currentPart, info: nextInfo)
-          self.presentationView?.setSelectedPart(nextInfo.currentPart)
-          self.emitPartChange(nextInfo.currentPart)
-        }
+        guard let self, self.documentOperations.isCurrentLinkGeneration(generation),
+              self.presentationMode == requestedPresentationMode,
+              self.commitPartTransition(
+                nextInfo,
+                generation: partGeneration,
+                preserveViewport: true,
+                preserveUnchangedDisplay: true
+              ) else { return }
         if self.allowExternalLinks, let uri, !uri.isEmpty {
           self.events.onLinkPress(uri)
         }
@@ -1103,12 +1473,54 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
     }
   }
 
+  private func queryPresenterTap(xTwips: Int, yTwips: Int) {
+    guard isCurrent, !speakerNotesPreview, !speakerNotesTransitionPending,
+          speakerNotesTarget == speakerNotesVisible else { return }
+    let presenting = presentationMode
+    let notesVisible = speakerNotesVisible
+    let part = tiledView.currentPart
+    let partGeneration = beginPartTransition(suspendRendering: false)
+    let link = documentOperations.advanceLinkGeneration()
+    let notesGeneration = speakerNotesGeneration
+    executeDocumentOperation { [weak self] in
+      guard let self, self.documentOperations.isCurrentPartTransition(partGeneration),
+            self.documentOperations.isCurrentLinkGeneration(link) else { return }
+      let result: NFVLibreOfficePresentationQuery
+      do {
+        result = try self.document.presentationPoint(part, notesMode: false, xTwips: xTwips, yTwips: yTwips)
+      } catch {
+        self.reportNavigationFailure(error, generation: partGeneration)
+        return
+      }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.isCurrent, self.presentationMode == presenting,
+              self.speakerNotesVisible == notesVisible, self.speakerNotesTarget == notesVisible,
+              !self.speakerNotesPreview, !self.speakerNotesTransitionPending,
+              self.speakerNotesGeneration == notesGeneration, self.tiledView.currentPart == part,
+              self.documentOperations.isCurrentPartTransition(partGeneration),
+              self.documentOperations.isCurrentLinkGeneration(link) else { return }
+        // Consume this response before any navigation/event can re-enter UI.
+        _ = self.documentOperations.advanceLinkGeneration()
+        switch result.status {
+        case .link:
+          if result.targetPart >= 0 && result.targetPart != part { try? self.changePart(result.targetPart) }
+          else if self.allowExternalLinks && !result.uri.isEmpty { self.events.onLinkPress(result.uri) }
+        case .inert:
+          if presenting && !notesVisible && result.nextPart >= 0 { try? self.changePart(result.nextPart) }
+        default:
+          break // Unknown, blocked, missing, last-slide and timeouts stay still.
+        }
+      }
+    }
+  }
+
   private func dismissTextSelection(clearNativeSelection: Bool = true) {
+    guard isCurrent else { return }
     selectionGeneration += 1
     tiledView.setTextSelection([], text: "", allowCopy: false)
-    guard !closed, clearNativeSelection else { return }
+    guard clearNativeSelection else { return }
     executeDocumentOperation { [weak self] in
-      guard let self, !self.closed else { return }
+      guard let self else { return }
       try? self.document.clearSelection()
     }
   }
@@ -1134,14 +1546,14 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func moveSearch(by offset: Int) {
-    guard !searchHits.isEmpty else { return }
+    guard isCurrent, !searchHits.isEmpty else { return }
     searchIndex = (searchIndex + offset + searchHits.count) % searchHits.count
     showSearchHit(at: searchIndex)
     events.onSearchResult(searchQuery, searchIndex + 1, searchHits.count)
   }
 
   private func showSearchHit(at index: Int) {
-    guard searchHits.indices.contains(index),
+    guard isCurrent, searchHits.indices.contains(index),
           let rectangle = searchHits[index].rectangles.first else { return }
     let hit = searchHits[index]
     if hit.part != tiledView.currentPart {
@@ -1166,6 +1578,7 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func emitPartChange(_ part: Int) {
+    guard isCurrent else { return }
     switch documentKind {
     case .spreadsheet:
       events.onWorksheetChange(part, worksheetName(part), partCount)
@@ -1177,33 +1590,32 @@ final class NitroLibreOfficeRendererSession: NitroRendererSession {
   }
 
   private func worksheetName(_ part: Int) -> String {
-    partDescriptors?.first { $0.enginePart == part }?.name ?? "Sheet \(part + 1)"
+    // Empty means unread/unknown; do not invent a native worksheet name.
+    worksheetNames[part] ?? ""
   }
 
-  /** Must be called from searchWorker so part metadata I/O never blocks UIKit. */
-  private func loadPartDescriptorsOnWorker() -> [NitroLibreOfficePartDescriptor] {
-    if let partDescriptors { return partDescriptors }
-    return (0..<partCount).map { part in
-      let name = documentKind == .spreadsheet
-        ? ((try? document.partName(part)).flatMap { $0.isEmpty ? nil : $0 }
-          ?? "Sheet \(part + 1)")
-        : "Slide \(part + 1)"
-      let info = try? document.partInfo(part)
-      return NitroLibreOfficePartDescriptor(
-        enginePart: part,
-        name: name,
-        visible: info?.isVisible ?? true,
-        rightToLeft: info?.isRightToLeft ?? false,
-        masterPageCount: info?.masterPageCount ?? 0,
-        mode: info?.mode ?? 0
-      )
-    }.also { partDescriptors = $0 }
+  /** Publishes worker results before name-bearing UIKit events. Main thread only. */
+  private func publishPartMetadata(_ snapshot: NitroLibreOfficePartMetadataSnapshot) {
+    guard isCurrent else { return }
+    worksheetNames = snapshot.names
+    spreadsheetView?.setParts(snapshot.parts)
+    presentationView?.setParts(snapshot.parts)
   }
-}
 
-private extension Array {
-  func also(_ body: (Self) -> Void) -> Self {
-    body(self)
-    return self
+  /** Worker-only native reads; at most one later retry for each unresolved part. */
+  private func loadPartMetadataOnWorker() -> NitroLibreOfficePartMetadataSnapshot {
+    partMetadataCache.load(
+      readName: { part in
+        guard self.isCurrent else { return nil }
+        return try? self.document.partName(part)
+      },
+      readInfo: { part in
+        guard self.isCurrent, let info = try? self.document.partInfo(part) else { return nil }
+        return NitroLibreOfficePartMetadata(
+          visible: info.isVisible, rightToLeft: info.isRightToLeft,
+          masterPageCount: info.masterPageCount, mode: info.mode
+        )
+      }
+    )
   }
 }

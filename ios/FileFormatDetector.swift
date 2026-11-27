@@ -56,7 +56,7 @@ enum FileFormatDetector {
     searchable.append(tail)
 
     let hint = declared == .auto
-      ? extensionHint(displayName.isEmpty ? url.lastPathComponent : displayName)
+      ? (extensionHint(displayName) ?? extensionHint(url.lastPathComponent))
       : declared.resolved
 
     if prefix.starts(with: Data("%PDF-".utf8)) {
@@ -148,6 +148,7 @@ enum FileFormatDetector {
   }
 
   private static func extensionHint(_ name: String) -> ResolvedFormat? {
+    guard !name.isEmpty else { return nil }
     switch URL(fileURLWithPath: name).pathExtension.lowercased() {
     case "pdf": return .pdf
     case "doc": return .doc

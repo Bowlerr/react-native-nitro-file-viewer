@@ -7,7 +7,9 @@ final class NitroPagedTextView: UIView, UITableViewDataSource, UITableViewDelega
   private let loader: DispatchQueue
   private let allowCopy: Bool
   private let wrapText: Bool
-  private let font: UIFont
+  private var font: UIFont
+  private var zoom: Double = 1
+  var zoomState: NitroRendererZoomState { NitroRendererZoomState(scale: zoom, minimum: 0.5, maximum: 4) }
   private let tableView = UITableView(frame: .zero, style: .plain)
   private let pageCache = NSCache<NSNumber, NSString>()
   private let cacheLock = NSLock()
@@ -56,6 +58,56 @@ final class NitroPagedTextView: UIView, UITableViewDataSource, UITableViewDelega
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func setZoom(_ requested: Double) {
+    let next = min(4, max(0.5, requested))
+    guard !closed, next != zoom else { return }
+    let first = tableView.indexPathsForVisibleRows?.min()
+    let oldCell = first.flatMap { tableView.cellForRow(at: $0) as? NitroPagedTextCell }
+    let pageOffset = first.map { tableView.contentOffset.y - tableView.rectForRow(at: $0).minY } ?? 0
+    let oldText = oldCell?.textView
+    let oldHorizontalOffset = oldCell?.horizontalContentOffset ?? 0
+    let glyph = oldText.map { $0.layoutManager.glyphIndex(for: CGPoint(
+      x: max(0, oldHorizontalOffset - $0.textContainerInset.left), y: max(0, pageOffset - 12)), in: $0.textContainer) }
+    let before = oldText.flatMap { view in glyph.map { index in
+      view.layoutManager.boundingRect(forGlyphRange: NSRange(location: index,
+        length: index < view.layoutManager.numberOfGlyphs ? 1 : 0), in: view.textContainer)
+    } } ?? .zero
+    let character = oldText.flatMap { view in glyph.map { index in
+      index < view.layoutManager.numberOfGlyphs ? view.layoutManager.characterIndexForGlyph(at: index) : 0
+    } }
+    let selected = Dictionary(uniqueKeysWithValues: tableView.visibleCells.compactMap { cell -> (Int, NSRange)? in
+      guard let cell = cell as? NitroPagedTextCell else { return nil }
+      return (cell.boundPage, cell.textView.selectedRange)
+    })
+    font = font.withSize(font.pointSize * CGFloat(next / zoom))
+    zoom = next
+    heightCache.removeAll(keepingCapacity: true)
+    for case let cell as NitroPagedTextCell in tableView.visibleCells {
+      guard let content = pageCache.object(forKey: NSNumber(value: cell.boundPage)) as String? else { continue }
+      configure(cell, content: content, page: cell.boundPage)
+      heightCache[cell.boundPage] = measuredHeight(for: content)
+    }
+    UIView.performWithoutAnimation {
+      tableView.beginUpdates()
+      tableView.endUpdates()
+      guard let first else { return }
+      tableView.scrollToRow(at: first, at: .top, animated: false)
+      tableView.layoutIfNeeded()
+      if let cell = tableView.cellForRow(at: first) as? NitroPagedTextCell, let character {
+        let layout = cell.textView.layoutManager
+        layout.ensureLayout(for: cell.textView.textContainer)
+        let index = layout.glyphIndexForCharacter(at: min(character, cell.textView.textStorage.length))
+        let rect = layout.boundingRect(forGlyphRange: NSRange(location: index,
+          length: index < layout.numberOfGlyphs ? 1 : 0), in: cell.textView.textContainer)
+        tableView.contentOffset.y = max(0, tableView.rectForRow(at: first).minY + rect.minY + pageOffset - before.minY)
+        cell.horizontalContentOffset = rect.minX + oldHorizontalOffset - before.minX
+      }
+      for case let cell as NitroPagedTextCell in tableView.visibleCells {
+        if let range = selected[cell.boundPage] { cell.textView.selectedRange = range }
+      }
+    }
+  }
 
   func setSearchResults(_ hits: [PagedTextSearchHit], currentIndex: Int) {
     searchByPage = Dictionary(grouping: hits.enumerated().map { (index: $0.offset, hit: $0.element) }) {
@@ -106,7 +158,12 @@ final class NitroPagedTextView: UIView, UITableViewDataSource, UITableViewDelega
     _ tableView: UITableView,
     heightForRowAt indexPath: IndexPath
   ) -> CGFloat {
-    heightCache[indexPath.row] ?? 96
+    if let height = heightCache[indexPath.row] { return height }
+    // Only cached bounded pages are measured; zoom never scans/loads the file.
+    guard let text = pageCache.object(forKey: NSNumber(value: indexPath.row)) as String? else { return 96 }
+    let height = measuredHeight(for: text)
+    heightCache[indexPath.row] = height
+    return height
   }
 
   func tableView(
@@ -213,6 +270,14 @@ private final class NitroPagedTextCell: UITableViewCell {
   private let horizontalScroll = UIScrollView()
   var boundPage = -1
   private var contentWidth: CGFloat = 0
+  var horizontalContentOffset: CGFloat {
+    get { horizontalScroll.contentOffset.x }
+    set {
+      layoutIfNeeded()
+      horizontalScroll.contentOffset.x = min(max(0, newValue),
+        max(0, horizontalScroll.contentSize.width - horizontalScroll.bounds.width))
+    }
+  }
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
