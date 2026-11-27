@@ -1,0 +1,385 @@
+import Foundation
+import CoreGraphics
+
+// Host stand-ins only: no UIKit, compositor, CATiledLayer or engine. The
+// accessibility methods below are extracted verbatim from production.
+struct NFVLibreOfficeDocumentInfo {
+  var currentPart = 0
+  var widthTwips: Int64 = 1000
+  var heightTwips: Int64 = 1000
+}
+enum NFVLibreOfficePresentationStatus: Equatable { case unknown, authored, empty }
+struct NFVLibreOfficePresentationQuery {
+  let status: NFVLibreOfficePresentationStatus
+  let text: String
+}
+enum UIAccessibility { static let isReduceMotionEnabled = true }
+final class MenuStandIn {
+  var hides = 0
+  func hideMenu() { hides += 1 }
+  func showMenu(from _: AnyObject, rect _: CGRect) {}
+}
+enum UIMenuController { static let shared = MenuStandIn() }
+extension IndexPath {
+  init(item: Int, section: Int) { self.init(indexes: [section, item]) }
+}
+
+/// The production canvas's surface contract (checked against the real canvas
+/// by tests/ios_part_paint_order_control.mjs swift retained): a non-retained
+/// pause, part update, purge or close drops the displayed surface, and only an
+/// update or purge of a running canvas without a terminal failure installs a
+/// live replacement.
+final class SurfaceCanvas {
+  var onSurfaceReplaced: ((Bool) -> Void)?
+  var suspended = false, retained = false, terminalFailure = false
+  func update(part _: Int, info _: NFVLibreOfficeDocumentInfo) {
+    suspended = false
+    retained = false
+    onSurfaceReplaced?(!terminalFailure)
+  }
+  func suspendRendering(retainingDisplay: Bool = false) {
+    retained = retainingDisplay && !suspended && !terminalFailure
+    suspended = true
+    if !retained { onSurfaceReplaced?(false) }
+  }
+  func resumeRenderingIfUnchanged(part _: Int, info _: NFVLibreOfficeDocumentInfo) -> Bool {
+    guard suspended, retained, !terminalFailure else { return false }
+    suspended = false
+    retained = false
+    return true
+  }
+  func purge() {
+    retained = false
+    onSurfaceReplaced?(!suspended && !terminalFailure)
+  }
+  func updateTextSelection(_: [CGRect]) {}
+}
+final class SnapshotCover {
+  var removed = false
+  func removeFromSuperview() { removed = true }
+}
+
+final class ViewportProbe {
+  let canvas = SurfaceCanvas()
+  var isCurrentLoad = true
+  var info = NFVLibreOfficeDocumentInfo()
+  var currentPart = 0
+  let supportsCellTaps = false
+  var zoomScale: CGFloat = 1
+  var contentOffset = CGPoint.zero
+  var onZoomChange: (() -> Void)?
+  var isTransitioning = false
+  var retainsViewportAcrossParts = false
+  var transitionCover: SnapshotCover?
+  var transitionCoverRevision = 0
+  var renderedLabelPending = false
+  var visibleContentReadyHandlers: [() -> Void] = []
+  var displayedContentRendered = false
+  var renderingFailed = false
+  var accessibilityLabel: String? = "Document viewport"
+  var accessibilityHint: String?
+  var accessibilityValue: String?
+  var textSelection: [CGRect] = []
+  var selectedText = ""
+  var copyingEnabled = false
+  /// UIKit snapshot boundary: whether the whole viewport was painted.
+  var viewportWhollyPainted = true
+  init() {
+    // The production initializer's wiring (asserted against the source).
+    canvas.onSurfaceReplaced = { [unowned self] live in
+      self.displayedSurfaceReplaced(live: live)
+    }
+  }
+  func setNeedsLayout() {}
+  func becomeFirstResponder() {}
+  func textSelectionSourceRect() -> CGRect? { nil }
+  /// UIKit-only zoom placeholder (tests/ios_zoom_placeholder_control.mjs covers it).
+  var zoomPlaceholderRemovals = 0
+  func removeZoomPlaceholder() { zoomPlaceholderRemovals += 1 }
+  /// Production ordering and guards; only the UIKit snapshot is replaced.
+  func prepareTransitionCover(keepingViewport: Bool) {
+    renderedLabelPending = false
+    guard keepingViewport, retainsViewportAcrossParts else {
+      endTransitionCover()
+      return
+    }
+    transitionCoverRevision += 1
+    if transitionCover == nil, viewportWhollyPainted, !isTransitioning {
+      transitionCover = SnapshotCover()
+    }
+  }
+  /* PRODUCTION_TILED_ACCESSIBILITY */
+}
+
+enum ControlState { case normal }
+enum ScrollPosition { case centeredHorizontally }
+final class Lock { func lock() {}; func unlock() {} }
+final class Coordinator { func isCurrent() -> Bool { true } }
+final class NotesButton {
+  var isEnabled = false, isSelected = false
+  var title: String?, accessibilityLabel: String?
+  func setTitle(_ title: String?, for _: ControlState) { self.title = title }
+}
+final class NotesPreviewLabel { var isHidden = true; var text: String? }
+final class NotesReader {
+  var isHidden = true
+  var text = ""
+  var accessibilityLabel: String?
+  func setContentOffset(_: CGPoint, animated _: Bool) {}
+}
+final class ThumbnailCollection {
+  var isHidden = false
+  var reloads: [[IndexPath]] = []
+  func reloadItems(at paths: [IndexPath]) { reloads.append(paths) }
+  func scrollToItem(at _: IndexPath, at _: ScrollPosition, animated _: Bool) {}
+}
+
+final class PresentationProbe {
+  let tiledView: ViewportProbe
+  let operationCoordinator = Coordinator()
+  let stateLock = Lock()
+  var speakerNotesVisible = false
+  var notesPreviewMode = false
+  var resolvedSpeakerNotes: NFVLibreOfficePresentationQuery?
+  var notesPending = false
+  var presentationMode = false
+  var selectedPart = 0
+  let notesButton = NotesButton()
+  let notesPreviewLabel = NotesPreviewLabel()
+  let notesReader = NotesReader()
+  let collectionView = ThumbnailCollection()
+  var thumbnailResumes = 0
+  init(tiledView: ViewportProbe) { self.tiledView = tiledView }
+  func setNeedsLayout() {}
+  func resumeThumbnails() { thumbnailResumes += 1 }
+  func position(of part: Int) -> Int? { part }
+  /* PRODUCTION_PRESENTATION_NOTES */
+}
+
+/* PRODUCTION_PRESENTATION_HELPERS */
+
+var assertions = 0
+var failures: [String] = []
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+  assertions += 1
+  if !value() { failures.append(message) }
+}
+let slide = NFVLibreOfficeDocumentInfo()
+let nextPart = NFVLibreOfficeDocumentInfo(currentPart: 1)
+let rendered = "Rendered document viewport"
+let plain = "Document viewport"
+let failed = "Document viewport rendering failed"
+let selectedRect = CGRect(x: 0, y: 0, width: 10, height: 10)
+
+/// A committed part whose first tile has painted on the live surface.
+func paintedViewport() -> ViewportProbe {
+  let view = ViewportProbe()
+  view.setPart(0, info: slide)
+  view.firstTileRendered()
+  return view
+}
+
+// Presenter exit over the retained, painted slide (the AB product finding).
+// exitPresentationMode does not suspend; its preserve-unchanged commit resumes
+// and then turns the Notes chrome off.
+do {
+  let view = paintedViewport(), chrome = PresentationProbe(tiledView: view)
+  check(view.accessibilityLabel == rendered, "a painted slide reads as rendered before presenting")
+  check(view.resumeRenderingIfUnchanged(info: slide), "presenter exit keeps the unchanged display")
+  chrome.setSpeakerNotesVisible(false)
+  check(view.accessibilityLabel == rendered && view.accessibilityHint == rendered,
+    "presenter exit over the retained painted display keeps 'Rendered document viewport'")
+  check(chrome.notesButton.accessibilityLabel == "Show speaker notes" && view.accessibilityValue == nil,
+    "the Notes toggle offers notes again and no mode value remains")
+}
+// Notes on and off over a retained display.
+do {
+  let view = paintedViewport(), chrome = PresentationProbe(tiledView: view)
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view.accessibilityLabel == plain && view.accessibilityHint == nil,
+    "a Notes request withdraws readiness while it is in flight")
+  check(view.resumeRenderingIfUnchanged(info: slide), "same-mode Notes resumes the retained display")
+  chrome.setSpeakerNotesVisible(true)
+  check(view.accessibilityLabel == "Speaker notes for slide 1" && view.accessibilityValue == "Speaker notes",
+    "Notes names the selected slide")
+  chrome.setResolvedSpeakerNotes(NFVLibreOfficePresentationQuery(status: .empty, text: ""))
+  check(view.accessibilityLabel == "Slide 1" && chrome.notesReader.text == "No speaker notes for this slide.",
+    "resolved notes name the slide and show the empty-notes text")
+  view.firstTileRendered()
+  check(view.accessibilityLabel == "Slide 1" && view.accessibilityHint == rendered,
+    "asynchronous tile readiness keeps the Notes-owned identity")
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view.resumeRenderingIfUnchanged(info: slide), "Notes-off resumes the same retained display")
+  chrome.setSpeakerNotesVisible(false)
+  chrome.setResolvedSpeakerNotes(nil)
+  check(view.accessibilityLabel == rendered && view.accessibilityHint == rendered,
+    "Notes-off over the retained painted slide restores 'Rendered document viewport'")
+}
+// A dropped display is never described as rendered.
+do {
+  let view = paintedViewport(), chrome = PresentationProbe(tiledView: view)
+  view.suspendRendering(retainingDisplay: false, coveringTransition: true)
+  view.refresh(info: slide)
+  chrome.setSpeakerNotesVisible(false)
+  check(view.accessibilityLabel == plain, "Notes-off over a replaced, unpainted surface stays 'Document viewport'")
+  view.firstTileRendered()
+  check(view.accessibilityLabel == rendered, "the replacement surface earns readiness from its own first tile")
+  view.purgeTiles()
+  chrome.setSpeakerNotesVisible(false)
+  check(view.accessibilityLabel == plain, "a purged display is not relabelled rendered")
+  view.firstTileRendered()
+  view.setPart(1, info: nextPart)
+  chrome.setSpeakerNotesVisible(false)
+  check(view.accessibilityLabel == plain, "a new part's unpainted surface is not relabelled rendered")
+}
+// A standing rendering failure is never overwritten.
+do {
+  let view = paintedViewport(), chrome = PresentationProbe(tiledView: view)
+  view.markRenderingFailed()
+  check(view.accessibilityLabel == failed && view.renderingFailed && !view.displayedContentRendered,
+    "a delivered failure is announced and withdraws readiness")
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view.accessibilityLabel == failed, "a later part or Notes request keeps the failure label")
+  chrome.setSpeakerNotesVisible(true)
+  chrome.setResolvedSpeakerNotes(NFVLibreOfficePresentationQuery(status: .authored, text: "Note"))
+  chrome.setSelectedPart(1)
+  check(view.accessibilityLabel == failed, "Notes chrome never relabels a failed viewport")
+  chrome.setSpeakerNotesVisible(false)
+  check(view.accessibilityLabel == failed, "leaving Notes never relabels a failed viewport")
+  view.setTextSelection([selectedRect], text: "x", allowCopy: false)
+  view.setTextSelection([], text: "", allowCopy: false)
+  check(view.accessibilityLabel == failed, "text selection never relabels a failed viewport")
+  view.canvas.terminalFailure = true
+  view.refresh(info: slide)
+  view.firstTileRendered()
+  check(view.accessibilityLabel == failed && view.renderingFailed,
+    "a terminal failure keeps its label after a navigation commit")
+}
+do {
+  let view = paintedViewport()
+  view.markRenderingFailed()
+  view.suspendRendering(coveringTransition: true)
+  check(view.accessibilityLabel == failed, "the failure stands while the next part is requested")
+  view.setPart(1, info: nextPart)
+  check(!view.renderingFailed && view.accessibilityLabel == plain && view.accessibilityHint == nil,
+    "a recoverable failure ends only when navigation installs a live surface")
+  view.firstTileRendered()
+  check(view.accessibilityLabel == rendered, "the recovered part earns readiness from its own paint")
+}
+// The worksheet transition cover defers readiness until it is removed.
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  check(view.transitionCover != nil && view.accessibilityLabel == plain,
+    "a covered worksheet request withdraws readiness")
+  view.setPart(1, info: nextPart)
+  view.firstTileRendered()
+  check(view.accessibilityLabel == plain && view.renderedLabelPending,
+    "a new-part tile under the cover is not announced yet")
+  view.restoreViewportAccessibilityLabel()
+  check(view.accessibilityLabel == plain, "restoring never calls a covered viewport rendered")
+  view.endTransitionCover()
+  check(view.accessibilityLabel == rendered && view.transitionCover == nil,
+    "removing the cover announces the painted new part")
+}
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  view.setPart(1, info: nextPart)
+  view.firstTileRendered()
+  view.purgeTiles()
+  view.endTransitionCover()
+  check(view.accessibilityLabel == plain && !view.displayedContentRendered,
+    "a tile purged under the cover is never announced when the cover goes")
+}
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  let cover = view.transitionCover
+  view.markRenderingFailed()
+  check(view.transitionCover == nil && cover?.removed == true && view.accessibilityLabel == failed,
+    "a rendering failure removes the cover and is announced")
+}
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  let cover = view.transitionCover
+  view.suspendRendering()
+  check(view.transitionCover == nil && cover?.removed == true,
+    "an unverified (non-covering) suspension removes the cover")
+}
+// Slides take the same cover. A same-slide Notes request retains the display,
+// takes no cover, and so does not hold back its readiness.
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view.transitionCover == nil, "a retained-display Notes request takes no cover")
+  check(view.resumeRenderingIfUnchanged(info: slide), "the retained display resumes")
+  view.firstTileRendered()
+  check(view.accessibilityLabel == rendered && !view.renderedLabelPending,
+    "readiness over the retained display is announced, not held for a cover")
+}
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  let cover = view.transitionCover
+  view.setPart(1, info: nextPart)
+  view.firstTileRendered()
+  check(cover != nil && view.renderedLabelPending, "the new slide's first tile waits for the cover")
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view.transitionCover == nil && cover?.removed == true,
+    "a same-slide Notes request ends a cover still held for the slide change")
+  check(view.displayedContentRendered && !view.renderedLabelPending,
+    "readiness the new slide earned under that cover is kept")
+  check(view.resumeRenderingIfUnchanged(info: nextPart), "the retained display resumes")
+  view.restoreViewportAccessibilityLabel()
+  check(view.accessibilityLabel == rendered, "Notes chrome then restores 'Rendered document viewport'")
+}
+// While an earlier request is still pending its surface is already gone, so a
+// Notes request cannot retain it and the cover stays.
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.suspendRendering(coveringTransition: true)
+  let cover = view.transitionCover
+  view.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(cover != nil && view.transitionCover === cover && cover?.removed == false,
+    "a Notes request while a slide request is still pending keeps its cover")
+}
+// A part change the engine made unasked (a followed slide link) keeps the
+// painted slide as well; a requested one was already covered at its request.
+do {
+  let view = paintedViewport()
+  view.retainsViewportAcrossParts = true
+  view.setPart(1, info: nextPart)
+  check(view.transitionCover != nil, "an unrequested slide change covers the painted slide")
+  view.firstTileRendered()
+  check(view.renderedLabelPending && !view.displayedContentRendered, "its first tile waits for the cover")
+  let cover = view.transitionCover
+  view.setPart(1, info: nextPart)
+  check(view.transitionCover === cover && view.transitionCoverRevision == 1,
+    "a commit of the displayed part takes nothing new")
+}
+// Dismissing a text selection over a painted page.
+do {
+  let view = paintedViewport()
+  view.setTextSelection([selectedRect], text: "x", allowCopy: false)
+  check(view.accessibilityLabel == "Document viewport, text selected", "a text selection is announced")
+  let hidesBefore = UIMenuController.shared.hides
+  view.setTextSelection([], text: "", allowCopy: false)
+  check(view.accessibilityLabel == rendered && UIMenuController.shared.hides == hidesBefore + 1,
+    "dismissing it over the painted page restores readiness")
+  view.suspendRendering()
+  view.setTextSelection([], text: "", allowCopy: false)
+  check(view.accessibilityLabel == plain, "dismissal over a dropped surface stays 'Document viewport'")
+}
+
+print("IOS_VIEWPORT_ACCESSIBILITY assertions=\(assertions) failures=\(failures.count)")
+for failure in failures { print("FAIL \(failure)") }
+exit(failures.isEmpty ? 0 : 1)

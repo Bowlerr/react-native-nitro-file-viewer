@@ -1,0 +1,137 @@
+import Foundation
+import CoreGraphics
+public protocol NitroRendererSession: AnyObject { func setZoom(_ scale: Double) throws }
+/* PRODUCTION_ZOOM_STATE */
+enum ViewerNativeError: Error { case securityLimit(String) }
+enum NitroImperativeAction { case setZoom }
+struct NitroImperativeActionFailure: Error {
+  static func unsupportedFailure(for action: NitroImperativeAction) -> Self { Self() }
+}
+struct ZoomChangeEvent {
+  let sessionId: String
+  let scale: Double, minimum: Double, maximum: Double
+  let canZoomOut: Bool, canZoomIn: Bool, resetsToFit: Bool
+}
+final class TestQueue {
+  static let main = TestQueue()
+  var jobs: [() -> Void] = []
+  func async(_ job: @escaping () -> Void) { jobs.append(job) }
+  func drain() { while !jobs.isEmpty { jobs.removeFirst()() } }
+}
+final class Generation {
+  var value = 1
+  func current() -> Int { value }
+  func isCurrent(_ other: Int) -> Bool { value == other }
+}
+struct Capabilities { var zoomable = true }
+class ScaleView {
+  var scale = 1.0
+  var zoomState: NitroRendererZoomState { NitroRendererZoomState(scale: scale, minimum: 0.5, maximum: 4) }
+  func setZoom(_ requested: Double) { scale = min(4, max(0.5, requested)) }
+}
+final class UITextView {}
+final class Page { let index: Int; init(_ index: Int) { self.index = index } }
+let kPDFDestinationUnspecifiedValue = Double.greatestFiniteMagnitude
+final class PDFDestination {
+  weak var page: Page?
+  let point: CGPoint
+  var zoom = 2.0
+  init(page: Page, at point: CGPoint) { self.page = page; self.point = point }
+}
+final class PDFView {
+  let page2 = Page(2)
+  var minScaleFactor = 0.25, maxScaleFactor = 4.0
+  var scaleFactor = 2.0, scaleFactorForSizeToFit = 0.625
+  var autoScales = false
+  var currentDestination: PDFDestination?
+  var appliedDestinationZoom: Double?
+  init() { currentDestination = PDFDestination(page: page2, at: CGPoint(x: 38, y: 47)) }
+  func go(to destination: PDFDestination) {
+    appliedDestinationZoom = destination.zoom
+    if destination.zoom != kPDFDestinationUnspecifiedValue { scaleFactor = destination.zoom }
+    currentDestination = destination
+  }
+}
+final class OldProvider: NitroRendererSession {
+  var scale = 1.0
+  func setZoom(_ scale: Double) throws { self.scale = scale }
+}
+final class HybridProbe {
+  let loadGeneration = Generation()
+  var activeSessionId = "A"
+  var capabilities = Capabilities()
+  var providerSession: (any NitroRendererSession)?
+  var delimitedGrid: ScaleView?
+  var pagedTextView: ScaleView?
+  var textView: UITextView?
+  var textZoom = 1.0
+  var pdfView: PDFView?
+  var errors = 0
+  var onZoomChange: ((ZoomChangeEvent) -> Void)?
+  func setTextZoom(_ scale: Double, in text: UITextView) { textZoom = min(4, max(0.5, scale)) }
+  func executeProviderAction(_ action: NitroImperativeAction, session: any NitroRendererSession,
+    expectedGeneration: Int, sessionId: String, operation: (any NitroRendererSession) throws -> Void) {
+    guard loadGeneration.isCurrent(expectedGeneration), activeSessionId == sessionId, providerSession === session else { return }
+    do { try operation(session) } catch { errors += 1 }
+  }
+  /* PRODUCTION_ZOOM_METHOD */
+}
+var assertions = 0
+func verify(_ value: Bool, _ message: String) {
+  assertions += 1
+  if !value { print("FAIL \(message)"); exit(1) }
+}
+do {
+  let p = HybridProbe(), old = ScaleView(), replacement = ScaleView()
+  p.delimitedGrid = old
+  try p.zoomIn()
+  p.loadGeneration.value += 1; p.activeSessionId = "B"; p.delimitedGrid = replacement
+  TestQueue.main.drain()
+  verify(old.scale == 1 && replacement.scale == 1, "queued old document command cannot mutate replacing grid")
+}
+do {
+  let p = HybridProbe(), grid = ScaleView()
+  p.delimitedGrid = grid
+  var events: [ZoomChangeEvent] = []; p.onZoomChange = { events.append($0) }
+  try p.zoomIn(); try p.zoomIn(); try p.zoomIn()
+  TestQueue.main.drain()
+  verify(grid.scale == 2, "rapid queued presses read successive native applied scales")
+  verify(events.map(\.scale) == [1.25, 1.5, 2], "events report actual serialized scales, not guessed counter")
+  grid.scale = 1.37
+  try p.zoomIn(); TestQueue.main.drain()
+  verify(grid.scale == 1.5, "fractional native gesture is the next command's starting scale")
+  verify(events.last?.sessionId == "A", "state is tagged with owning document session")
+}
+do {
+  let p = HybridProbe(), pdf = PDFView()
+  p.pdfView = pdf
+  var events: [ZoomChangeEvent] = []; p.onZoomChange = { events.append($0) }
+  try p.zoomIn(); TestQueue.main.drain()
+  verify(pdf.scaleFactor == 3, "PDF page destination cannot restore pre-step zoom")
+  verify(pdf.currentDestination?.page?.index == 2 && pdf.currentDestination?.point == CGPoint(x: 38, y: 47),
+    "page2 and actual page-space anchor retained")
+  verify(pdf.appliedDestinationZoom == kPDFDestinationUnspecifiedValue, "destination restoration uses SDK's unspecified zoom policy")
+  verify(events.last?.resetsToFit == true && !pdf.autoScales, "reset policy is not a false claim that current zoom is fitted")
+  try p.resetZoom(); TestQueue.main.drain()
+  verify(pdf.autoScales && pdf.scaleFactor == 0.625, "PDF reset uses actual fit, not literal1")
+  verify(pdf.currentDestination?.page?.index == 2, "PDF Fit keeps selected page")
+}
+do {
+  let p = HybridProbe(), provider = OldProvider()
+  p.providerSession = provider
+  var events: [ZoomChangeEvent] = []; p.onZoomChange = { events.append($0) }
+  try p.setZoom(scale: 1.7); TestQueue.main.drain()
+  verify(provider.scale == 1.7 && p.errors == 0, "legacy provider retains absolute zoom API")
+  try p.zoomIn(); TestQueue.main.drain()
+  verify(provider.scale == 1.7 && p.errors == 1 && events.isEmpty, "non-opt-in provider cannot claim relative-zoom success or applied state")
+}
+do {
+  let p = HybridProbe(), text = ScaleView()
+  p.pagedTextView = text
+  try p.zoomOut(); TestQueue.main.drain()
+  verify(text.scale == 0.75, "paged text receives a real below-reading native step")
+  p.pagedTextView = nil; p.textView = UITextView(); p.textZoom = 2.3
+  try p.zoomIn(); TestQueue.main.drain()
+  verify(p.textZoom == 3, "small text route reads its native applied scale")
+}
+print("NATIVE_SWIFT_ZOOM_QUEUE assertions=\(assertions) failures=0")

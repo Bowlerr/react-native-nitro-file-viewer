@@ -10,11 +10,11 @@ const REPORT_PATH = join(PROJECT, 'docs/RELEASE_REPORT.md');
 const REPORT = readFileSync(REPORT_PATH, 'utf8');
 const RELEASE_NOTES_PATH = join(PROJECT, '.github/releases/1.0.0-rc.1.md');
 const RELEASE_NOTES = readFileSync(RELEASE_NOTES_PATH, 'utf8');
-const FROZEN_PACKAGE_NOTES_PATH = join(
+const CURRENT_PACKAGE_NOTES_PATH = join(
   PROJECT,
   'docs/RELEASE_NOTES_1.0.0_RC1.md'
 );
-const FROZEN_PACKAGE_NOTES = readFileSync(FROZEN_PACKAGE_NOTES_PATH);
+const CURRENT_PACKAGE_NOTES = readFileSync(CURRENT_PACKAGE_NOTES_PATH);
 const PACKAGE = JSON.parse(readFileSync(join(PROJECT, 'package.json'), 'utf8'));
 const START = REPORT.indexOf(
   '## Publication commands — prohibited until explicit approval'
@@ -114,7 +114,7 @@ test('GitHub draft command includes the complete exact iOS review set', () => {
   );
 });
 
-test('repository-only RC notes remain package-excluded and fail closed', () => {
+test('repository-only and npm-included RC note drafts remain separately bound and fail closed', () => {
   for (const text of [
     'Draft — do not publish.',
     '6 PASS / 32 PARTIAL / 4 OPEN (36 blockers)',
@@ -142,10 +142,23 @@ test('repository-only RC notes remain package-excluded and fail closed', () => {
     ),
     false
   );
+  // The working notes are a reviewed successor draft, not the immutable notes
+  // inside sealed Package F. Publication still uses the separate blocked draft.
   assert.equal(
-    createHash('sha256').update(FROZEN_PACKAGE_NOTES).digest('hex'),
-    'be65fbf11ab4246f96fe3c645e438c16553ce60bebd6cad36c2d809fc9a25f8a'
+    createHash('sha256').update(CURRENT_PACKAGE_NOTES).digest('hex'),
+    'f5629e643b8da3c38e6339a2903c47290cf65b06e5718fea61d3edee8ac68e4a'
   );
+  for (const text of [
+    'Draft — do not publish while this notice remains.',
+    'Historical Package F',
+    'The successor RC and its exact-current',
+    'consumer/device matrices remain pending.',
+  ]) {
+    assert.ok(
+      CURRENT_PACKAGE_NOTES.toString('utf8').includes(text),
+      `missing current RC-note boundary: ${text}`
+    );
+  }
 });
 
 test('Maven, CocoaPods, npm, and stable-version commands remain represented', () => {

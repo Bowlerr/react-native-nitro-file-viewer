@@ -215,6 +215,18 @@ test('defaults to continuous PDF viewing and accepts single-page mode', () => {
   );
 });
 
+test('undefined optional properties behave like omission without hiding invalid values', () => {
+  const supplied = Object.freeze({
+    pdfDisplayMode: undefined,
+    initialZoom: undefined,
+    maxPageCount: undefined,
+    wrapText: false,
+  });
+  assert.deepEqual(normalizeOptions(supplied), normalizeOptions({ wrapText: false }));
+  assert.throws(() => normalizeOptions({ pdfDisplayMode: null }), /pdfDisplayMode is invalid/);
+  assert.throws(() => normalizeOptions({ maxPageCount: 0 }), /maxPageCount must be an integer/);
+});
+
 test('normalizes options from immutable security defaults', () => {
   const normalized = normalizeOptions({ maxPageCount: 12 });
   assert.equal(normalized.maxPageCount, 12);

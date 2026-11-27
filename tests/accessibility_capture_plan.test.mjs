@@ -43,6 +43,56 @@ const SURFACE_FIXTURES = [
   'presentation.pptx',
 ];
 
+test('rc2 compatibility: planner keeps the exact release allowlist and 88-case contract', () => {
+  const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-plan-rc2-'));
+  try {
+    const setup = fixture(root);
+    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0']) {
+      const plan = createAccessibilityCapturePlan({
+        ...setup.options,
+        release,
+      });
+      assert.equal(plan.release, release);
+      assert.equal(plan.cases.length, 88);
+      assert.equal(plan.requiredPasses, 2);
+      assert.equal(plan.evidenceCaptured, false);
+      assert.equal(plan.publicationApproved, false);
+      assert.deepEqual(validateAccessibilityCapturePlan(plan), []);
+    }
+    for (const release of [
+      '1.0.0-rc.0',
+      '1.0.0-rc.3',
+      '1.0.0-rc.20',
+      '1.0.1',
+      '2.0.0',
+    ]) {
+      assert.throws(
+        () => createAccessibilityCapturePlan({ ...setup.options, release }),
+        /release must be 1\.0\.0-rc\.1, 1\.0\.0-rc\.2 or 1\.0\.0/u
+      );
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test('rc2 compatibility: planner still rejects mismatched artifact identity', () => {
+  const root = mkdtempSync(
+    join(tmpdir(), 'nfv-accessibility-plan-rc2-identity-')
+  );
+  try {
+    const setup = fixture(root);
+    setup.options.release = '1.0.0-rc.2';
+    setup.options.expectedArtifactSha256.androidApp = 'f'.repeat(64);
+    assert.throws(
+      () => createAccessibilityCapturePlan(setup.options),
+      /Android app artifact does not match the expected SHA-256/u
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }

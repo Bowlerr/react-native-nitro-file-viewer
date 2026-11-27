@@ -14,6 +14,27 @@ function capture(text, pattern) {
   return match[1];
 }
 
+test('surplus compound FAT remains compatible without unbounded table retention', () => {
+  const crypto = source('cpp/libreoffice/NitroLegacyPptCrypto.cpp');
+  const fat = crypto.slice(crypto.indexOf('std::set<std::uint32_t> uniqueFatSectors;'),
+                          crypto.indexOf('directoryChain_ = chain('));
+  assert.match(fat, /fatSectorCount >=/u);
+  assert.doesNotMatch(fat, /fatSectorCount <=/u);
+  assert.match(fat, /sectorCount_ <= fat_\.max_size\(\)/u);
+  assert.match(fat, /fat_\.reserve\(static_cast<std::size_t>\(sectorCount_\)\)/u);
+  assert.match(fat, /sector < sectorCount_ && uniqueFatSectors\.insert\(sector\)\.second/u);
+  assert.match(fat, /if \(fat_\.size\(\) < sectorCount_\)\s*\{\s*fat_\.push_back\(entry\);\s*\} else \{/u);
+  assert.match(fat, /requireContainer\(entry == kFreeSector\)/u);
+  assert.match(fat, /requireContainer\(fat_\.size\(\) == sectorCount_\)/u);
+  const regressions = source('tests/excluded_document_security_tests.hpp');
+  for (const fixture of ['duplicateFat', 'outsideFat', 'overlappingFat',
+                         'badFirstPadding', 'badExtraPadding', 'missingCoverage']) {
+    assert.ok(regressions.includes(`check(${fixture}, Code::corruptedContainer)`));
+  }
+  assert.match(regressions, /check\(compound\(descriptor\(\), 2\), Code::unsupportedDocumentSecurity\)/u);
+  assert.match(regressions, /assert\(cases == 35\)/u);
+});
+
 test('excluded-document errors append without changing existing native identities', () => {
   const bridgeEnum = capture(
     source('cpp/libreoffice/NitroLibreOfficeKitBridge.hpp'),
@@ -150,7 +171,8 @@ test('Android carries excluded security across its worker without changing algor
     protocol,
     /ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED = "encryptedDocumentUnsupported"/u
   );
-  assert.match(worker, /16 -> LibreOfficeWorkerProtocol\.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED/u);
+  assert.match(protocol, /16 -> ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED/u);
+  assert.match(worker, /val code = LibreOfficeWorkerProtocol\.nativeErrorCode\(error\.nativeCode\)/u);
   assert.match(
     worker,
     /LibreOfficeWorkerProtocol\.ERROR_ENCRYPTED_DOCUMENT_UNSUPPORTED ->\s*"The document uses unsupported document encryption or rights management\."/u
@@ -176,7 +198,7 @@ test('Android carries excluded security across its worker without changing algor
     viewer,
     /is NitroRendererError\.UnsupportedEncryptedDocument ->\s*ViewerErrorCode\.ENCRYPTED_DOCUMENT_UNSUPPORTED to error\.detail/u
   );
-  assert.match(worker, /6 -> LibreOfficeWorkerProtocol\.ERROR_UNSUPPORTED_ENCRYPTION/u);
+  assert.match(protocol, /6 -> ERROR_UNSUPPORTED_ENCRYPTION/u);
   assert.match(
     remote,
     /LibreOfficeWorkerProtocol\.ERROR_UNSUPPORTED_ENCRYPTION ->\s*LibreOfficeWorkerUnsupportedEncryptionException\(message\)/u

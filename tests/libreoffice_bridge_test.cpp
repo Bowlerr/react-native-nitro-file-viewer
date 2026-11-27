@@ -28,6 +28,10 @@
 
 #include <zlib.h>
 
+#if defined(NFV_TEST_C_ABI_FAULT_INJECTION)
+extern "C" void nfv_lok_test_inject_invalid_argument_exception(int32_t enabled);
+#endif
+
 using margelo::nitro::fileviewer::libreoffice::Engine;
 using margelo::nitro::fileviewer::libreoffice::EngineConfig;
 using margelo::nitro::fileviewer::libreoffice::Error;
@@ -524,6 +528,110 @@ std::vector<std::uint8_t> icoHeader(std::uint8_t width,
   return result;
 }
 
+// Ticks in nanoseconds so a unit mistake against the 50 ms budget shows up.
+struct FakeQueryClock {
+  using rep = std::int64_t;
+  using period = std::nano;
+  using duration = std::chrono::duration<rep, period>;
+  using time_point = std::chrono::time_point<FakeQueryClock>;
+  static inline time_point current{};
+  static time_point now() noexcept { return current; }
+};
+
+void testPresentationPointRetry() {
+  using margelo::nitro::fileviewer::libreoffice::PresentationQueryResult;
+  using margelo::nitro::fileviewer::libreoffice::PresentationStatus;
+  const parsing::PresentationQueryBinding binding{
+      false, "1", 0, 0, 0, 0, 2, 3, 19201, 10801, 9600, 5408};
+  // Replies captured from the engine on the iOS simulator (2026-11-13): a
+  // normal slide tap, and the same tap with the query thread stalled 120 ms.
+  const auto inert = parsing::parsePresentationQuery(
+      R"({ "commandName": ".uno:NFVPresentationPoint", "commandValues": { "schema": 1, "status": "inert", "reason": "paper", "request": "1", "view": 0, "currentPart": 0, "mode": 0, "part": 0, "x": 9600, "y": 5408, "slideId": 3, "version": 36, "widthTwips": 19201, "heightTwips": 10801, "hidden": false, "nextPart": 1}})",
+      binding);
+  assert(inert && inert->status == PresentationStatus::inert && inert->nextPart == 1 &&
+         inert->reason == "paper");
+  const auto spent = parsing::parsePresentationQuery(
+      R"({ "commandName": ".uno:NFVPresentationPoint", "commandValues": { "schema": 1, "status": "unknown", "reason": "work-limit", "request": "1", "view": 0, "currentPart": 0, "mode": 0, "part": 0, "x": 9600, "y": 5408, "slideId": 3, "version": 36, "widthTwips": 19201, "heightTwips": 10801, "hidden": false}})",
+      binding);
+  assert(spent && spent->status == PresentationStatus::unknown && spent->nextPart == -1 &&
+         spent->reason == "work-limit");
+
+  struct Reply {
+    Error error;
+    PresentationQueryResult result;
+    std::int64_t nanoseconds;
+  };
+  constexpr std::int64_t ms = 1'000'000;
+  const auto reply = [](PresentationStatus status, const char* reason, std::int64_t nanoseconds, int next = -1) {
+    PresentationQueryResult result;
+    result.status = status;
+    result.reason = reason;
+    result.nextPart = next;
+    return Reply{{}, result, nanoseconds};
+  };
+  // Each fake attempt advances the fake clock by its own duration.
+  const auto run = [](std::vector<Reply> replies, PresentationQueryResult& output) {
+    std::size_t calls = 0;
+    const Error error = parsing::queryPresentationPointWithRetry<FakeQueryClock>(
+        [&](PresentationQueryResult& value) {
+          assert(calls < replies.size());
+          FakeQueryClock::current += std::chrono::nanoseconds(replies[calls].nanoseconds);
+          value = replies[calls].result;
+          return replies[calls++].error;
+        },
+        output);
+    return std::pair<Error, std::size_t>{error, calls};
+  };
+  const auto unknown = PresentationStatus::unknown;
+  const auto inertStatus = PresentationStatus::inert;
+  PresentationQueryResult output;
+
+  // A slow unknown is asked exactly once more, and the second answer is used.
+  auto [error, calls] = run({reply(unknown, "work-limit", 124 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 2 && output.status == inertStatus && output.nextPart == 1 && output.reason == "paper");
+  // Any slow engine unknown is repeated whatever its reason: the engine reports
+  // a spent budget as work-limit, navigation-work-limit or (while bounding a
+  // custom shape) unsupported-custom-geometry, and a slow fixed answer only
+  // repeats once.
+  for (const char* reason : {"navigation-work-limit", "unsupported-custom-geometry", "unresolved-bookmark", "unsupported-hit"}) {
+    std::tie(error, calls) = run({reply(unknown, reason, 60 * ms), reply(inertStatus, "content", 1 * ms, 1)}, output);
+    assert(!error && calls == 2 && output.status == inertStatus && output.reason == "content");
+  }
+  // Exactly the budget counts as spent; one nanosecond less does not.
+  std::tie(error, calls) = run({reply(unknown, "work-limit", 50 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 2 && output.status == inertStatus);
+  std::tie(error, calls) = run({reply(unknown, "work-limit", 50 * ms - 1), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 1 && output.status == unknown);
+  // A faster unknown cannot be a spent budget (the engine's clock starts
+  // inside the call), so it is a fixed limit and is not repeated.
+  for (const char* fixed : {"work-limit", "navigation-work-limit", "view-work-limit", "uncached-bounds"}) {
+    std::tie(error, calls) = run({reply(unknown, fixed, 49 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+    assert(!error && calls == 1 && output.status == unknown && output.reason == fixed);
+  }
+  // Only once: a second slow unknown still leaves the caller still.
+  std::tie(error, calls) = run({reply(unknown, "work-limit", 120 * ms), reply(unknown, "work-limit", 120 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 2 && output.status == unknown && output.reason == "work-limit");
+  // Determinate replies are never repeated, however slow.
+  std::tie(error, calls) = run({reply(inertStatus, "paper", 200 * ms, 1), reply(unknown, "work-limit", 1 * ms)}, output);
+  assert(!error && calls == 1 && output.status == inertStatus);
+  std::tie(error, calls) = run({reply(PresentationStatus::link, "slide-link", 200 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 1 && output.status == PresentationStatus::link);
+  std::tie(error, calls) = run({reply(PresentationStatus::blocked, "object-macro", 200 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 1 && output.status == PresentationStatus::blocked);
+  // A bridge guard exit carries no engine reason and is not repeated.
+  std::tie(error, calls) = run({reply(unknown, "", 200 * ms), reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(!error && calls == 1 && output.status == unknown && output.reason.empty());
+  // A first-call error is returned at once; a second-call error is returned.
+  Reply failed = reply(unknown, "work-limit", 200 * ms);
+  failed.error = Error{ErrorCode::renderFailed, "closed"};
+  std::tie(error, calls) = run({failed, reply(inertStatus, "paper", 1 * ms, 1)}, output);
+  assert(error && error.code == ErrorCode::renderFailed && calls == 1);
+  Reply laterFailure = reply(unknown, "", 1 * ms);
+  laterFailure.error = Error{ErrorCode::decryptedCellLimitExceeded, "limit"};
+  std::tie(error, calls) = run({reply(unknown, "work-limit", 200 * ms), laterFailure}, output);
+  assert(error && error.code == ErrorCode::decryptedCellLimitExceeded && calls == 2);
+}
+
 } // namespace
 
 int main() {
@@ -629,6 +737,7 @@ int main() {
   assertMemoryPreflightParity(preflightPath, generousPreflightLimits());
   testMemoryOfficeSource(readBinaryFile(preflightPath));
   testNonRegularOfficeSource();
+  testPresentationPointRetry();
 
   auto constrained = generousPreflightLimits();
   constrained.maxRelationshipCount = 0;
@@ -1740,6 +1849,61 @@ int main() {
   assert(nfv_lok_document_get_page_rectangle(nullptr, 0, &pageRectangle,
                                              &cError) == 0);
   assert(cError.code == NFV_LOK_ERROR_INVALID_CONFIGURATION);
+
+#if defined(NFV_TEST_C_ABI_FAULT_INJECTION)
+  // Inject bad_alloc in the common invalid-argument builder. Every error-
+  // bearing C export must return a fixed failure without an escaping throw.
+  nfv_lok_test_inject_invalid_argument_exception(1);
+  NFVLOError boundaryError{};
+  assert(nfv_lok_engine_create(nullptr, &boundaryError) == nullptr);
+  assert(boundaryError.code == NFV_LOK_ERROR_ENGINE_UNAVAILABLE);
+  assert(nfv_lok_engine_create(nullptr, nullptr) == nullptr);
+  assert(nfv_lok_engine_open(nullptr, nullptr, nullptr, 0, 0, nullptr,
+                             &boundaryError) == nullptr);
+  assert(boundaryError.code == NFV_LOK_ERROR_LOAD_FAILED);
+  const auto assertRenderFailure = [&]() {
+    assert(boundaryError.code == NFV_LOK_ERROR_RENDER_FAILED);
+    assert(boundaryError.message[0] != '\0');
+  };
+  assert(nfv_lok_document_get_info(nullptr, &cInfo, &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_get_page_rectangle(nullptr, 0, &pageRectangle,
+                                             &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_get_part_name(nullptr, 0, partName, sizeof(partName),
+                                        &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_get_part_info(nullptr, 0, &partInfo,
+                                        &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_set_part(nullptr, 0, &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_set_part_mode(nullptr, NFV_LOK_PART_MODE_SLIDES,
+                                       &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_search(nullptr, "query", 0, &boundaryError) == nullptr);
+  assertRenderFailure();
+  assert(nfv_lok_document_clear_search(nullptr, &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_select_cell_reference(nullptr, "A1", 0,
+                                                &boundaryError) == nullptr);
+  assertRenderFailure();
+  assert(nfv_lok_document_select_cell_at(nullptr, 0, 0,
+                                         &boundaryError) == nullptr);
+  assertRenderFailure();
+  assert(nfv_lok_document_select_text_at(nullptr, 0, 0,
+                                         &boundaryError) == nullptr);
+  assertRenderFailure();
+  assert(nfv_lok_document_activate_link_at(nullptr, 0, 0, hyperlink,
+                                           sizeof(hyperlink), &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_clear_selection(nullptr, &boundaryError) == 0);
+  assertRenderFailure();
+  assert(nfv_lok_document_render_tile(nullptr, nullptr,
+                                      &boundaryError) == nullptr);
+  assertRenderFailure();
+  nfv_lok_test_inject_invalid_argument_exception(0);
+#endif
 
   // The engine-free artifact must fail closed and remain safe to install.
   EngineConfig config{

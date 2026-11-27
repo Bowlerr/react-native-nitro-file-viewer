@@ -363,7 +363,9 @@ done
 ios_compat_checkout="$temporary_root/ios-compat-checkout"
 ios_compat_makefile="$ios_compat_checkout/engine/external/curl/ExternalProject_curl.mk"
 ios_compat_configure="$ios_compat_checkout/engine/configure.ac"
-mkdir -p "$(dirname -- "$ios_compat_makefile")" "$(dirname -- "$ios_compat_configure")"
+ios_compat_fontconfig_makefile="$ios_compat_checkout/engine/external/fontconfig/UnpackedTarball_fontconfig.mk"
+mkdir -p "$(dirname -- "$ios_compat_makefile")" "$(dirname -- "$ios_compat_configure")" \
+  "$(dirname -- "$ios_compat_fontconfig_makefile")"
 cp "$repository_root/tests/libreoffice_patch_fixtures/engine/configure.ac" \
   "$ios_compat_configure"
 printf '%s\n' \
@@ -372,6 +374,14 @@ printf '%s\n' \
   'endif' \
   '' \
   '# vim: set noet sw=4 ts=4:' > "$ios_compat_makefile"
+printf '%s\n' \
+  '$(eval $(call gb_UnpackedTarball_set_patchlevel,fontconfig,0))' \
+  '$(eval $(call gb_UnpackedTarball_add_patches,fontconfig,\' \
+  $'\texternal/fontconfig/fontconfig-2.12.1.patch.1 \\' \
+  $'\texternal/fontconfig/nowarnnoconfig.patch.1 \\' \
+  '))' \
+  '' \
+  'ifneq ($(OS),MACOSX)' > "$ios_compat_fontconfig_makefile"
 git -C "$ios_compat_checkout" init -q
 git -C "$ios_compat_checkout" add .
 git -C "$ios_compat_checkout" \
@@ -401,6 +411,7 @@ fi
 compat_checkout="$temporary_root/compat-checkout"
 compat_makefile="$compat_checkout/engine/external/afdko/UnpackedTarball_afdko.mk"
 compat_boost_makefile="$compat_checkout/engine/external/boost/UnpackedTarball_boost.mk"
+compat_fontconfig_makefile="$compat_checkout/engine/external/fontconfig/UnpackedTarball_fontconfig.mk"
 compat_nss_makefile="$compat_checkout/engine/external/nss/UnpackedTarball_nss.mk"
 compat_android_bootstrap_makefile="$compat_checkout/engine/android/Bootstrap/Makefile.shared"
 compat_pack_images="$compat_checkout/engine/solenv/bin/pack_images.py"
@@ -416,6 +427,7 @@ compat_configure="$compat_checkout/engine/configure.ac"
 mkdir -p \
   "$(dirname -- "$compat_makefile")" \
   "$(dirname -- "$compat_boost_makefile")" \
+  "$(dirname -- "$compat_fontconfig_makefile")" \
   "$(dirname -- "$compat_nss_makefile")" \
   "$(dirname -- "$compat_android_bootstrap_makefile")" \
   "$(dirname -- "$compat_pack_images")" \
@@ -436,6 +448,14 @@ cp "$repository_root/tests/libreoffice_patch_fixtures/engine/android/Bootstrap/M
   "$compat_android_bootstrap_makefile"
 cp "$repository_root/tests/libreoffice_patch_fixtures/engine/solenv/bin/pack_images.py" \
   "$compat_pack_images"
+printf '%s\n' \
+  '$(eval $(call gb_UnpackedTarball_set_patchlevel,fontconfig,0))' \
+  '$(eval $(call gb_UnpackedTarball_add_patches,fontconfig,\' \
+  $'\texternal/fontconfig/fontconfig-2.12.1.patch.1 \\' \
+  $'\texternal/fontconfig/nowarnnoconfig.patch.1 \\' \
+  '))' \
+  '' \
+  'ifneq ($(OS),MACOSX)' > "$compat_fontconfig_makefile"
 printf '%s\n' \
   '# fixture' \
   '$(eval $(call gb_UnpackedTarball_add_patches,afdko, \' \
@@ -886,6 +906,7 @@ done
 
 for current_android_contract in \
   'include/COKit/COKit.hxx' \
+  'include/COKit/COKitImportBudget.h' \
   ':lib:createRCfiles' \
   'android/lib/src/main/assets'; do
   if ! rg -Fq "$current_android_contract" \
@@ -1312,12 +1333,20 @@ for host_cokit_control in \
   'pwd -P' \
   'HOST_BRIDGE_SCOPE="${NFV_HOST_BRIDGE_SCOPE:-}"' \
   'NFV_HOST_BRIDGE_SCOPE="${HOST_BRIDGE_SCOPE}"' \
-  'HOME="${PROFILE_ROOT}"'; do
-  if ! rg -Fq "$host_cokit_control" "$host_bridge_runner"; then
+  'XDG_CACHE_HOME="${PROFILE_ROOT}/cache"' \
+  'TMPDIR="${PROFILE_ROOT}"' \
+  '"file://${PROFILE_ROOT}/profile"' \
+  '-D "NFV_OWNER_HOME=${NFV_HOST_OWNER_HOME}"' \
+  '(deny file-write* (subpath (param "NFV_OWNER_HOME")))'; do
+  if ! rg -Fq -- "$host_cokit_control" "$host_bridge_runner"; then
     echo "Host integration is missing the COKit runtime-path control: $host_cokit_control" >&2
     exit 1
   fi
 done
+if rg -q '^[[:space:]]*(export[[:space:]]+)?(HOME|home|CODEX_HOME)=' "$host_bridge_runner"; then
+  echo "Host integration must preserve the inherited owner home." >&2
+  exit 1
+fi
 if NFV_HOST_BRIDGE_SCOPE=misspelled \
   LIBREOFFICE_CONTENTS="$repository_root" \
   LIBREOFFICE_INCLUDE_ROOT="$repository_root" \
@@ -1381,7 +1410,8 @@ for ios_binary_distribution_control in \
   'arm64 x86_64' \
   'runtime_library_name=libNitroFileViewerLibreOfficeRuntime.a' \
   'expected_library_name=libNitroFileViewerLibreOfficeRuntime.a' \
-  'SIMULATOR_SUPPORT=explicit-unavailable-stub' \
+  'simulator_support=explicit-unavailable-stub' \
+  'simulator_support=arm64-real-x86_64-unavailable-stub' \
   'NitroFileViewerLibreOfficeResources.bundle' \
   'PrivacyInfo.xcprivacy' \
   's.vendored_frameworks' \
@@ -1426,6 +1456,10 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     '__attribute__((weak)) int nfv_weak_repeat(void) { return 1; }' \
     'int cokit_hook_2(void) { return nfv_shared_undefined(); }' \
     'int BL_Init(void) { return 0; }' \
+    'int cokit_document_load_with_import_budget(void) { return 0; }' \
+    'int cokit_document_load_with_import_budget_for_open(void) { return 0; }' \
+    'int cokit_current_password_request_open_id(void) { return 0; }' \
+    'int cokit_reply_current_password_request(void) { return 0; }' \
     'int nfv_unique_one(void) { return nfv_weak_repeat(); }' \
     > "$ios_symbol_build/one.c"
   printf '%s\n' \
@@ -1443,11 +1477,11 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 
   (
     cd "$ios_symbol_build"
-    xcrun --sdk iphoneos clang -target arm64-apple-ios15.1 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
       -c one.c -o one.o
-    xcrun --sdk iphoneos clang -target arm64-apple-ios15.1 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
       -c two.c -o two.o
-    xcrun --sdk iphoneos clang -target arm64-apple-ios15.1 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
       -c duplicate.c -o duplicate.o
     xcrun libtool -static -o "$ios_symbol_device_library" one.o two.o
 
@@ -1498,6 +1532,65 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     exit 1
   fi
   cp "$ios_symbol_device_library" "$ios_symbol_build/valid-device.a"
+  cp "$ios_symbol_simulator_library" "$ios_symbol_build/valid-simulator.a"
+
+  # A device object inside a Simulator-labelled archive must fail the
+  # exhaustive Mach-O platform gate even when its architecture and symbols fit.
+  (
+    cd "$ios_symbol_build"
+    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+      -c stub.c -o stub-device-arm64.o
+    xcrun libtool -static -o stub-device-arm64.a stub-device-arm64.o
+    xcrun lipo -create stub-device-arm64.a stub-x86_64.a \
+      -output mislabelled-simulator.a
+  )
+  cp "$ios_symbol_build/mislabelled-simulator.a" "$ios_symbol_simulator_library"
+  ios_symbol_mislabelled_archive="$ios_symbol_root/mislabelled-device-member.zip"
+  (cd "$ios_symbol_payload" && zip -q -X -r "$ios_symbol_mislabelled_archive" .)
+  ios_symbol_mislabelled_log="$ios_symbol_root/mislabelled-device-member.log"
+  if "$repository_root/scripts/libreoffice/verify-ios-runtime-xcframework.sh" \
+    "$ios_symbol_mislabelled_archive" 1.0.0-rc.1 \
+    >"$ios_symbol_mislabelled_log" 2>&1; then
+    echo "iOS XCFramework verifier accepted a device member as Simulator." >&2
+    exit 1
+  fi
+  if ! rg -Fq 'wrong_platform=1' "$ios_symbol_mislabelled_log"; then
+    echo "iOS XCFramework verifier failed before its member-platform gate." >&2
+    exit 1
+  fi
+  cp "$ios_symbol_build/valid-simulator.a" "$ios_symbol_simulator_library"
+
+  printf '%s\n' \
+    'int cokit_hook_2(void) { return 0; }' \
+    'int BL_Init(void) { return 0; }' \
+    'int SEED_InitContext(void) { return 0; }' \
+    'int cokit_document_load_with_import_budget(void) { return 0; }' \
+    'int cokit_document_load_with_import_budget_for_open(void) { return 0; }' \
+    'int cokit_current_password_request_open_id(void) { return 0; }' \
+    'int cokit_reply_current_password_request(void) { return 0; }' \
+    > "$ios_symbol_build/real-simulator.c"
+  (
+    cd "$ios_symbol_build"
+    xcrun --sdk iphonesimulator clang \
+      -target arm64-apple-ios14.5-simulator \
+      -c real-simulator.c -o real-simulator.o
+    xcrun libtool -static -o real-simulator.a real-simulator.o
+    xcrun lipo -create real-simulator.a stub-x86_64.a \
+      -output real-and-stub-simulator.a
+  )
+  cp "$ios_symbol_build/real-and-stub-simulator.a" "$ios_symbol_simulator_library"
+  cp "$ios_symbol_payload/engine-metadata.env" "$ios_symbol_build/stub-metadata.env"
+  sed 's/SIMULATOR_SUPPORT=explicit-unavailable-stub/SIMULATOR_SUPPORT=arm64-real-x86_64-unavailable-stub/' \
+    "$ios_symbol_build/stub-metadata.env" > "$ios_symbol_payload/engine-metadata.env"
+  ios_symbol_real_archive="$ios_symbol_root/real-arm64-simulator.zip"
+  (cd "$ios_symbol_payload" && zip -q -X -r "$ios_symbol_real_archive" .)
+  if ! "$repository_root/scripts/libreoffice/verify-ios-runtime-xcframework.sh" \
+    "$ios_symbol_real_archive" 1.0.0-rc.1 >/dev/null; then
+    echo "iOS XCFramework verifier rejected a real arm64 Simulator plus x86_64 stub." >&2
+    exit 1
+  fi
+  cp "$ios_symbol_build/valid-simulator.a" "$ios_symbol_simulator_library"
+  cp "$ios_symbol_build/stub-metadata.env" "$ios_symbol_payload/engine-metadata.env"
 
   (
     cd "$ios_symbol_build"
@@ -1641,15 +1734,17 @@ for ios_assembly_control in \
   'cp "$generated_dir/native-code.h"' \
   'icu_data_files=("$resource_dir"/icudt*l.dat)' \
   '"$output_dir/resources/ICU.dat"' \
-  '"$output_dir/resources/program/rc"' \
-  '"$output_dir/resources/program/fundamentalrc"' \
+  '"$resource_dir/program/rc"' \
+  '"$resource_dir/program/fundamentalrc"' \
+  'write-relocatable-ios-bootstrap.sh' \
   'lib%05d-%s' \
   'nss/nss/lib/freebl/out/libfreebl.a' \
   'NSS_FREEBL_LINKAGE=direct-static' \
   'xcrun ar -rcs' \
   'xcrun strip -S "$destination"'; do
   if ! rg -Fq "$ios_assembly_control" \
-    "$repository_root/scripts/libreoffice/assemble-ios-runtime.sh"; then
+    "$repository_root/scripts/libreoffice/assemble-ios-runtime.sh" \
+    "$repository_root/scripts/libreoffice/write-relocatable-ios-bootstrap.sh"; then
     echo "iOS runtime assembly contract is missing: $ios_assembly_control" >&2
     exit 1
   fi
@@ -2013,6 +2108,13 @@ for host_tag in linux-x86_64 darwin-x86_64; do
     '#!/usr/bin/env bash' \
     'printf "%s\\n" "    LOAD off 0x000000 align 2**14"' > "$objdump_dir/llvm-objdump"
   chmod +x "$objdump_dir/llvm-objdump"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    'printf "%s\\n" "cokit_hook_2@@dummy T 0 1" "cokit_document_load_with_import_budget@@dummy T 0 1" "cokit_document_load_with_import_budget_for_open@@dummy T 0 1" "cokit_current_password_request_open_id@@dummy T 0 1"' \
+    'if [[ "${NFV_FAKE_NM_DROP_PASSWORD_SYMBOL:-0}" != "1" ]]; then' \
+    '  printf "%s\\n" "cokit_reply_current_password_request@@dummy T 0 1"' \
+    'fi' > "$objdump_dir/llvm-nm"
+  chmod +x "$objdump_dir/llvm-nm"
 done
 printf '%s\n' 'Pkg.Revision = 27.1.12297006' > "$fake_ndk/source.properties"
 export ANDROID_NDK_ROOT="$fake_ndk"
@@ -2020,6 +2122,14 @@ export ANDROID_NDK_ROOT="$fake_ndk"
 alignment_fixture="$temporary_root/alignment-fixture"
 mkdir -p "$alignment_fixture"
 printf '%s\n' 'synthetic ELF fixture' > "$alignment_fixture/libfixture.so"
+"$repository_root/scripts/libreoffice/verify-android-cokit-symbols.sh" \
+  "$alignment_fixture/libfixture.so" >/dev/null
+if NFV_FAKE_NM_DROP_PASSWORD_SYMBOL=1 \
+  "$repository_root/scripts/libreoffice/verify-android-cokit-symbols.sh" \
+  "$alignment_fixture/libfixture.so" >/dev/null 2>&1; then
+  echo "Android COKit verifier accepted a library missing the password responder." >&2
+  exit 1
+fi
 for host_tag in linux-x86_64 darwin-x86_64; do
   objdump="$fake_ndk/toolchains/llvm/prebuilt/$host_tag/bin/llvm-objdump"
   printf '%s\n' \
@@ -2068,6 +2178,7 @@ make_android_partial() {
     "$runtime/notices"
   printf '%s\n' 'COKit header' > "$runtime/include/COKit/COKit.hxx"
   printf '%s\n' 'COKit init header' > "$runtime/include/COKit/COKitInit.h"
+  printf '%s\n' 'COKit import-budget header' > "$runtime/include/COKit/COKitImportBudget.h"
   printf '%s\n' 'synthetic ELF fixture' > "$runtime/jniLibs/$abi/liblo-native-code.so"
   printf '%s\n' 'bootstrap' > "$runtime/assets/program/bootstraprc"
   printf '%s\n' 'services' > "$runtime/assets/program/services.rdb"
@@ -2476,5 +2587,9 @@ fi
 if [[ "${NFV_TEST_MAVEN_SIGNING:-0}" == 1 ]]; then
   echo "NFV_TEST_MAVEN_SIGNING is retired; shared-signer GPG coverage runs in maven_central_authorized_signing.test.mjs."
 fi
+
+bash -n "$repository_root/tests/ios_simulator_tooling_test.sh"
+bash "$repository_root/tests/ios_simulator_tooling_test.sh"
+bash "$repository_root/tests/ios_simulator_ssd_floor_test.sh"
 
 echo "LibreOffice tooling guard tests passed"

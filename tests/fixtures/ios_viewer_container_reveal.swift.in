@@ -1,0 +1,290 @@
+import Foundation
+import UIKit
+
+// Mac Catalyst host control: the real UIKit view hierarchy, run in-process on
+// the Mac. No UIApplication, window server compositing, simulator or device.
+// Host stand-ins for nitrogen-generated values (no NitroModules C++ interop).
+enum SupportedFormat { case auto, xlsx }
+struct NativeFileViewerSource {
+  var uri: String
+  var type: SupportedFormat
+  var displayName: String
+  var mimeType: String
+}
+
+/* PRODUCTION_CONTAINER */
+
+/* PRODUCTION_LOAD_GENERATION */
+
+// The purge control observes UIKit-thread and captured-session ownership only.
+// Cache cleanup is a stand-in: it never reads, writes or proves filesystem state.
+final class PurgeSessionProbe {
+  var callsOnMain: [Bool] = []
+  func clearTemporaryData() { callsOnMain.append(Thread.isMainThread) }
+}
+enum PagedTextDocument {
+  static func cleanupAbandoned(in _: URL) {}
+}
+enum DelimitedTextDocument {
+  static func cleanupAbandoned(in _: URL) {}
+}
+
+final class ViewerOpeningProbe {
+  let container = NitroViewerContainerView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+  private let loadGeneration = ViewerLoadGeneration()
+  private var scheduledLoad: DispatchWorkItem?
+  var providerSession: PurgeSessionProbe?
+  var beganLoads: [Int] = []
+  init() {
+    // The production initializer's final step.
+    container.showMessage("No local file supplied")
+  }
+  /// Load start boundary; production beginLoad then shows "Opening document…".
+  private func beginLoad(generation: Int) { beganLoads.append(generation) }
+  func invalidateQueuedLoad() { loadGeneration.invalidate() }
+  private func textCacheDirectory() throws -> URL { URL(fileURLWithPath: "/unused-host-purge-control") }
+  private func tableCacheDirectory() throws -> URL { URL(fileURLWithPath: "/unused-host-purge-control") }
+  /* PRODUCTION_VIEWER_SOURCE */
+}
+
+final class DeferredContent: UIView, NitroDeferredRevealContent {
+  private var readyHandlers: [() -> Void] = []
+  func whenVisibleContentReady(_ ready: @escaping () -> Void) { readyHandlers.append(ready) }
+  func becomeReady() {
+    let handlers = readyHandlers
+    readyHandlers.removeAll()
+    handlers.forEach { $0() }
+  }
+}
+
+var assertions = 0
+var failures: [String] = []
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+  assertions += 1
+  if !value() { failures.append(message) }
+}
+func spin(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+func text(_ view: UIView?) -> String? { (view?.subviews.first as? UILabel)?.text }
+func makeContainer() -> NitroViewerContainerView {
+  NitroViewerContainerView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+}
+
+// Messages and ordinary (non-deferred) content swap immediately.
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let wrapper = container.subviews.first
+  check(container.subviews.count == 1 && container.displayedMessage == "Opening document…" &&
+    text(wrapper) == "Opening document…", "a message is the only content and is recorded")
+  check(wrapper?.backgroundColor == .systemBackground && wrapper?.frame == container.bounds,
+    "the message wrapper is opaque in the container's own colour")
+  let pdf = UIView()
+  container.show(pdf)
+  check(container.subviews == [pdf] && container.displayedMessage == nil && wrapper?.superview == nil,
+    "non-deferred content replaces the message at once")
+}
+// Deferred content stays under the outgoing message until it has painted.
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let wrapper = container.subviews.first!
+  let workbook = DeferredContent()
+  container.show(workbook)
+  check(container.subviews == [workbook, wrapper], "the workbook is attached below the opening message")
+  // UIView stores alpha at layer (Float) precision.
+  check(abs(wrapper.alpha - NitroViewerContainerView.coverOpacity) < 0.0001 && wrapper.alpha < 1,
+    "the cover is never fully opaque, so the content beneath keeps compositing")
+  check(!wrapper.isUserInteractionEnabled && wrapper.accessibilityElementsHidden,
+    "the cover takes no touches and is hidden from accessibility")
+  check(workbook.alpha == 1 && workbook.isUserInteractionEnabled && !workbook.accessibilityElementsHidden &&
+    workbook.frame == container.bounds && container.displayedMessage == nil,
+    "the workbook owns interaction and accessibility while covered")
+  workbook.becomeReady()
+  check(container.subviews == [workbook] && wrapper.superview == nil,
+    "visible content readiness removes the cover")
+}
+do {
+  let container = makeContainer()
+  let workbook = DeferredContent()
+  container.show(workbook)
+  check(container.subviews == [workbook], "deferred content over an empty container is shown at once")
+}
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let wrapper = container.subviews.first!
+  let workbook = DeferredContent()
+  container.show(workbook)
+  spin(2.3)
+  check(container.subviews == [workbook] && wrapper.superview == nil,
+    "the cover is removed by its timeout when the content never reports readiness")
+  workbook.becomeReady()
+  check(container.subviews == [workbook], "a late readiness callback after the timeout is harmless")
+}
+// Every later container change removes a pending cover deterministically.
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let workbook = DeferredContent()
+  container.show(workbook)
+  container.showMessage("The document could not be opened.")
+  check(container.subviews.count == 1 && text(container.subviews.first) == "The document could not be opened." &&
+    workbook.superview == nil && container.displayedMessage == "The document could not be opened.",
+    "a message during a pending reveal replaces both the cover and the unrevealed content")
+  workbook.becomeReady()
+  check(container.subviews.count == 1 && container.displayedMessage == "The document could not be opened.",
+    "the superseded content's readiness never removes the newer message")
+}
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let workbook = DeferredContent()
+  container.show(workbook)
+  container.removeContent()
+  check(container.subviews.isEmpty && container.displayedMessage == nil, "removeContent clears a pending cover")
+}
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let wrapper = container.subviews.first!
+  let workbook = DeferredContent()
+  container.show(workbook)
+  workbook.removeFromSuperview()
+  check(wrapper.isHidden && container.subviews == [wrapper],
+    "a renderer detaching its own view hides the cover in the same pass")
+  spin(0.05)
+  check(container.subviews.isEmpty, "the hidden cover is then removed, never left over an empty container")
+}
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let wrapper = container.subviews.first!
+  let first = DeferredContent(), second = DeferredContent()
+  container.show(first)
+  container.show(second)
+  check(first.superview == nil && container.subviews == [second, wrapper],
+    "replacing unrevealed content keeps the original cover over the newest content")
+  first.becomeReady()
+  check(container.subviews == [second, wrapper], "the superseded content cannot reveal the newest content")
+  second.becomeReady()
+  check(container.subviews == [second], "the newest content's readiness removes the cover")
+}
+do {
+  let container = makeContainer()
+  container.showMessage("Opening document…")
+  let first = DeferredContent()
+  container.show(first)
+  spin(1.0)
+  container.showMessage("Opening document…")
+  let newer = container.subviews.first!
+  let second = DeferredContent()
+  container.show(second)
+  spin(1.3)
+  check(container.subviews == [second, newer], "an older reveal timeout never removes a newer cover")
+  second.becomeReady()
+  check(container.subviews == [second], "the newer cover leaves on its own readiness")
+}
+
+// The first committed frame of a non-empty source already reads "Opening document…".
+do {
+  let viewer = ViewerOpeningProbe()
+  check(viewer.container.displayedMessage == "No local file supplied", "a new viewer starts with the no-file text")
+  viewer.source = NativeFileViewerSource(uri: "file:///fixture.xlsx", type: .auto, displayName: "fixture.xlsx",
+    mimeType: "")
+  check(viewer.container.displayedMessage == "Opening document…" && viewer.beganLoads.isEmpty &&
+    text(viewer.container.subviews.first) == "Opening document…" && viewer.container.subviews.count == 1,
+    "a non-empty source replaces the no-file text synchronously, before the load starts")
+  spin(0.05)
+  check(viewer.beganLoads.count == 1, "the scheduled load still starts exactly once")
+  viewer.source = NativeFileViewerSource(uri: "file:///fixture.xlsx", type: .auto, displayName: "fixture.xlsx",
+    mimeType: "")
+  spin(0.05)
+  check(viewer.beganLoads.count == 1, "an identical source schedules nothing")
+}
+do {
+  let viewer = ViewerOpeningProbe()
+  viewer.source = NativeFileViewerSource(uri: "", type: .xlsx, displayName: "", mimeType: "")
+  check(viewer.container.displayedMessage == "No local file supplied", "an empty source keeps the no-file text")
+}
+do {
+  let viewer = ViewerOpeningProbe()
+  viewer.source = NativeFileViewerSource(uri: "file:///fixture.xlsx", type: .auto, displayName: "", mimeType: "")
+  viewer.invalidateQueuedLoad()
+  spin(0.05)
+  check(viewer.beganLoads.isEmpty, "invalidating the main generation drops an already queued load")
+  viewer.source = NativeFileViewerSource(uri: "file:///replacement.xlsx", type: .auto, displayName: "", mimeType: "")
+  spin(0.05)
+  check(viewer.beganLoads.count == 1, "a new source after invalidation starts under the existing main generation API")
+}
+do {
+  let viewer = ViewerOpeningProbe()
+  let document = UIView()
+  viewer.container.show(document)
+  viewer.source = NativeFileViewerSource(uri: "file:///next.xlsx", type: .auto, displayName: "", mimeType: "")
+  check(viewer.container.subviews == [document] && viewer.container.displayedMessage == nil,
+    "a source replacement over a shown document leaves it to the scheduled load")
+}
+do {
+  let viewer = ViewerOpeningProbe()
+  let assigned = DispatchSemaphore(value: 0)
+  Thread.detachNewThread {
+    viewer.source = NativeFileViewerSource(uri: "file:///fixture.xlsx", type: .auto, displayName: "", mimeType: "")
+    assigned.signal()
+  }
+  assigned.wait()
+  check(viewer.container.displayedMessage == "No local file supplied",
+    "a source set off the main thread never touches UIKit synchronously")
+  spin(0.05)
+}
+
+// The real clearTemporaryData method owns the dispatch and weak session checks.
+do {
+  let viewer = ViewerOpeningProbe(), session = PurgeSessionProbe()
+  viewer.providerSession = session
+  try viewer.clearTemporaryData()
+  check(session.callsOnMain == [true], "a main-thread purge reaches the original session synchronously")
+}
+do {
+  let viewer = ViewerOpeningProbe(), session = PurgeSessionProbe()
+  viewer.providerSession = session
+  let returned = DispatchSemaphore(value: 0)
+  Thread.detachNewThread {
+    try! viewer.clearTemporaryData()
+    returned.signal()
+  }
+  returned.wait()
+  check(session.callsOnMain.isEmpty, "an off-main purge does not touch the provider before the main queue runs")
+  spin(0.05)
+  check(session.callsOnMain == [true], "the off-main purge executes once on main")
+}
+do {
+  let viewer = ViewerOpeningProbe(), session = PurgeSessionProbe()
+  viewer.providerSession = session
+  let returned = DispatchSemaphore(value: 0)
+  Thread.detachNewThread {
+    try! viewer.clearTemporaryData()
+    returned.signal()
+  }
+  returned.wait()
+  viewer.invalidateQueuedLoad()
+  spin(0.05)
+  check(session.callsOnMain.isEmpty, "a superseded generation drops the queued provider purge")
+}
+do {
+  let viewer = ViewerOpeningProbe(), original = PurgeSessionProbe(), replacement = PurgeSessionProbe()
+  viewer.providerSession = original
+  let returned = DispatchSemaphore(value: 0)
+  Thread.detachNewThread {
+    try! viewer.clearTemporaryData()
+    returned.signal()
+  }
+  returned.wait()
+  viewer.providerSession = replacement
+  spin(0.05)
+  check(original.callsOnMain == [true] && replacement.callsOnMain.isEmpty,
+    "a queued purge keeps the captured session identity, not a later session in the same generation")
+}
+
+print("IOS_VIEWER_CONTAINER_REVEAL assertions=\(assertions) failures=\(failures.count)")
+for failure in failures { print("FAIL \(failure)") }
+exit(failures.isEmpty ? 0 : 1)

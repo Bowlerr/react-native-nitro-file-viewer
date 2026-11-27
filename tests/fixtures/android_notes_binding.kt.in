@@ -1,0 +1,284 @@
+@file:Suppress("UNUSED_PARAMETER")
+import java.io.Closeable
+import java.util.concurrent.atomic.AtomicInteger
+/* PRODUCTION_TYPES */
+/* PRODUCTION_PROTOCOL */
+
+// JNI/transport/Android scheduling doubles. Selected production method bodies
+// are injected verbatim; this is not Binder, JNI, rendering or app proof.
+object LibreOfficeNative {
+  var part = 0
+  var notes = false
+  var ignorePart = false
+  var ignoredPartWrites = 0
+  var pointerCalls = 0
+  fun nativeDocumentInfo(handle: Long) = longArrayOf(2, 8, 0, part.toLong(), 9600, if (notes) 12000 else 5400, 0)
+  fun nativeSetPart(handle: Long, value: Int) {
+    if (ignoredPartWrites > 0) ignoredPartWrites-- else if (!ignorePart) part = value
+  }
+  fun nativeSetPartMode(handle: Long, value: Boolean) { notes = value; part = 7 }
+  fun nativeActivateLinkAt(handle: Long, x: Int, y: Int): ByteArray { pointerCalls++; return byteArrayOf() }
+  fun nativeRenderTile(handle: Long, target: Int, pw: Int, ph: Int, x: Int, y: Int, w: Int, h: Int): Long = 1
+  fun nativeDestroyDocument(handle: Long) = Unit
+  fun reset() { part = 0; notes = false; ignorePart = false; ignoredPartWrites = 0; pointerCalls = 0 }
+}
+internal class LibreOfficeEngine { fun releaseDocument() = Unit }
+internal class LibreOfficeTile(val handle: Long)
+internal class NativeDocumentProbe(private val engine: LibreOfficeEngine, private var handle: Long) : Closeable {
+  /* PRODUCTION_DOCUMENT_METHODS */
+}
+internal class BackendProbe(val document: NativeDocumentProbe) {
+  /* PRODUCTION_BACKEND_RELAY */
+}
+internal typealias LibreOfficeDocumentBackend = BackendProbe
+internal class Bundle {
+  private val values = mutableMapOf<String, Any?>()
+  fun putRaw(key: String, value: Any?) { values[key] = value }
+  fun get(key: String): Any? = values[key]
+  fun putInt(key: String, value: Int) { values[key] = value }
+  fun putLong(key: String, value: Long) { values[key] = value }
+  fun putBoolean(key: String, value: Boolean) { values[key] = value }
+  fun putString(key: String, value: String) { values[key] = value }
+  fun putLongArray(key: String, value: LongArray) { values[key] = value }
+  fun getInt(key: String, default: Int = 0) = values[key] as? Int ?: default
+  fun getLong(key: String) = values[key] as? Long ?: 0L
+  fun getString(key: String) = values[key] as? String
+  fun getLongArray(key: String) = values[key] as? LongArray
+}
+internal class Messenger { var result: Bundle? = null }
+class LibreOfficeWorkerProtocolException(message: String) : RuntimeException(message)
+class LibreOfficeWorkerCellLimitException : RuntimeException()
+class LibreOfficeWorkerSecurityLimitException : RuntimeException()
+class LibreOfficeWorkerTimeoutException : RuntimeException()
+internal class ServiceProbe(backend: BackendProbe) {
+  val sessions = mutableMapOf("owned-session" to backend)
+  var mutateReply: (Bundle) -> Unit = {}
+  fun send(callback: Messenger, result: Bundle) { mutateReply(result); callback.result = result }
+  /* PRODUCTION_WORKER_METHODS */
+}
+internal class RemoteProbe(private val service: ServiceProbe) {
+  private val processingTimeoutMilliseconds = 10_000L
+  private var documentInfo: LibreOfficeDocumentInfo? = LibreOfficeDocumentInfo.fromNative(LibreOfficeNative.nativeDocumentInfo(1))
+  val operations = mutableListOf<Int>()
+  var mutateRequest: (Bundle) -> Unit = {}
+  fun sessionRequest(operation: Int, timeout: Long, populate: Bundle.() -> Unit): Bundle {
+    operations += operation
+    check(operation == LibreOfficeWorkerProtocol.SET_PART_MODE_ON_PART)
+    val request = Bundle().apply {
+      putString(LibreOfficeWorkerProtocol.SESSION_ID, "owned-session")
+      populate()
+      mutateRequest(this)
+    }
+    val callback = Messenger()
+    service.setPartModeOnPart(request, callback, 1)
+    return checkNotNull(callback.result)
+  }
+  /* PRODUCTION_REMOTE_METHODS */
+}
+internal class Queue {
+  val jobs = ArrayDeque<() -> Unit>()
+  fun drain() { while (jobs.isNotEmpty()) jobs.removeFirst()() }
+}
+internal enum class ViewportActionKind { SPEAKER_NOTES, SEARCH, NAVIGATION, LINK }
+internal class ViewportActionTicket
+internal class FakeTiled {
+  val main = Queue()
+  var part = 0
+  var commits = 0
+  var suspended = false
+  fun currentPart() = part
+  fun post(body: () -> Unit) { main.jobs.add(body) }
+  fun beginViewportAction(kind: ViewportActionKind) = ViewportActionTicket()
+  fun cancelViewportAction(ticket: ViewportActionTicket?) = Unit
+  fun failViewportAction(ticket: ViewportActionTicket?) = Unit
+  fun commitViewportAction(ticket: ViewportActionTicket?) = Unit
+  fun setSearchHighlights(value: Map<Int, List<Int>>) = Unit
+  fun setCellSelection(value: Any?) = Unit
+  fun suspendRendering() { suspended = true }
+  fun setPresentationMode(value: Boolean) = Unit
+  fun setPart(part: Int, info: LibreOfficeDocumentInfo) { this.part = part; suspended = false; commits++ }
+}
+internal class FakePresentation {
+  var selected = 0
+  var notes = false
+  var suspended = false
+  var presentation = false
+  fun beginSpeakerNotesRequest() { suspended = true }
+  fun finishSpeakerNotesRequest(resumePreviews: Boolean = true) { if (resumePreviews) suspended = notes }
+  fun setSpeakerNotesVisible(value: Boolean) { notes = value; suspended = value }
+  fun setSelectedPart(value: Int) { selected = value }
+  fun setPresentationMode(value: Boolean) { presentation = value }
+}
+internal class FakeLatest { fun clearPending() = Unit }
+internal class FakeEvents {
+  var errors = 0
+  fun onSearchResult(query: String, index: Int, count: Int) = Unit
+  fun onError(error: NitroRendererError) { errors++ }
+  fun onLinkPress(uri: String) = Unit
+}
+internal enum class NitroImperativeFailureKind { UNSUPPORTED_PRESENTATION_FEATURE }
+internal enum class NitroImperativeAction { ENTER_PRESENTATION_MODE, EXIT_PRESENTATION_MODE }
+internal class NitroImperativeActionFailure(val kind: NitroImperativeFailureKind, val message: String) {
+  companion object {
+    fun unsupportedFailure(action: NitroImperativeAction) = NitroImperativeActionFailure(
+      NitroImperativeFailureKind.UNSUPPORTED_PRESENTATION_FEATURE, "controlled unsupported action")
+  }
+}
+internal class NitroImperativeActionException(val failure: NitroImperativeActionFailure) : RuntimeException()
+internal sealed class NitroRendererError { class ActionFailed(val failure: NitroImperativeActionFailure) : NitroRendererError() }
+internal class ProviderDocument(val client: RemoteProbe, val native: NativeDocumentProbe) {
+  var modeError: Throwable? = null
+  var modeCalls = 0
+  val info get() = client.info
+  fun setPartModeOnPart(part: Int, notes: Boolean): LibreOfficeDocumentInfo {
+    modeCalls++
+    modeError?.let { throw it }
+    return client.setPartModeOnPart(part, notes)
+  }
+  fun setPart(part: Int) = native.setPart(part)
+  fun clearSearch() = Unit
+  fun activateLinkOnPart(x: Int, y: Int, part: Int, notes: Boolean) = native.activateLinkOnPart(x, y, part, notes)
+}
+fun parseLibreOfficeHyperlink(payload: ByteArray): String? = null
+internal class ProviderProbe(val document: ProviderDocument) {
+  var closed = false
+  val documentKind = LibreOfficeDocumentKind.PRESENTATION
+  val partCount = 8
+  val tiledView = FakeTiled()
+  val presentationView: FakePresentation? = FakePresentation()
+  val spreadsheetView: FakePresentation? = null
+  val worker = Queue()
+  var speakerNotesTarget = false
+  var speakerNotesVisible = false
+  var speakerNotesTransitionPending = false
+  var presentationMode = false
+  var presentationModeGeneration = 0
+  var allowExternalLinks = false
+  val speakerNotesGeneration = AtomicInteger()
+  val navigationGeneration = AtomicInteger()
+  val linkGeneration = AtomicInteger()
+  val searchGeneration = AtomicInteger()
+  var latestSearchAction: ViewportActionTicket? = null
+  var searchHits = emptyList<Int>()
+  var searchIndex = -1
+  var searchQuery = ""
+  val latestSearch = FakeLatest()
+  val events = FakeEvents()
+  val parts = mutableListOf<Int>()
+  fun executeDocumentOperation(action: ViewportActionTicket?, operation: () -> Unit) { worker.jobs.add(operation) }
+  fun emitPartChange(part: Int, name: String) { parts += part }
+  fun partNameOrFallback(part: Int) = ""
+  fun reportRenderingError(error: Throwable, generation: Int) { events.errors++ }
+  /* PRODUCTION_PROVIDER_METHODS */
+}
+var assertions = 0
+fun verify(value: Boolean, message: String) { assertions++; check(value) { message } }
+internal fun setup(): Triple<ProviderProbe, RemoteProbe, ServiceProbe> {
+  LibreOfficeNative.reset()
+  val native = NativeDocumentProbe(LibreOfficeEngine(), 1)
+  val service = ServiceProbe(BackendProbe(native))
+  val client = RemoteProbe(service)
+  return Triple(ProviderProbe(ProviderDocument(client, native)), client, service)
+}
+fun notesMain() {
+  run {
+    val (p, client) = setup()
+    p.setSpeakerNotesVisible(true)
+    p.activateLinkAt(100, 100)
+    verify(p.worker.jobs.size == 1, "tap on old normal canvas is rejected before dispatch")
+    verify(p.presentationView!!.suspended, "new normal thumbnails stop before mode dispatch")
+    p.worker.drain(); p.tiledView.main.drain()
+    verify(LibreOfficeNative.pointerCalls == 0, "queued Notes request never allows stale normal pointer")
+    verify(LibreOfficeNative.notes && LibreOfficeNative.part == 0, "mode setter jump is rebound to requested slide1")
+    verify(p.speakerNotesVisible && p.tiledView.part == 0, "engine and displayed Notes slide agree")
+    verify(client.operations == listOf(19), "Notes binds mode/part/metadata in one IPC")
+    p.changePart(1); p.worker.drain(); p.tiledView.main.drain()
+    verify(LibreOfficeNative.notes && LibreOfficeNative.part == 1, "thumbnail selection in Notes retains Notes and raw slide2")
+    verify(p.presentationView!!.selected == 1 && p.presentationView!!.notes, "rail selection follows Notes slide2")
+    p.setSpeakerNotesVisible(false); p.worker.drain(); p.tiledView.main.drain()
+    verify(!LibreOfficeNative.notes && LibreOfficeNative.part == 1, "return to normal preserves slide2")
+    verify(!p.speakerNotesVisible && !p.presentationView!!.suspended, "normal previews resume only on normal-mode commit")
+  }
+  run {
+    val (p) = setup()
+    p.setSpeakerNotesVisible(true)
+    p.changePart(2)
+    p.worker.drain(); p.tiledView.main.drain()
+    verify(p.speakerNotesVisible && p.speakerNotesTarget, "new selection owns pending Notes target")
+    verify(LibreOfficeNative.notes && LibreOfficeNative.part == 2 && p.tiledView.part == 2, "superseded mode request cannot strand UI on old part/mode")
+    verify(p.parts == listOf(2), "superseded Notes request emits no stale part event")
+  }
+  run {
+    val (p) = setup()
+    LibreOfficeNative.ignoredPartWrites = 1
+    p.setSpeakerNotesVisible(true); p.worker.drain(); p.tiledView.main.drain()
+    verify(!LibreOfficeNative.notes && LibreOfficeNative.part == 0, "partial setter failure verifies original mode and part before resume")
+    verify(!p.tiledView.suspended && !p.presentationView!!.suspended, "verified rollback permits original canvas and missing normal previews")
+    verify(p.events.errors == 1 && p.parts.isEmpty(), "rollback preserves action failure without stale Notes success event")
+  }
+  run {
+    val (p) = setup()
+    LibreOfficeNative.ignorePart = true
+    p.setSpeakerNotesVisible(true); p.worker.drain(); p.tiledView.main.drain()
+    verify(p.tiledView.suspended && p.presentationView!!.suspended, "failed rollback quarantines missing preview and tile paints")
+    verify(p.speakerNotesTarget != p.speakerNotesVisible, "unverified mode cannot accept a pointer on old canvas")
+    p.activateLinkAt(100, 100)
+    verify(p.worker.jobs.isEmpty() && LibreOfficeNative.pointerCalls == 0, "unverified canvas makes no pointer call")
+    LibreOfficeNative.ignorePart = false
+    p.setSpeakerNotesVisible(true); p.worker.drain(); p.tiledView.main.drain()
+    verify(p.speakerNotesVisible && p.tiledView.part == 0 && !p.tiledView.suspended, "Notes retry is reachable after failed restore")
+  }
+  run {
+    val (_, client) = setup()
+    LibreOfficeNative.ignorePart = true
+    verify(runCatching { client.setPartModeOnPart(0, true) }.isFailure, "plausible wrong raw slide is not accepted")
+    verify(client.info.currentPart == 0, "failed binding does not publish remote cache")
+  }
+  for (invalid in listOf(null, "true", 1)) {
+    val (_, client) = setup()
+    client.mutateRequest = { it.putRaw(LibreOfficeWorkerProtocol.NOTES_MODE, invalid) }
+    verify(runCatching { client.setPartModeOnPart(0, true) }.isFailure, "missing or mistyped Notes request rejected")
+    verify(!LibreOfficeNative.notes && LibreOfficeNative.part == 0, "invalid request makes no native mode change")
+  }
+  run {
+    val (_, client, service) = setup()
+    service.mutateReply = { it.putLongArray(LibreOfficeWorkerProtocol.INFO, longArrayOf(2, 8, 0, 7, 9600, 5400, 0)) }
+    verify(runCatching { client.setPartModeOnPart(0, true) }.isFailure, "remote rejects valid-shaped wrong requested slide")
+    verify(client.info.currentPart == 0, "wrong-slide reply cannot mutate remote cache")
+  }
+  println("ANDROID_NOTES_BINDING assertions=$assertions failures=0")
+}
+fun pendingCases() {
+  val (p) = setup()
+  LibreOfficeNative.ignorePart = true
+  p.setSpeakerNotesVisible(true); p.worker.drain(); p.tiledView.main.drain()
+  verify(p.speakerNotesTransitionPending && p.tiledView.suspended && p.presentationView!!.suspended,
+    "partial Notes failure and failed rollback keep independent unverified-mode fence")
+  LibreOfficeNative.ignorePart = false
+  p.enterPresentationMode()
+  verify(!p.speakerNotesTarget && !p.speakerNotesVisible && p.speakerNotesTransitionPending,
+    "equal normal flags do not imply the recovery worker committed")
+  p.enterPresentationMode()
+  verify(!p.presentationMode && p.presentationView!!.suspended, "second Present cannot bypass queued recovery")
+  p.exitPresentationMode()
+  verify(!p.presentationMode && p.presentationView!!.suspended, "ineffective Exit cannot unquarantine normal previews")
+  p.worker.drain(); p.tiledView.main.drain()
+  verify(!p.speakerNotesTransitionPending && !LibreOfficeNative.notes && LibreOfficeNative.part == 0,
+    "recovery eventually verifies normal mode and original part")
+  verify(!p.presentationMode && !p.presentationView!!.presentation, "Exit revokes queued Present completion")
+  verify(!p.presentationView!!.suspended && !p.tiledView.suspended, "only verified normal commit resumes normal paints")
+  println("ANDROID_NOTES_PENDING assertions=$assertions failures=0")
+}
+fun terminalCases() {
+  for (error in listOf(LibreOfficeWorkerCellLimitException(), LibreOfficeWorkerSecurityLimitException(), LibreOfficeWorkerTimeoutException())) {
+    val (p) = setup()
+    p.document.modeError = error
+    p.setSpeakerNotesVisible(true); p.worker.drain(); p.tiledView.main.drain()
+    verify(p.document.modeCalls == 1, "terminal refusal makes no automatic rollback request")
+    verify(p.events.errors == 1 && p.parts.isEmpty(), "terminal native error is not a successful Notes event")
+    verify(p.tiledView.suspended && p.presentationView!!.suspended, "resource refusal leaves all paints quarantined")
+    verify(p.speakerNotesTransitionPending, "unverified terminal mode cannot enter show or dispatch old pointer")
+  }
+  println("ANDROID_NOTES_TERMINAL assertions=$assertions failures=0")
+}
+fun main() { /* CONTROL_MAIN */ }

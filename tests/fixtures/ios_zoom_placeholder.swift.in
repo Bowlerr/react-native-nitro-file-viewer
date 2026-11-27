@@ -1,0 +1,759 @@
+import Foundation
+import UIKit
+
+// Mac Catalyst host control for the tiled view's zoom placeholder. A real
+// UIScrollView subclass (real zoom transform, convert, subview order,
+// UIImageView and UIGraphicsImageRenderer) runs the production methods below,
+// extracted verbatim. No UIApplication, UIWindow, compositor, CATiledLayer,
+// engine, simulator or device is involved. Host-controlled boundaries:
+// - `window != nil` reads `hostWindow` (a UIWindow needs NSApplication);
+// - DispatchQueue.main is a recorded queue, so the lifetime and the next
+//   main-queue turn (after Core Animation's commit) run on demand;
+// - drawHierarchy records its arguments and fills the rect, or only its top
+//   part for an incomplete capture (no compositor);
+// - the display scale can be set (traitCollection), to check the capture cap;
+// - the canvas is a stand-in with the surface contract the retained control
+//   checks on the real canvas. A configured kept-tile result models that
+//   contract's full-coverage-or-nil boundary; it does not reprove coverage.
+struct NFVLibreOfficeDocumentInfo {
+  var currentPart = 0
+  var widthTwips: Int64 = 12240
+  var heightTwips: Int64 = 15840
+}
+
+/* PRODUCTION_CANVAS_GEOMETRY */
+
+/// Recorded main queue: delayed work runs only when a check runs it.
+final class TestQueue {
+  static let main = TestQueue()
+  struct Delayed {
+    let seconds: Double
+    let job: () -> Void
+  }
+  var delayed: [Delayed] = []
+  /// Work for the next main-queue turn, which runs after Core Animation has
+  /// committed this turn's changes.
+  var nextTurn: [() -> Void] = []
+  func asyncAfter(deadline: DispatchTime, execute job: @escaping () -> Void) {
+    let now = Int64(bitPattern: DispatchTime.now().uptimeNanoseconds)
+    let seconds = Double(Int64(bitPattern: deadline.uptimeNanoseconds) - now) / 1_000_000_000
+    delayed.append(Delayed(seconds: seconds, job: job))
+  }
+  func async(execute job: @escaping () -> Void) { nextTurn.append(job) }
+  /// Ends this main-queue pass: Core Animation commits, then the next turn runs.
+  func commit() {
+    let jobs = nextTurn
+    nextTurn = []
+    jobs.forEach { $0() }
+  }
+}
+
+/// The canvas surface contract (checked on the real canvas by
+/// tests/ios_part_paint_order_control.mjs swift retained): a part update or a
+/// purge installs a live replacement surface as the last subview; a
+/// non-retained pause or close drops it with nothing live; a retained pause
+/// keeps it. Every drop is signalled through onSurfaceReplaced.
+final class HostTileSurface: UIView {}
+final class HostTileCanvas: UIView {
+  var onSurfaceReplaced: ((Bool) -> Void)?
+  var onFirstTileRendered: (() -> Void)?
+  var onRenderingFailure: (() -> Void)?
+  private(set) var tileSurface: HostTileSurface?
+  private var suspended = false, closed = false
+  var viewportChanges = 0, purges = 0, overlayUpdates = 0
+  var keptTileResult: [(rect: CGRect, image: UIImage)]?
+  var keptTileRequests: [CGRect] = []
+  func keptTiles(covering visible: CGRect) -> [(rect: CGRect, image: UIImage)]? {
+    keptTileRequests.append(visible)
+    guard !suspended, !closed else { return nil }
+    return keptTileResult
+  }
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isOpaque = true
+    backgroundColor = .white
+    replaceTileSurface()
+  }
+  required init?(coder: NSCoder) { fatalError("unused") }
+  private func replaceTileSurface() {
+    keptTileResult = nil
+    tileSurface?.removeFromSuperview()
+    tileSurface = nil
+    guard !suspended, !closed else {
+      onSurfaceReplaced?(false)
+      return
+    }
+    let surface = HostTileSurface(frame: bounds)
+    surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    tileSurface = surface
+    addSubview(surface)
+    onSurfaceReplaced?(true)
+  }
+  func viewportChanged() { viewportChanges += 1 }
+  func update(part _: Int, info _: NFVLibreOfficeDocumentInfo) {
+    suspended = false
+    replaceTileSurface()
+  }
+  func purge() {
+    purges += 1
+    replaceTileSurface()
+  }
+  func suspendRendering(retainingDisplay: Bool = false) {
+    let retains = retainingDisplay && !suspended && !closed
+    suspended = true
+    if !retains { replaceTileSurface() }
+  }
+  func close() {
+    closed = true
+    replaceTileSurface()
+  }
+  func updateSearchHighlights(_: [Int: [CGRect]]) { overlayUpdates += 1 }
+  func updateCellSelection(_: CGRect?) { overlayUpdates += 1 }
+  func updateTextSelection(_: [CGRect]) { overlayUpdates += 1 }
+}
+
+final class ZoomProbe: UIScrollView, UIScrollViewDelegate {
+  let canvas = HostTileCanvas(frame: .zero)
+  var info: NFVLibreOfficeDocumentInfo
+  var currentPart = 0
+  let supportsCellTaps: Bool
+  var presentationMode = false
+  var retainsViewportAcrossParts = false
+  var isCurrentLoad = true
+  var isTransitioning = false
+  var transitionCover: UIView?
+  var transitionCoverRevision = 0
+  var renderedLabelPending = false
+  var visibleContentReadyHandlers: [() -> Void] = []
+  var displayedContentRendered = false
+  var renderingFailed = false
+  var searchHighlights: [Int: [CGRect]] = [:]
+  var textSelection: [CGRect] = []
+  var selectedText = ""
+  var copyingEnabled = false
+  var onZoomChange: (() -> Void)?
+  /// `window != nil` boundary: a UIWindow cannot exist without NSApplication.
+  var hostWindow: AnyObject? = NSObject()
+  /// Snapshot boundary: what the production capture asked drawHierarchy for.
+  var captures: [(rect: CGRect, afterScreenUpdates: Bool)] = []
+  var captureSucceeds = true
+  /// Fraction of the rect (from the top) the capture draws; below 1 it is incomplete.
+  var captureCoverage: CGFloat = 1
+  /// Display scale boundary: nil keeps the host's (2 on this Mac).
+  var hostDisplayScale: CGFloat?
+  var reveals = 0
+  var coverRequests: [Bool] = []
+  override var traitCollection: UITraitCollection {
+    guard let hostDisplayScale else { return super.traitCollection }
+    return UITraitCollection(traitsFrom: [super.traitCollection, UITraitCollection(displayScale: hostDisplayScale)])
+  }
+
+  init(viewport: CGSize = CGSize(width: 320, height: 480),
+       info: NFVLibreOfficeDocumentInfo = NFVLibreOfficeDocumentInfo(), spreadsheet: Bool = false) {
+    self.info = info
+    currentPart = info.currentPart
+    supportsCellTaps = spreadsheet
+    super.init(frame: CGRect(origin: .zero, size: viewport))
+    // The production initializer's zoom range and surface wiring (both
+    // asserted against the source).
+    delegate = self
+    minimumZoomScale = 0.5
+    maximumZoomScale = 8
+    zoomScale = 1
+    accessibilityLabel = "Document viewport"
+    addSubview(canvas)
+    canvas.onSurfaceReplaced = { [weak self] live in
+      self?.displayedSurfaceReplaced(live: live)
+    }
+    setNeedsLayout()
+    layoutIfNeeded()
+  }
+  required init?(coder: NSCoder) { fatalError("unused") }
+  override func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool {
+    captures.append((rect, afterUpdates))
+    guard captureSucceeds else { return false }
+    UIColor.systemTeal.setFill()
+    UIRectFill(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * captureCoverage))
+    return true
+  }
+  // Reveal and the worksheet cover are covered by the accessibility and
+  // retained controls; record only that production asked for them.
+  func revealIfVisibleContentPainted() { reveals += 1 }
+  /// The cover's kept tile copies are checked on the real canvas by the retained
+  /// control; record only that layout and zoom ask for the scale.
+  var keptScaleUpdates = 0
+  func updateKeptTileScale() { keptScaleUpdates += 1 }
+  func prepareTransitionCover(keepingViewport: Bool) { coverRequests.append(keepingViewport) }
+  func textSelectionSourceRect() -> CGRect? { nil }
+  /* PRODUCTION_ZOOM_PLACEHOLDER */
+}
+
+var assertions = 0
+var failures: [String] = []
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+  assertions += 1
+  if !value() { failures.append(message) }
+}
+func near(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 0.01) -> Bool {
+  abs(a.minX - b.minX) <= tolerance && abs(a.minY - b.minY) <= tolerance &&
+    abs(a.width - b.width) <= tolerance && abs(a.height - b.height) <= tolerance
+}
+func visibleCanvasRect(_ probe: ZoomProbe) -> CGRect {
+  probe.canvas.convert(probe.bounds, from: probe).intersection(probe.canvas.bounds)
+}
+func placeholder(_ probe: ZoomProbe) -> UIImageView? { probe.zoomPlaceholder as? UIImageView }
+func noPlaceholder(_ probe: ZoomProbe) -> Bool {
+  probe.zoomPlaceholder == nil && probe.canvas.subviews.count == 1 &&
+    probe.canvas.subviews.first === probe.canvas.tileSurface
+}
+/// A current part whose first tile has painted (production markFirstTileRendered).
+func paintedProbe(spreadsheet: Bool = false) -> ZoomProbe {
+  TestQueue.main.delayed = []
+  TestQueue.main.nextTurn = []
+  let probe = spreadsheet
+    ? ZoomProbe(info: NFVLibreOfficeDocumentInfo(widthTwips: 9000, heightTwips: 30000), spreadsheet: true)
+    : ZoomProbe()
+  probe.markFirstTileRendered()
+  return probe
+}
+/// Leaves the probe at `scale`, committed, with no placeholder, pending
+/// lifetime or capture.
+func settle(_ probe: ZoomProbe, at scale: CGFloat) {
+  probe.setZoom(scale)
+  TestQueue.main.commit()
+  TestQueue.main.delayed.forEach { $0.job() }
+  TestQueue.main.delayed = []
+  probe.captures = []
+}
+/// Alpha of the image pixel at a point given in the image's own points (top-left origin).
+func rgba(_ image: UIImage?, atPoint point: CGPoint) -> [UInt8]? {
+  guard let image, let bitmap = image.cgImage else { return nil }
+  let x = Int(point.x * image.scale), y = Int(point.y * image.scale)
+  guard x >= 0, y >= 0, x < bitmap.width, y < bitmap.height else { return nil }
+  var pixel = [UInt8](repeating: 0, count: 4)
+  let drawn: Bool = pixel.withUnsafeMutableBytes { bytes in
+    guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+    context.draw(bitmap, in: CGRect(x: -x, y: -(bitmap.height - 1 - y), width: bitmap.width, height: bitmap.height))
+    return true
+  }
+  return drawn ? pixel : nil
+}
+func alpha(_ image: UIImage?, atPoint point: CGPoint) -> UInt8? {
+  rgba(image, atPoint: point)?[3]
+}
+let selection = CGRect(x: 0, y: 0, width: 1440, height: 1440)
+
+// A real programmatic zoom step installs one placeholder, beneath the live
+// surface, in canvas space, before the scale changes.
+do {
+  let probe = paintedProbe()
+  check(probe.displayedContentRendered && noPlaceholder(probe), "fixture: a painted probe starts with only its surface")
+  settle(probe, at: 1.25)
+  probe.contentOffset = CGPoint(x: 30, y: 20)
+  let purges = probe.canvas.purges
+  let viewport = probe.bounds, visible = visibleCanvasRect(probe)
+  let source = probe.canvas.convert(visible, to: probe)
+  check(noPlaceholder(probe) && !near(visible, source), "fixture: at 125% canvas space differs from viewport space")
+  probe.setZoom(1.5)
+  let view = placeholder(probe)
+  check(abs(probe.zoomScale - 1.5) < 0.0001, "the zoom step is applied")
+  check(probe.captures.count == 1 && near(probe.captures[0].rect, viewport) && !probe.captures[0].afterScreenUpdates,
+    "a real scale change captures the committed viewport once, before the scale changes")
+  check(view.map { near($0.frame, visible) } == true, "the placeholder frame is the pre-zoom visible rect in canvas space")
+  check(view?.image.map { abs($0.size.width - source.width) < 0.5 && abs($0.size.height - source.height) < 0.5 } == true,
+    "the placeholder image is the visible canvas region at its on-screen size")
+  // Reversed by the refinement (format.opaque = false, as viewportBitmap): the
+  // bitmap keeps alpha, so whatever a capture leaves undrawn is transparent.
+  let bitmap = view?.image?.cgImage
+  check(bitmap.map { [.premultipliedFirst, .premultipliedLast, .first, .last].contains($0.alphaInfo) &&
+    $0.bitsPerComponent == 8 } == true,
+    "the placeholder bitmap is 8-bit (SDR) with alpha (not opaque), like the transition cover's")
+  check(probe.canvas.subviews.count == 2 && probe.canvas.subviews.first === view &&
+    probe.canvas.subviews.last === probe.canvas.tileSurface, "the placeholder is inserted beneath the tile surface")
+  check(view.map { !$0.isUserInteractionEnabled && !$0.isAccessibilityElement && $0.accessibilityElementsHidden } == true,
+    "the placeholder takes no touches and is hidden from accessibility")
+  let onScreen = view.map { probe.canvas.convert($0.frame, to: probe) } ?? .null
+  check(abs(onScreen.width - source.width * 1.2) < 0.5 && abs(onScreen.height - source.height * 1.2) < 0.5,
+    "the placeholder scales with the zoom transform (new/old scale)")
+  check(onScreen.insetBy(dx: -0.5, dy: -0.5).contains(probe.bounds), "after a zoom-in step it covers the whole new viewport")
+  check(probe.canvas.purges == purges && probe.zoomPlaceholder === view,
+    "the zoom step does not purge the canvas, so the placeholder survives setZoom's layout passes")
+  check(TestQueue.main.delayed.count == 1 && abs(TestQueue.main.delayed[0].seconds - 2) < 0.25,
+    "one removal is scheduled after the 2 s lifetime")
+  check(probe.zoomPlaceholderAwaitingCommit && TestQueue.main.nextTurn.count == 1,
+    "the install awaits its commit and schedules one next-turn job to end the wait")
+  TestQueue.main.commit()
+  check(!probe.zoomPlaceholderAwaitingCommit && probe.zoomPlaceholder === view,
+    "the next main-queue turn ends the wait and keeps the placeholder")
+  TestQueue.main.delayed.first?.job()
+  check(noPlaceholder(probe) && view?.superview == nil, "the lifetime removes the placeholder")
+}
+// An incomplete capture leaves transparent pixels, so the white canvas (not
+// black) shows there; captured pixels stay opaque.
+do {
+  let probe = paintedProbe()
+  probe.captureCoverage = 0.5
+  probe.setZoom(1.5)
+  let image = placeholder(probe)?.image
+  let size = image?.size ?? .zero
+  let drawnAlpha = alpha(image, atPoint: CGPoint(x: size.width / 2, y: size.height * 0.25))
+  let undrawnAlpha = alpha(image, atPoint: CGPoint(x: size.width / 2, y: size.height * 0.75))
+  check(drawnAlpha == 255 && undrawnAlpha == 0,
+    "a region the capture leaves undrawn is transparent (the white canvas shows), never black; drawn pixels are opaque")
+}
+// The capture's pixel scale is the display scale capped at 2.
+do {
+  var scales: [CGFloat: (CGFloat, Int)] = [:]
+  var expectedWidths: [CGFloat: Int] = [:]
+  for displayScale in [1, 2, 3] as [CGFloat] {
+    let probe = paintedProbe()
+    probe.hostDisplayScale = displayScale
+    let source = probe.canvas.convert(visibleCanvasRect(probe), to: probe)
+    expectedWidths[displayScale] = Int((source.width * min(displayScale, 2)).rounded())
+    probe.setZoom(1.5)
+    let image = placeholder(probe)?.image
+    scales[displayScale] = (image?.scale ?? 0, image?.cgImage?.width ?? 0)
+  }
+  check(scales[1]?.0 == 1 && scales[2]?.0 == 2 && scales[3]?.0 == 2,
+    "the capture scale is min(display scale, 2): 1x stays 1, 2x stays 2, 3x is capped at 2")
+  check([1, 2, 3].allSatisfy { (scale: CGFloat) in scales[scale]?.1 == expectedWidths[scale] },
+    "the capture's pixel width is the visible width at the capped scale")
+}
+// Burst: further steps in the same main-queue pass (no commit since the
+// install) keep the first placeholder and capture nothing, since the screen
+// still shows the frame from before the burst.
+do {
+  let probe = paintedProbe()
+  settle(probe, at: 1.25)
+  probe.contentOffset = CGPoint(x: 30, y: 20)
+  let preBurst = visibleCanvasRect(probe)
+  let preBurstSource = probe.canvas.convert(preBurst, to: probe)
+  probe.setZoom(1.5)
+  let first = placeholder(probe)
+  probe.setZoom(2)
+  probe.setZoom(2.5)
+  check(abs(probe.zoomScale - 2.5) < 0.0001, "fixture: every burst step is applied")
+  check(probe.captures.count == 1, "steps before the commit capture nothing more (one capture per burst)")
+  check(first != nil && probe.zoomPlaceholder === first && first?.superview === probe.canvas &&
+    probe.canvas.subviews.count == 2 && first.map { near($0.frame, preBurst) } == true,
+    "the burst keeps the first placeholder at the pre-burst visible rect in canvas space")
+  let onScreen = first.map { probe.canvas.convert($0.frame, to: probe) } ?? .null
+  check(abs(onScreen.width - preBurstSource.width * 2) < 0.5 && onScreen.insetBy(dx: -0.5, dy: -0.5).contains(probe.bounds),
+    "the kept placeholder magnifies by the whole burst (2.5/1.25) and covers the final viewport")
+  check(TestQueue.main.delayed.count == 3 && TestQueue.main.delayed.allSatisfy { abs($0.seconds - 2) < 0.25 } &&
+    TestQueue.main.nextTurn.count == 1, "each kept step restarts the 2 s lifetime; one commit wait for the burst")
+  let lifetimes = TestQueue.main.delayed
+  lifetimes.dropLast().forEach { $0.job() }
+  check(lifetimes.count > 1 && probe.zoomPlaceholder === first && first?.superview === probe.canvas,
+    "an earlier step's lifetime never removes the kept placeholder")
+  lifetimes.last?.job()
+  check(first != nil && noPlaceholder(probe) && first?.superview == nil, "the restarted lifetime removes it")
+}
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.25)
+  let first = placeholder(probe)
+  TestQueue.main.commit()
+  let visible = visibleCanvasRect(probe)
+  probe.setZoom(1.5)
+  let second = placeholder(probe)
+  check(probe.captures.count == 2 && second != nil && second !== first && first?.superview == nil &&
+    second.map { near($0.frame, visible) } == true,
+    "after the commit (next main-queue turn), the next step captures afresh at its own visible rect")
+}
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.25)
+  probe.setCellSelection(selection)
+  probe.markFirstTileRendered()
+  probe.setZoom(1.5)
+  check(probe.captures.count == 1 && noPlaceholder(probe) && TestQueue.main.delayed.count == 1,
+    "a placeholder dropped before the commit is not re-captured by a later step in the same pass")
+  TestQueue.main.commit()
+  probe.setZoom(2)
+  check(probe.captures.count == 2 && placeholder(probe) != nil, "after the commit, the next step installs again")
+}
+// Spreadsheet geometry (canvas width from twips): every programmatic step keeps
+// the surface and covers the new viewport on zoom-in. Each step is its own
+// main-queue pass and composes from the retained-sheet path below.
+do {
+  let probe = keptProbe(spreadsheet: true)
+  let purges = probe.canvas.purges
+  var covered = true
+  for scale in [1.25, 1.5, 2.0] as [CGFloat] {
+    probe.setZoom(scale)
+    let frame = placeholder(probe).map { probe.canvas.convert($0.frame, to: probe) } ?? .null
+    covered = covered && frame.insetBy(dx: -0.5, dy: -0.5).contains(probe.bounds)
+    TestQueue.main.commit()
+  }
+  check(covered && probe.captures.isEmpty && probe.canvas.keptTileRequests.count == 3 && probe.canvas.purges == purges,
+    "sheet steps 100->125->150->200 each compose kept pixels covering the new viewport, with no purge or readback")
+}
+// Only a real scale change installs one.
+do {
+  let probe = paintedProbe()
+  settle(probe, at: 1.5)
+  probe.setZoom(1.5)
+  probe.setZoom(1.50005)
+  check(probe.captures.isEmpty && noPlaceholder(probe) && TestQueue.main.delayed.isEmpty,
+    "the same scale (within 0.0001) installs nothing")
+  settle(probe, at: 8)
+  probe.setZoom(20)
+  check(probe.captures.isEmpty && noPlaceholder(probe), "a request clamped to the current maximum installs nothing")
+  settle(probe, at: 0.5)
+  probe.setZoom(0.1)
+  check(probe.captures.isEmpty && noPlaceholder(probe), "a request clamped to the current minimum installs nothing")
+  probe.setZoom(0.75)
+  check(probe.captures.count == 1 && placeholder(probe) != nil, "a real change from the minimum installs one")
+}
+// setZoom's own install is the only one (UIKit's programmatic setZoomScale
+// does not begin a pinch), and the viewport is captured once per step.
+do {
+  let probe = paintedProbe()
+  probe.setZoom(2)
+  check(probe.captures.count == 1 && placeholder(probe) != nil, "setZoom captures exactly once per step")
+}
+// Reversed by the refinement (the pinch hook was removed): a pinch start, as
+// UIKit delivers it to the scroll view's delegate, captures and installs nothing.
+do {
+  let probe = paintedProbe()
+  settle(probe, at: 1.25)
+  probe.delegate?.scrollViewWillBeginZooming?(probe, with: probe.canvas)
+  check(!probe.responds(to: #selector(UIScrollViewDelegate.scrollViewWillBeginZooming(_:with:))) &&
+    probe.captures.isEmpty && noPlaceholder(probe) && TestQueue.main.delayed.isEmpty,
+    "a pinch start captures and installs nothing (no pinch hook)")
+}
+// Revision guard: an older lifetime never removes a newer placeholder.
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.25)
+  let first = probe.zoomPlaceholder
+  TestQueue.main.commit() // a separate pass, so the next step captures afresh
+  probe.setZoom(1.5)
+  let second = probe.zoomPlaceholder
+  check(first != nil && second != nil && first !== second && first?.superview == nil &&
+    second?.superview === probe.canvas && probe.canvas.subviews.count == 2,
+    "a newer step replaces the placeholder; only one is ever installed")
+  check(TestQueue.main.delayed.count == 2, "each step schedules its own lifetime")
+  TestQueue.main.delayed.first?.job()
+  check(probe.zoomPlaceholder === second && second?.superview === probe.canvas,
+    "an older step's lifetime never removes a newer placeholder")
+  TestQueue.main.delayed.last?.job()
+  check(noPlaceholder(probe) && second?.superview == nil, "the newest step's lifetime removes it")
+}
+// Guards: nothing is captured or installed unless the displayed part is
+// current, painted, not transitioning, uncovered, not failed and on-window.
+let guardCases: [(String, (ZoomProbe) -> Void)] = [
+  ("before the displayed part has painted", { $0.displayedContentRendered = false }),
+  ("while a part or Notes request is in flight", { $0.isTransitioning = true }),
+  ("while the worksheet transition cover is up", { $0.transitionCover = UIView() }),
+  ("while a rendering failure stands", { $0.renderingFailed = true }),
+  ("off-window", { $0.hostWindow = nil }),
+]
+for (name, breakGuard) in guardCases {
+  let probe = paintedProbe()
+  settle(probe, at: 1.25)
+  breakGuard(probe)
+  probe.setZoom(2)
+  check(abs(probe.zoomScale - 2) < 0.0001 && probe.captures.isEmpty && noPlaceholder(probe) &&
+    TestQueue.main.delayed.isEmpty, "no placeholder \(name); the zoom itself still applies")
+}
+do {
+  let probe = paintedProbe()
+  probe.isCurrentLoad = false
+  probe.setZoom(2)
+  check(probe.captures.isEmpty && noPlaceholder(probe), "no placeholder after the load is retired")
+}
+do {
+  let probe = ZoomProbe(viewport: .zero)
+  TestQueue.main.delayed = []
+  probe.markFirstTileRendered()
+  probe.setZoom(2)
+  check(probe.captures.isEmpty && probe.zoomPlaceholder == nil, "no placeholder for an empty viewport")
+}
+do {
+  let probe = paintedProbe()
+  probe.contentOffset = CGPoint(x: 5000, y: 5000)
+  let visible = visibleCanvasRect(probe)
+  probe.setZoom(2)
+  check((visible.isNull || visible.isEmpty) && probe.captures.isEmpty && noPlaceholder(probe),
+    "no placeholder when no canvas region is visible")
+}
+do {
+  let probe = paintedProbe()
+  probe.captureSucceeds = false
+  probe.setZoom(2)
+  check(probe.captures.count == 1 && noPlaceholder(probe) && TestQueue.main.delayed.isEmpty,
+    "a failed capture installs nothing")
+}
+// Every hook removes it at once.
+let hooks: [(String, (ZoomProbe) -> Void)] = [
+  ("a memory warning (purge)", { $0.memoryWarning() }),
+  ("a part commit", { $0.setPart(1, info: NFVLibreOfficeDocumentInfo(currentPart: 1)) }),
+  ("a refresh", { $0.refresh(info: $0.info) }),
+  ("a non-retained suspension", { $0.suspendRendering() }),
+  ("a search highlight change", { $0.setSearchHighlights([0: [selection]]) }),
+  ("a cell selection change", { $0.setCellSelection(selection) }),
+  ("a text selection", { $0.setTextSelection([selection], text: "x", allowCopy: false) }),
+  ("dismissing a text selection", { $0.setTextSelection([], text: "", allowCopy: false) }),
+  ("a delivered rendering failure", { $0.markRenderingFailed() }),
+  ("close", { $0.close() }),
+]
+for (name, hook) in hooks {
+  let probe = paintedProbe()
+  probe.setZoom(1.5)
+  let view = probe.zoomPlaceholder
+  if name == "close" {
+    probe.textSelection = [selection]
+    probe.selectedText = "fixture selection"
+    probe.copyingEnabled = true
+  }
+  hook(probe)
+  check(view != nil && view?.superview == nil && probe.zoomPlaceholder == nil, "\(name) removes the zoom placeholder")
+  if name == "close" {
+    check(probe.textSelection.isEmpty && probe.selectedText.isEmpty && !probe.copyingEnabled,
+      "close clears the retained selection, selected text and copy permission")
+  }
+}
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.5)
+  probe.setPart(1, info: NFVLibreOfficeDocumentInfo(currentPart: 1))
+  check(probe.captures.count == 1 && probe.zoomPlaceholder == nil && abs(probe.zoomScale - 1) < 0.0001,
+    "a part commit's own zoom reset installs no placeholder")
+}
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.5)
+  let view = probe.zoomPlaceholder, surface = probe.canvas.tileSurface
+  probe.suspendRendering(retainingDisplay: true, coveringTransition: true)
+  check(view?.superview === probe.canvas && probe.canvas.tileSurface === surface,
+    "a retained Notes pause keeps the same surface and its placeholder")
+  TestQueue.main.delayed.first?.job()
+  check(view?.superview == nil && probe.zoomPlaceholder == nil, "the lifetime still ends it under a retained pause")
+}
+do {
+  let probe = paintedProbe()
+  probe.setZoom(1.5)
+  probe.setCellSelection(selection)
+  probe.markFirstTileRendered()
+  TestQueue.main.commit() // the later step is a separate pass, so it captures afresh
+  probe.setZoom(2)
+  let later = probe.zoomPlaceholder
+  TestQueue.main.delayed.first?.job()
+  check(later != nil && probe.zoomPlaceholder === later && later?.superview === probe.canvas,
+    "a lifetime scheduled before a hook never removes a later placeholder")
+}
+// The displayed part changes: a new surface is not painted, so no placeholder
+// is taken until its first tile earns readiness again.
+do {
+  let probe = paintedProbe()
+  probe.purgeTiles()
+  probe.setZoom(2)
+  check(probe.captures.isEmpty && noPlaceholder(probe), "a replaced, unpainted surface gets no placeholder")
+  probe.markFirstTileRendered()
+  probe.setZoom(3)
+  check(probe.captures.count == 1 && placeholder(probe) != nil, "after its first tile, a zoom step installs one again")
+}
+// The part-change cover is pinned top-left at the width it was taken (the
+// capture is UIKit-only, so a plain image stands in for it). A height change
+// keeps it in place; a width change or a presenter layout change ends it.
+func coveredProbe(presenting: Bool = false) -> (ZoomProbe, UIImageView) {
+  let probe = paintedProbe()
+  if presenting { probe.setPresentationMode(true); probe.layoutIfNeeded() }
+  let cover = UIImageView(image: UIGraphicsImageRenderer(size: probe.bounds.size).image { _ in })
+  cover.frame = probe.bounds
+  cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+  probe.addSubview(cover)
+  probe.transitionCover = cover
+  return (probe, cover)
+}
+do {
+  let (probe, cover) = coveredProbe()
+  probe.frame.size.height += 120
+  probe.layoutIfNeeded()
+  check(probe.transitionCover === cover && cover.superview === probe, "a taller viewport keeps the pinned cover")
+  probe.frame.size.width += 80
+  probe.layoutIfNeeded()
+  check(probe.transitionCover == nil && cover.superview == nil, "a wider viewport ends the cover")
+}
+do {
+  let (probe, cover) = coveredProbe()
+  probe.setPresentationMode(true)
+  check(probe.transitionCover == nil && cover.superview == nil, "entering presenter layout ends the cover")
+}
+do {
+  let (probe, cover) = coveredProbe(presenting: true)
+  probe.layoutIfNeeded()
+  check(probe.transitionCover === cover, "an unchanged presenter viewport keeps the cover")
+  probe.frame.size.height += 120
+  probe.layoutIfNeeded()
+  check(probe.transitionCover == nil && cover.superview == nil,
+    "a presenter height change (the slide re-centres) ends the cover")
+}
+
+
+// Kept-pixel path: the same production compositor is exercised here. The host
+// supplies tile pixels/full-coverage-or-nil, not CATiledLayer availability.
+func seedKeptTiles(_ probe: ZoomProbe, left: UIColor = .red, right: UIColor = .blue) {
+  let b = probe.canvas.bounds
+  let rects = [
+    CGRect(x: b.minX, y: b.minY, width: b.width / 2, height: b.height),
+    CGRect(x: b.midX, y: b.minY, width: b.width / 2, height: b.height),
+  ]
+  probe.canvas.keptTileResult = zip(rects, [left, right]).map { pair in
+    let (rect, color) = pair
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = false
+    format.preferredRange = .standard
+    let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { context in
+      color.setFill()
+      context.fill(rect)
+    }
+    return (rect: rect, image: image)
+  }
+}
+func keptProbe(spreadsheet: Bool = false, presenting: Bool = false) -> ZoomProbe {
+  TestQueue.main.delayed = []
+  TestQueue.main.nextTurn = []
+  let info = spreadsheet
+    ? NFVLibreOfficeDocumentInfo(widthTwips: 9000, heightTwips: 30000)
+    : NFVLibreOfficeDocumentInfo(widthTwips: 16000, heightTwips: 9000)
+  let probe = ZoomProbe(viewport: CGSize(width: 402, height: 640), info: info, spreadsheet: spreadsheet)
+  probe.retainsViewportAcrossParts = true
+  if presenting { probe.setPresentationMode(true); probe.layoutIfNeeded() }
+  probe.markFirstTileRendered()
+  seedKeptTiles(probe)
+  return probe
+}
+// Counterexample: hierarchy capture reports success but supplies no pixels.
+// Kept tile copies still supply both colored halves and the canvas crop.
+do {
+  let probe = keptProbe(spreadsheet: true)
+  settle(probe, at: 1.25)
+  probe.canvas.keptTileRequests = []
+  probe.captureCoverage = 0
+  probe.contentOffset = CGPoint(x: 30, y: 20)
+  let visible = visibleCanvasRect(probe)
+  let source = probe.canvas.convert(visible, to: probe)
+  let regions = probe.canvas.keptTileResult!.map { $0.rect.intersection(visible) }
+  let points = regions.map { r -> CGPoint in
+    let p = probe.canvas.convert(CGPoint(x: r.midX, y: r.midY), to: probe)
+    return CGPoint(x: p.x - source.minX, y: p.y - source.minY)
+  }
+  check(regions.allSatisfy { !$0.isNull && !$0.isEmpty }, "fixture: both kept color regions are visible before zoom")
+  probe.setZoom(1.5)
+  let view = placeholder(probe)
+  check(probe.captures.isEmpty && probe.canvas.keptTileRequests.count == 1 &&
+    near(probe.canvas.keptTileRequests[0], visible), "kept families request the pre-step canvas crop and never read back the hierarchy")
+  check(view.map { near($0.frame, visible) && $0.contentMode == .scaleToFill } == true,
+    "kept image is placed at the pre-step canvas rect with explicit scale-to-fill")
+  check(view?.image.map { abs($0.size.width - source.width) < 0.5 && abs($0.size.height - source.height) < 0.5 } == true,
+    "kept image logical size is the clipped scroll-space crop, not full canvas or viewport")
+  let red = rgba(view?.image, atPoint: points[0]), blue = rgba(view?.image, atPoint: points[1])
+  check((red?[0] ?? 0) > 200 && (red?[2] ?? 255) < 40 &&
+    (blue?[2] ?? 0) > 200 && (blue?[0] ?? 255) < 40,
+    "blank hierarchy counterexample retains both tile colors at their converted positions")
+  let onScreen = view.map { probe.canvas.convert($0.frame, to: probe) } ?? .null
+  check(abs(onScreen.width - source.width * 1.2) < 0.5 &&
+    abs(onScreen.height - source.height * 1.2) < 0.5,
+    "kept pixels magnify by new/old zoom without a second zoom transform in the image")
+  check(probe.canvas.subviews.first === view && probe.canvas.subviews.last === probe.canvas.tileSurface &&
+    view?.isUserInteractionEnabled == false && view?.accessibilityElementsHidden == true,
+    "kept placeholder stays under tiles and does not acquire interaction or accessibility")
+}
+// Short, centered slides: zoom crop excludes the black presenter margin. The
+// full-viewport cover still includes it; both use the same production method.
+do {
+  for displayScale in [1, 2, 3] as [CGFloat] {
+    let probe = keptProbe(presenting: true)
+    probe.hostDisplayScale = displayScale
+    let visible = visibleCanvasRect(probe), source = probe.canvas.convert(visible, to: probe)
+    let fullCover = probe.viewportBitmap(in: probe.bounds)
+    let margin = rgba(fullCover?.image, atPoint: CGPoint(x: probe.bounds.width / 2, y: 2))
+    check(fullCover?.image.map { abs($0.size.width - probe.bounds.width) < 0.5 &&
+      abs($0.size.height - probe.bounds.height) < 0.5 } == true &&
+      (margin?[0] ?? 255) < 40 && (margin?[1] ?? 255) < 40 && (margin?[2] ?? 255) < 40,
+      "full-viewport H cover keeps its size and black margin")
+    probe.setZoom(1.25)
+    let image = placeholder(probe)?.image
+    let expectedScale = min(displayScale, 2)
+    let expectedWidth = Int(ceil(source.width * expectedScale))
+    let expectedHeight = Int(ceil(source.height * expectedScale))
+    // Renderer bounds are in points; the backing image rounds up to whole
+    // pixels. A 226.125 pt crop is 227 pixels at1x, not within0.5 pt of its
+    // unrounded height. Assert exact pixels and scale, not a looser tolerance.
+    check(image.map { $0.scale == expectedScale &&
+      $0.cgImage?.width == expectedWidth && $0.cgImage?.height == expectedHeight &&
+      $0.size == CGSize(width: CGFloat(expectedWidth) / expectedScale,
+                       height: CGFloat(expectedHeight) / expectedScale) &&
+      $0.size.height < probe.bounds.height } == true,
+      "zoom uses exactly the pixel-rounded canvas crop at min(display scale, 2)")
+    check(image?.cgImage.map { $0.bitsPerComponent == 8 &&
+      $0.width <= Int(ceil(source.width * min(displayScale, 2))) + 1 &&
+      $0.height <= Int(ceil(source.height * min(displayScale, 2))) + 1 } == true,
+      "kept zoom bitmap remains SDR and viewport-crop-sized at the capped density")
+  }
+}
+// Nil represents the real keeper refusing missing, evicted or partial coverage.
+// A successful hierarchy capture must not silently become its fallback.
+do {
+  let probe = keptProbe()
+  probe.canvas.keptTileResult = nil
+  probe.setZoom(1.25)
+  check(probe.captures.isEmpty && noPlaceholder(probe) && TestQueue.main.delayed.isEmpty &&
+    abs(probe.zoomScale - 1.25) < 0.0001,
+    "incomplete kept coverage installs nothing, does not read back, and does not suppress zoom")
+}
+// A same-pass burst reuses its first crop. After a commit, the next step gets
+// the newly visible pre-step crop; zoom-out makes no full-new-viewport promise.
+do {
+  let probe = keptProbe(spreadsheet: true)
+  probe.setZoom(1.25)
+  let first = placeholder(probe)
+  probe.setZoom(1.5)
+  check(first != nil && probe.zoomPlaceholder === first && probe.canvas.keptTileRequests.count == 1 &&
+    TestQueue.main.nextTurn.count == 1, "kept same-pass burst reuses one image and one commit wait")
+  TestQueue.main.commit()
+  let beforeReset = visibleCanvasRect(probe)
+  probe.setZoom(1)
+  let reset = placeholder(probe)
+  check(reset != nil && reset !== first && reset.map { near($0.frame, beforeReset) } == true &&
+    probe.canvas.keptTileRequests.count == 2, "committed reset uses its own old visible canvas rect")
+}
+// Overlays/failure/close still clear the installed image. The next image is
+// permitted only after the fixture supplies newly painted current pixels.
+do {
+  let probe = keptProbe()
+  probe.setZoom(1.25)
+  let old = placeholder(probe)
+  probe.setSearchHighlights([0: [selection]])
+  check(old != nil && old?.superview == nil && probe.zoomPlaceholder == nil,
+    "an overlay change removes a kept-pixel placeholder immediately")
+  TestQueue.main.commit()
+  seedKeptTiles(probe, left: .green, right: .yellow)
+  probe.setZoom(1.5)
+  let current = placeholder(probe)
+  TestQueue.main.delayed.first?.job()
+  check(current != nil && probe.zoomPlaceholder === current,
+    "an old lifetime cannot remove a new kept-pixel placeholder")
+  probe.markRenderingFailed()
+  check(probe.zoomPlaceholder == nil && probe.canvas.subviews.isEmpty && probe.canvas.tileSurface == nil,
+    "failure clears the kept-pixel placeholder and leaves no live tile surface")
+}
+do {
+  let probe = keptProbe()
+  probe.setZoom(1.25)
+  probe.close()
+  TestQueue.main.commit()
+  TestQueue.main.delayed.forEach { $0.job() }
+  check(probe.zoomPlaceholder == nil && probe.canvas.subviews.isEmpty && probe.canvas.tileSurface == nil,
+    "close and queued cleanup cannot resurrect a kept-pixel placeholder or live surface")
+}
+
+print("IOS_ZOOM_PLACEHOLDER assertions=\(assertions) failures=\(failures.count)")
+for failure in failures { print("FAIL \(failure)") }
+exit(failures.isEmpty ? 0 : 1)

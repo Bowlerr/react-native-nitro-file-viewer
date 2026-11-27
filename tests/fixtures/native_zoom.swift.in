@@ -1,0 +1,63 @@
+import Foundation
+import CoreGraphics
+public protocol NitroRendererSession: AnyObject {}
+/* PRODUCTION_ZOOM_STATE */
+struct Insets { var left: CGFloat = 0, right: CGFloat = 0, top: CGFloat = 0, bottom: CGFloat = 0 }
+final class Canvas {
+  unowned let owner: ZoomProbe
+  init(_ owner: ZoomProbe) { self.owner = owner }
+  var origin: CGPoint { CGPoint(x: max(0, (owner.size.width - owner.contentSize.width) / 2),
+                                y: max(0, (owner.size.height - owner.contentSize.height) / 2)) }
+  func convert(_ point: CGPoint, from view: ZoomProbe) -> CGPoint {
+    CGPoint(x: (point.x - origin.x) / owner.zoomScale, y: (point.y - origin.y) / owner.zoomScale)
+  }
+  func convert(_ point: CGPoint, to view: ZoomProbe) -> CGPoint {
+    CGPoint(x: point.x * owner.zoomScale + origin.x, y: point.y * owner.zoomScale + origin.y)
+  }
+}
+final class ZoomProbe {
+  var zoomScale: CGFloat = 1
+  let minimumZoomScale: CGFloat = 0.5, maximumZoomScale: CGFloat = 8
+  var size = CGSize(width: 402, height: 1543.0 / 3)
+  var paper = CGSize(width: 402, height: 226.125)
+  var contentOffset = CGPoint.zero
+  var bounds: CGRect { CGRect(origin: contentOffset, size: size) }
+  var contentSize: CGSize { CGSize(width: paper.width * zoomScale, height: paper.height * zoomScale) }
+  var adjustedContentInset = Insets()
+  lazy var canvas = Canvas(self)
+  var events = 0
+  lazy var onZoomChange: (() -> Void)? = { [weak self] in self?.events += 1 }
+  var state: NitroRendererZoomState { NitroRendererZoomState(scale: Double(zoomScale), minimum: 0.5, maximum: 8) }
+  func layoutIfNeeded() {}
+  func setZoomScale(_ scale: CGFloat, animated: Bool) { zoomScale = scale }
+  /* PRODUCTION_ZOOM_METHOD */
+}
+var assertions = 0
+func verify(_ value: Bool, _ message: String) {
+  assertions += 1
+  if !value { print("FAIL \(message)"); exit(1) }
+}
+let view = ZoomProbe()
+view.zoomScale = 2
+let before = view.canvas.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), from: view)
+view.setZoom(3)
+verify(abs(view.contentOffset.y - 82.0208333333333) < 0.0001, "short centered paper to scrollable paper keeps center")
+let after = view.canvas.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), from: view)
+verify(abs(before.y - after.y) < 0.0001, "actual canvas point remains under viewport center")
+view.setZoom(2)
+verify(abs(view.contentOffset.y) < 0.0001, "inverse crossing restores centered short paper")
+view.zoomScale = 1.37
+view.setZoom(CGFloat(adjacentNativeZoom(view.state, direction: 1)))
+verify(view.zoomScale == 1.5, "step starts at applied fractional pinch, not default or JS counter")
+view.setZoom(CGFloat(adjacentNativeZoom(view.state, direction: -1)))
+verify(view.zoomScale == 1.25, "opposite progressive step reads applied scale")
+for _ in 0..<30 { view.setZoom(CGFloat(adjacentNativeZoom(view.state, direction: 1))) }
+verify(view.zoomScale == 8 && !view.state.canZoomIn && view.state.canZoomOut, "upper bound disables only increase")
+view.setZoom(CGFloat(adjacentNativeZoom(view.state, direction: -1)))
+verify(view.zoomScale == 6 && view.state.canZoomIn, "one opposite step immediately leaves upper limit")
+for _ in 0..<30 { view.setZoom(CGFloat(adjacentNativeZoom(view.state, direction: -1))) }
+verify(view.zoomScale == 0.5 && !view.state.canZoomOut && view.state.canZoomIn, "lower bound disables only decrease")
+view.setZoom(1)
+verify(view.zoomScale == 1, "normal reset is the applied reading scale")
+verify(view.events > 0, "applied changes publish state")
+print("NATIVE_SWIFT_ZOOM assertions=\(assertions) failures=0")

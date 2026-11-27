@@ -1,0 +1,23 @@
+resetDraw()
+let p = ProviderProbe()
+p.document.info.kind = .presentation
+p.document.modeFailuresAfterMutation = 2
+p.setSpeakerNotesVisible(true)
+p.worker.drain(); TestQueue.main.drain()
+check(p.speakerNotesTransitionPending && p.tiledView.suspended && p.presentationView!.suspended,
+      "failed mode/rollback retain independent unverified fence")
+try p.enterPresentationMode()
+check(!p.speakerNotesTarget && !p.speakerNotesVisible && p.speakerNotesTransitionPending,
+      "equal normal flags do not substitute for the held recovery receipt")
+try p.enterPresentationMode()
+check(!p.presentationMode && p.presentationView!.suspended, "second Present cannot bypass held Notes recovery")
+try p.exitPresentationMode()
+check(!p.presentationMode && p.presentationView!.suspended, "Exit cannot unquarantine unverified previews")
+p.worker.drain(); TestQueue.main.drain()
+check(!p.speakerNotesTransitionPending && !p.document.notes && p.document.info.currentPart == 0,
+      "recovery verifies original normal mode and part")
+check(!p.presentationMode && !p.presentationView!.presentation, "Exit revokes delayed Present callback")
+check(!p.tiledView.suspended && !p.presentationView!.suspended, "normal paints resume only after verified commit")
+print("IOS_NOTES_PENDING assertions=\(assertions) failures=\(failures.count)")
+for failure in failures { print("FAIL \(failure)") }
+if !failures.isEmpty { exit(1) }

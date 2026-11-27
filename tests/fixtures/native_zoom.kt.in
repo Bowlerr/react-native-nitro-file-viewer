@@ -1,0 +1,60 @@
+@file:Suppress("UNUSED_PARAMETER")
+import com.margelo.nitro.nitrofileviewer.LibreOfficeCanvasGeometry
+import kotlin.math.max
+interface NitroRendererSession
+/* PRODUCTION_ZOOM_STATE */
+enum class LibreOfficeDocumentKind { SPREADSHEET, PRESENTATION }
+data class LibreOfficeDocumentInfo(val kind: LibreOfficeDocumentKind, val widthTwips: Long = 9600, val heightTwips: Long = 5400)
+class Metrics { val density = 3f }
+class Resources { val displayMetrics = Metrics() }
+class ZoomProbe {
+  val MIN_ZOOM = 0.5f; val MAX_ZOOM = 8f
+  var info: LibreOfficeDocumentInfo? = LibreOfficeDocumentInfo(LibreOfficeDocumentKind.PRESENTATION)
+  var width = 1206; var height = 1543
+  val resources = Resources()
+  @JvmField var zoom = 1f
+  var offsetX = 0.0; var offsetY = 0.0
+  var presentationMode = true
+  var resets = 0; var events = 0
+  var onZoomChange: (() -> Unit)? = { events++ }
+  val state get() = NitroRendererZoomState(zoom.toDouble(), 0.5, 8.0)
+  fun resetTiles() { resets++ }
+  fun invalidate() {}
+  fun clampOffsets() {
+    val doc = requireNotNull(info)
+    val spreadsheet = doc.kind == LibreOfficeDocumentKind.SPREADSHEET
+    val width = contentWidth(); val height = contentHeight(doc, width)
+    offsetX = LibreOfficeCanvasGeometry.clampOffset(spreadsheet, offsetX, width, this.width)
+    offsetY = LibreOfficeCanvasGeometry.clampOffset(spreadsheet, offsetY, height, this.height)
+  }
+  /* PRODUCTION_ZOOM_METHODS */
+}
+var assertions = 0
+fun verify(value: Boolean, message: String) { assertions++; check(value) { message } }
+fun main() {
+  val view = ZoomProbe()
+  view.zoom = 2f
+  view.setZoom(3f)
+  verify(kotlin.math.abs(view.offsetY - 246.0625) < 0.001, "centered 402x514.333 pt paper retains center at 2 to3")
+  view.setZoom(2f)
+  verify(kotlin.math.abs(view.offsetY) < 0.001, "inverse short/scrollable boundary restores centered paper")
+  view.zoom = 1.37f
+  view.setZoom(adjacentNativeZoom(view.state, 1).toFloat())
+  verify(view.zoom == 1.5f, "step follows actual fractional gesture scale")
+  view.setZoom(adjacentNativeZoom(view.state, -1).toFloat())
+  verify(view.zoom == 1.25f, "opposite step follows current native scale")
+  repeat(30) { view.setZoom(adjacentNativeZoom(view.state, 1).toFloat()) }
+  verify(view.zoom == 8f && !view.state.canZoomIn && view.state.canZoomOut, "upper bound disables only increase")
+  val events = view.events
+  view.applyZoomAt(1f, 603f, 771.5f)
+  verify(view.zoom == 1f && view.events == events + 1 && view.state.canZoomIn, "double-tap reset publishes fresh direction before another action")
+  repeat(30) { view.setZoom(adjacentNativeZoom(view.state, -1).toFloat()) }
+  verify(view.zoom == 0.5f && !view.state.canZoomOut && view.state.canZoomIn, "lower limit leaves increase enabled")
+  view.info = LibreOfficeDocumentInfo(LibreOfficeDocumentKind.SPREADSHEET, 720000, 180000)
+  view.presentationMode = false; view.zoom = 2f; view.offsetX = 50000000.125
+  val expected = LibreOfficeCanvasGeometry.offsetAfterZoom(true, view.offsetX, 603f, 2f, 3f)
+  view.applyZoomAt(3f, 603f, 771.5f)
+  verify(view.offsetX == LibreOfficeCanvasGeometry.clampOffset(true, expected, view.contentWidth(), view.width),
+    "sheet retains existing Double anchor and clamp path")
+  println("NATIVE_ANDROID_ZOOM assertions=$assertions failures=0")
+}

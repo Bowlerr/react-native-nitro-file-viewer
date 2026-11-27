@@ -39,8 +39,9 @@ test('package boundary accepts the intended source package', () => {
   assert.deepEqual(validatePackageReport(report()), []);
 });
 
-test('package boundary requires the Android packaging manifest and patch', () => {
+test('package boundary requires the iOS text helper and Android packaging inputs', () => {
   for (const requiredPath of [
+    'ios/NitroTextDocument.swift',
     'third_party/libreoffice/android-packaging-patches.sha256',
     'third_party/libreoffice/patches/0014-collabora-android-pin-ndk-r27b.patch',
   ]) {
@@ -58,19 +59,28 @@ test('package boundary requires the Android packaging manifest and patch', () =>
   }
 });
 
-test('source package metadata freezes the supported React Native range', () => {
+test('source package metadata pins the release candidate and supported React Native range', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   );
   assert.equal(SUPPORTED_REACT_NATIVE_PEER_RANGE, '>=0.82.1 <0.88.0');
-  assert.deepEqual(validatePackageManifest(manifest, '1.0.0-rc.1'), []);
+  const expectedVersion = '1.0.0-rc.2';
+  assert.deepEqual(validatePackageManifest(manifest, expectedVersion), []);
+  assert.deepEqual(
+    validatePackageManifest(
+      { ...manifest, version: '1.0.0-rc.1' },
+      expectedVersion
+    ),
+    [`package manifest version must equal ${expectedVersion}`]
+  );
 });
 
-test('consumer package excludes the closed native producer toolchain', () => {
+test('consumer package excludes repository-only release tooling', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   );
   const maintainerOnlyFiles = [
+    'scripts/android/collect-runtime-security-evidence.mjs',
     'scripts/libreoffice/apply-android-packaging-patches.sh',
     'scripts/libreoffice/package-android-runtime-aar.sh',
     'scripts/libreoffice/package-ios-runtime-xcframework.sh',
@@ -144,6 +154,7 @@ test('package boundary rejects private assets and native engine binaries', () =>
       'docs/LEGAL_REVIEW.md',
       'docs/RELEASE_READINESS.md',
       'scripts/android/build-detector-fuzz-corpus.mjs',
+      'scripts/android/collect-runtime-security-evidence.mjs',
       'scripts/android/detector-fuzz-build.gradle',
       'scripts/android/detector-fuzz-settings.gradle',
       'scripts/android/run-detector-fuzz.sh',
@@ -159,6 +170,9 @@ test('package boundary rejects private assets and native engine binaries', () =>
   assert.ok(errors.some((error) => error.includes('RELEASE_READINESS')));
   assert.ok(
     errors.some((error) => error.includes('build-detector-fuzz-corpus.mjs'))
+  );
+  assert.ok(
+    errors.some((error) => error.includes('collect-runtime-security-evidence.mjs'))
   );
   assert.ok(
     errors.some((error) => error.includes('detector-fuzz-build.gradle'))

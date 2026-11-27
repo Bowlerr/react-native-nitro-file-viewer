@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { instrumentedWorkerSources } from './helpers/worker_exit_marker_fixture.mjs';
 
 const PROJECT = resolve(import.meta.dirname, '..');
 
@@ -89,6 +90,95 @@ test('Android bounds close retention and batches part metadata over Binder', () 
   assert.match(protocol, /MAXIMUM_NAMED_PART_METADATA_BATCH = 32/u);
   assert.match(protocol, /MAXIMUM_UNNAMED_PART_METADATA_BATCH = 1_024/u);
   assert.match(provider, /document\.partDescriptors\(0, info\.partCount\)/u);
+});
+
+test('excluded Android diagnostic overlays retain bounded, privacy-safe worker intent markers', () => {
+  const instrumented = instrumentedWorkerSources();
+  const service = instrumented['LibreOfficeWorkerService.kt'];
+  const remote = instrumented['RemoteLibreOfficeDocumentBackend.kt'];
+  const serviceDestroy = service.slice(
+    service.indexOf('  override fun onDestroy()')
+  );
+  const clientTerminate = remote.slice(
+    remote.indexOf('  private fun terminateWorker(')
+  );
+  assert.match(
+    serviceDestroy,
+    /event=service_kill_intent workerPid=\$\{Process\.myPid\(\)\}/u
+  );
+  assert.ok(
+    serviceDestroy.indexOf('event=service_kill_intent') <
+      serviceDestroy.indexOf('Process.killProcess(Process.myPid())')
+  );
+  assert.match(
+    clientTerminate,
+    /logExitEvent\("client_kill_intent", operation, requestId, pid\)/u
+  );
+  assert.ok(
+    clientTerminate.indexOf('logExitEvent("client_kill_intent"') <
+      clientTerminate.indexOf('Process.killProcess(pid)')
+  );
+  assert.match(
+    remote,
+    /logExitEvent\("client_timeout", operation, requestId\)/u
+  );
+  assert.match(
+    remote,
+    /if \(bound\) \{\s*logExitEvent\("client_timeout", LibreOfficeWorkerProtocol\.OPEN\)/u
+  );
+  assert.match(remote, /logExitEvent\("client_close"\)/u);
+  assert.match(remote, /logExitEvent\("client_unbind"\)/u);
+  const markerBody = remote.slice(
+    remote.indexOf('  private fun logExitEvent('),
+    remote.indexOf('  private fun releaseBinding()')
+  );
+  assert.match(
+    markerBody,
+    /workerPid=\$\{workerPid\.coerceAtLeast\(0\)\} clientPid=\$\{Process\.myPid\(\)\} backendId=\$traceBackendId operation=\$operation requestId=\$requestId elapsedMs=\$\{SystemClock\.elapsedRealtime\(\)\}/u
+  );
+  assert.doesNotMatch(
+    markerBody.split('\n').find((line) => line.includes('"v=1 event=')),
+    /password|sourceUri|sessionId|documentInfo/u
+  );
+  const workerMarker = service.slice(
+    service.indexOf('  private fun logRequestEvent('),
+    service.indexOf('  private fun session(')
+  );
+  assert.match(workerMarker, /TRACE_CLIENT_PID/u);
+  assert.match(workerMarker, /TRACE_BACKEND_ID/u);
+  assert.doesNotMatch(
+    workerMarker.split('\n').find((line) => line.includes('"v=1 event=')),
+    /password|sourceUri|sessionId|documentInfo/u
+  );
+  assert.match(remote, /nextTraceBackendId\.getAndIncrement\(\)/u);
+  assert.equal(
+    (
+      remote.match(
+        /putLong\(LibreOfficeWorkerProtocol\.TRACE_BACKEND_ID, traceBackendId\)/gu
+      ) ?? []
+    ).length,
+    3,
+    'OPEN, awaited CLOSE, and one-way CLOSE must all carry the backend ID'
+  );
+  for (const event of [
+    'worker_open_start',
+    'worker_open_complete',
+    'worker_close_start',
+    'worker_close_complete',
+  ]) {
+    assert.match(service, new RegExp(`logRequestEvent\\("${event}"`, 'u'));
+  }
+  const clientEvents = [...remote.matchAll(/logExitEvent\("([a-z_]+)"/gu)].map(
+    (match) => match[1]
+  );
+  assert.deepEqual([...new Set(clientEvents)].sort(), [
+    'client_binding_died',
+    'client_close',
+    'client_disconnect',
+    'client_kill_intent',
+    'client_timeout',
+    'client_unbind',
+  ]);
 });
 
 test('the benchmark harness owns and cancels its deferred actions', () => {

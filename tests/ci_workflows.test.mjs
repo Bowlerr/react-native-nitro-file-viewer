@@ -48,6 +48,17 @@ function checkoutBlocks(source) {
   return blocks;
 }
 
+function jobBlock(source, job) {
+  const lines = source.split('\n');
+  const start = lines.indexOf(`  ${job}:`);
+  assert.notEqual(start, -1, `workflow must contain the ${job} job`);
+  let end = start + 1;
+  while (end < lines.length && !/^(?:\S| {2}\S)/u.test(lines[end])) {
+    end += 1;
+  }
+  return `${lines.slice(start, end).join('\n')}\n`;
+}
+
 test('GitHub workflows pin every external action to a full commit', () => {
   for (const path of [...workflowPaths, '.github/actions/setup/action.yml']) {
     const actionReferences = [
@@ -84,6 +95,45 @@ test('CI grants only read access and bounds every job', () => {
         'u'
       ),
       `${job} must have a job-level timeout`
+    );
+  }
+});
+
+test('core verification jobs install pinned Zulu 17 before running verification', () => {
+  for (const [path, job, command] of [
+    ['.github/workflows/ci.yml', 'verify-package', 'yarn verify'],
+    [
+      '.github/workflows/stage-npm-release-candidate.yml',
+      'stage',
+      'corepack yarn verify',
+    ],
+    ['.github/workflows/publish-npm.yml', 'publish', 'corepack yarn verify'],
+  ]) {
+    const steps = jobBlock(read(path), job)
+      .split(/^ {6}- /mu)
+      .slice(1);
+    const verifyIndex = steps.findIndex((step) =>
+      step.split('\n').includes(`        run: ${command}`)
+    );
+    const javaIndex = steps.findIndex((step) =>
+      /^ {8}uses: actions\/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00(?:\s+#.*)?$/mu.test(
+        step
+      )
+    );
+    assert.notEqual(verifyIndex, -1, `${path}:${job} must run ${command}`);
+    assert.ok(
+      javaIndex >= 0 && javaIndex < verifyIndex,
+      `${path}:${job} must install the pinned JDK before verification`
+    );
+    assert.match(
+      steps[javaIndex],
+      /^ {8}with:\n {10}distribution: 'zulu'\n {10}java-version: '17'\n/mu,
+      `${path}:${job} must select Zulu 17`
+    );
+    assert.doesNotMatch(
+      steps[javaIndex],
+      /^ {8}(?:if|continue-on-error):/mu,
+      `${path}:${job} must require successful JDK setup`
     );
   }
 });

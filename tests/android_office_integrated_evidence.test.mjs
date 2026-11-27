@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { toolingSourcePaths } from '../scripts/e2e/capture-office-tooling-source.mjs';
+import { parseAndroidUnicodeAccessibilityEvidence } from '../scripts/e2e/android-unicode-accessibility-evidence.mjs';
 
 // This is an orchestration/evidence integration test, not an Android UI test.
 // The production scripts, helper modules, source collector, Node and SHA-256
@@ -187,6 +188,10 @@ function fakeAdb() {
     process.stdout.write('mShowingLockscreen=false\n');
   } else if (text === 'shell dumpsys trust') {
     process.stdout.write('deviceLocked=false\n');
+  } else if (text === 'shell date +%s%z') {
+    // The synthetic device shares the host UTC clock. Keep the timestamp
+    // current so the collector can validate a real bounded offset interval.
+    process.stdout.write(`${Math.floor(Date.now() / 1_000)}+0000\n`);
   } else if (command[0] === 'shell' && command[1] === 'pidof') {
     const pids = {
       'nitrofileviewer.example': 101,
@@ -213,6 +218,8 @@ function fakeAdb() {
     command.slice(8).join(' ') === '-t 128'
   ) {
     process.stdout.write('--------- beginning of crash\n');
+  } else if (text === 'logcat -d -b main -v epoch -t 128 NFVWorkerExit:I *:S') {
+    process.stdout.write('--------- beginning of main\n');
   } else if (
     text === 'shell dumpsys activity activities nitrofileviewer.example'
   ) {
@@ -283,6 +290,33 @@ function fakeAdb() {
       'Status: ok\nActivity: nitrofileviewer.example/.MainActivity\nComplete\n'
     );
   } else if (text.startsWith('shell am instrument ')) {
+    const snapshot = {
+      schemaVersion: 1,
+      instanceId: '12345678-1234-4234-8234-123456789abc',
+      revision: '9',
+      actionEpoch: '3',
+      signature: 'v1:9:3:a',
+      pendingActions: 0,
+      complete: true,
+      failed: false,
+      closed: false,
+      requiredTiles: 2,
+      drawnTiles: 2,
+    };
+    const readiness = {
+      schemaVersion: 1,
+      renderedScreenshotPath: '/synthetic/rendered.png',
+      renderedHierarchyPath: '/synthetic/hierarchy.xml',
+      preAction: {
+        instanceId: snapshot.instanceId,
+        revision: '4',
+        actionEpoch: '2',
+      },
+      beforeHierarchy: snapshot,
+      afterHierarchy: snapshot,
+      beforeScreenshot: snapshot,
+      afterScreenshot: snapshot,
+    };
     process.stdout.write(
       [
         'INSTRUMENTATION_RESULT: NFV_UNICODE_INPUT=PASSED',
@@ -293,6 +327,11 @@ function fakeAdb() {
         'INSTRUMENTATION_RESULT: NFV_UNICODE_HIERARCHY=/synthetic/hierarchy.xml',
         'INSTRUMENTATION_RESULT: NFV_UNICODE_KEYBOARD_WINDOW_SHOWN=false',
         'INSTRUMENTATION_RESULT: NFV_UNICODE_RENDERED_VIEWPORT_DESCRIPTION=Rendered document viewport',
+        ...(process.env.NFV_INTEGRATED_FAULT === 'missing-readiness'
+          ? []
+          : [
+              `INSTRUMENTATION_RESULT: NFV_UNICODE_VIEWPORT_READINESS=${JSON.stringify(readiness)}`,
+            ]),
         'Time: 0.1',
         'INSTRUMENTATION_CODE: -1',
         '',
@@ -589,6 +628,7 @@ function assertAttemptProof(matrix) {
   for (const record of summary.records) {
     assert.equal(record.attempt, 1);
     assert.equal(record.outcome, 'passed');
+    let attemptNonce = null;
     for (const [key, phase] of [
       ['beforeRefresh', 'before-refresh'],
       ['beforeMaestro', 'before-maestro'],
@@ -599,7 +639,24 @@ function assertAttemptProof(matrix) {
       );
       assert.equal(snapshot.phase, phase);
       assert.equal(snapshot.attempt, record.attempt);
+      assert.equal(snapshot.schemaVersion, 4);
+      assert.match(snapshot.attemptNonce, /^[a-f0-9]{32}$/u);
+      if (attemptNonce === null) attemptNonce = snapshot.attemptNonce;
+      else assert.equal(snapshot.attemptNonce, attemptNonce);
       assert.equal(snapshot.captureComplete, true);
+      assert.equal(snapshot.clockCalibration.status, 'ok');
+      assert.equal(
+        snapshot.inputs.filter(({ kind }) => kind === 'device-clock').length,
+        2
+      );
+      assert.equal(
+        snapshot.inputs.filter(({ kind }) => kind === 'worker-log').length,
+        1
+      );
+      assert.equal(snapshot.workerLog.status, 'ok');
+      assert.equal(snapshot.workerLog.observation.observedMarkerCount, 0);
+      assert.equal(snapshot.inputs[0].kind, 'device-clock');
+      assert.equal(snapshot.inputs.at(-1).kind, 'device-clock');
       assert.equal(snapshot.coverage.completeAttemptWindow, false);
       if (phase === 'after-maestro')
         assert.equal(snapshot.maestro.exitStatus, 0);
@@ -627,7 +684,12 @@ function removeHarness(harness) {
   rmSync(harness.temporary, { recursive: true });
 }
 
-for (const fault of ['none', 'diagnostics-unavailable', 'source-drift']) {
+for (const fault of [
+  'none',
+  'diagnostics-unavailable',
+  'source-drift',
+  'missing-readiness',
+]) {
   test(
     `real Android coordinator/inner/matrix evidence integration: ${fault}`,
     { timeout: 150_000 },
@@ -741,6 +803,79 @@ for (const fault of ['none', 'diagnostics-unavailable', 'source-drift']) {
             ).length,
             9
           );
+          const unicodeReports = readdirSync(matrix)
+            .filter((name) => name.endsWith('.xml'))
+            .filter((name) =>
+              readFileSync(join(matrix, name), 'utf8').includes(
+                'android.accessibility.UnicodePasswordInstrumentation'
+              )
+            );
+          assert.equal(unicodeReports.length, 2);
+          const property = (xml, name) => {
+            const match = new RegExp(
+              `<property name="${name}" value="([^"]*)"/>`,
+              'u'
+            ).exec(xml);
+            assert.ok(match, `Missing sealed ${name}`);
+            return JSON.parse(
+              match[1]
+                .replaceAll('&quot;', '"')
+                .replaceAll('&lt;', '<')
+                .replaceAll('&amp;', '&')
+            );
+          };
+          for (const name of unicodeReports) {
+            const reportName = name.slice(0, -4);
+            const xml = readFileSync(join(matrix, name), 'utf8');
+            const diagnosticsPath = join(
+              matrix,
+              `${reportName}-instrumentation.txt`
+            );
+            const diagnostics = readFileSync(diagnosticsPath, 'utf8');
+            const accepted =
+              parseAndroidUnicodeAccessibilityEvidence(diagnostics);
+            assert.deepEqual(
+              property(xml, 'viewport-readiness-v1'),
+              accepted.viewportReadiness
+            );
+            const binding = property(xml, 'viewport-screenshot-binding-v1');
+            assert.equal(binding.schemaVersion, 1);
+            assert.equal(binding.remotePath, accepted.renderedScreenshot);
+            assert.equal(
+              binding.relativePath,
+              `screenshots/${reportName}/${reportName}-rendered.png`
+            );
+            assert.equal(
+              binding.sha256,
+              digest(join(matrix, binding.relativePath))
+            );
+            const enclosingLedger = readFileSync(
+              join(harness.inner, 'evidence-tree-sha256.txt'),
+              'utf8'
+            );
+            assert.ok(
+              enclosingLedger.includes(
+                relative(harness.inner, diagnosticsPath)
+              ),
+              'successful raw diagnostics must survive in the enclosing sealed tree'
+            );
+            const flowLedger = readFileSync(
+              join(matrix, 'flow-evidence-sha256.txt'),
+              'utf8'
+            );
+            assert.ok(
+              flowLedger.includes(name),
+              'readiness JUnit must remain in the flow seal'
+            );
+            assert.ok(
+              flowLedger.includes(binding.relativePath),
+              'bound PNG must remain in the flow seal'
+            );
+            assert.ok(
+              !flowLedger.includes('-instrumentation.txt'),
+              'raw diagnostics must preserve the reports-plus-PNG count contract'
+            );
+          }
           assertAttemptProof(matrix);
           const maestro = readFileSync(
             join(harness.state, 'maestro.jsonl'),
@@ -753,6 +888,51 @@ for (const fault of ['none', 'diagnostics-unavailable', 'source-drift']) {
             maestro.length,
             5,
             'Unicode instrumentation is outside the five Maestro attempts'
+          );
+        } else if (fault === 'missing-readiness') {
+          const matrix = join(harness.inner, 'maestro');
+          const maestro = readFileSync(
+            join(harness.state, 'maestro.jsonl'),
+            'utf8'
+          )
+            .trim()
+            .split('\n');
+          assert.equal(
+            maestro.length,
+            5,
+            'functional Maestro flows complete before the strict Unicode readiness gate'
+          );
+          const diagnosticsFiles = readdirSync(matrix).filter((name) =>
+            name.endsWith('-instrumentation.txt')
+          );
+          assert.equal(
+            diagnosticsFiles.length,
+            1,
+            'failed current evidence is retained without retrying or bypassing readiness'
+          );
+          assert.throws(
+            () =>
+              parseAndroidUnicodeAccessibilityEvidence(
+                readFileSync(join(matrix, diagnosticsFiles[0]), 'utf8')
+              ),
+            /missing readiness JSON/u
+          );
+          assert.equal(
+            readdirSync(matrix).filter((name) => name.endsWith('.xml')).length,
+            5,
+            'missing readiness must not promote a passing Unicode JUnit'
+          );
+          assert.equal(
+            existsSync(join(matrix, 'flow-evidence.env')),
+            false,
+            'missing readiness must prevent a completed canonical flow packet'
+          );
+          assert.equal(
+            filesUnder(join(matrix, 'screenshots')).filter((name) =>
+              name.endsWith('-rendered.png')
+            ).length,
+            0,
+            'missing readiness must fail before preserving a canonical rendered PNG'
           );
         } else {
           assert.notEqual(inner.RESULT, 'PASSED');

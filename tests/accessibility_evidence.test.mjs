@@ -247,6 +247,76 @@ function verify(root, expected) {
   });
 }
 
+test('rc2 compatibility: verifier accepts rc2 and retains rc1/stable exact matching', () => {
+  const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-rc2-allowlist-'));
+  try {
+    const expected = buildFixture(root);
+    assert.equal(expected.manifest.cases.length, 88);
+    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0']) {
+      expected.manifest.release = release;
+      writeJson(root, 'manifest.json', expected.manifest);
+      assert.deepEqual(
+        verifyAccessibilityEvidence({
+          evidenceRoot: root,
+          expectedRelease: release,
+          expectedSourceCommit: SOURCE_COMMIT,
+          expectedAppSha256: expected.expectedAppSha256,
+          expectedEngineSha256: expected.expectedEngineSha256,
+        }),
+        []
+      );
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test('rc2 compatibility: verifier rejects unsupported releases and rc2 provenance mismatches', () => {
+  const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-rc2-binding-'));
+  try {
+    const expected = buildFixture(root);
+    const check = (release, app = expected.expectedAppSha256) =>
+      verifyAccessibilityEvidence({
+        evidenceRoot: root,
+        expectedRelease: release,
+        expectedSourceCommit: SOURCE_COMMIT,
+        expectedAppSha256: app,
+        expectedEngineSha256: expected.expectedEngineSha256,
+      }).join('\n');
+    assert.match(
+      check('1.0.0-rc.2'),
+      /manifest\.release does not match the expected release/u
+    );
+    expected.manifest.release = '1.0.0-rc.2';
+    writeJson(root, 'manifest.json', expected.manifest);
+    assert.match(
+      check('1.0.0-rc.1'),
+      /manifest\.release does not match the expected release/u
+    );
+    for (const release of [
+      '1.0.0-rc.0',
+      '1.0.0-rc.3',
+      '1.0.0-rc.20',
+      '1.0.1',
+      '2.0.0',
+    ]) {
+      assert.match(
+        check(release),
+        /expectedRelease must be 1\.0\.0-rc\.1, 1\.0\.0-rc\.2 or 1\.0\.0/u
+      );
+    }
+    assert.match(
+      check('1.0.0-rc.2', {
+        ...expected.expectedAppSha256,
+        android: 'f'.repeat(64),
+      }),
+      /does not match/u
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 test('accepts the complete two-pass physical-device accessibility matrix', () => {
   const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-pass-'));
   try {

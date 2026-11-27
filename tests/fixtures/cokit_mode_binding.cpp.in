@@ -1,0 +1,108 @@
+#include "NitroLibreOfficeKitBridge.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#define NFV_USE_COLLABORA_COKIT 1
+#define COKIT_POST_IMPORT_LIVE_CELL_LIMIT_ERROR "controlled-cell-budget"
+enum class COKitPartMode { SLIDES = 0, NOTES = 1 };
+namespace margelo::nitro::fileviewer::libreoffice {
+struct ModeOffice {
+  std::mutex operationMutex;
+  std::string error;
+  std::string lastError() { return std::exchange(error, {}); }
+};
+struct ModeDocument {
+  ModeOffice* office;
+  int mode = 0, writes = 0, reads = 0, failReadOn = 0;
+  bool ignoreSetter = false;
+  std::string setterError{};
+  int getEditMode() {
+    reads++;
+    office->error.clear();
+    if (reads == failReadOn) { office->error = "controlled getter failure"; return -1; }
+    return mode;
+  }
+  void setPartMode(COKitPartMode next) {
+    writes++;
+    if (!setterError.empty()) { office->error = setterError; return; }
+    if (!ignoreSetter) mode = next == COKitPartMode::NOTES ? 2 : 0;
+  }
+};
+struct ModeProbe {
+  struct Impl {
+    std::shared_ptr<ModeOffice> state = std::make_shared<ModeOffice>();
+    ModeDocument native{state.get()};
+    ModeDocument* document = &native;
+    DocumentInfo cachedInfo{DocumentKind::presentation, 8, 0, 2, 9600, 5400, PixelFormat::rgba8888};
+    int refreshes = 0;
+    void activateView() {}
+    void refreshInfo() { refreshes++; }
+  };
+  std::unique_ptr<Impl> impl_ = std::make_unique<Impl>();
+  Error setPartMode(PartMode);
+};
+/* PRODUCTION_MODE_METHOD */
+}
+using namespace margelo::nitro::fileviewer::libreoffice;
+int assertions = 0;
+void verify(bool value, const char* message) {
+  assertions++;
+  if (!value) { std::cerr << "FAIL " << message << '\n'; std::exit(1); }
+}
+int main() {
+  for (const auto target : {PartMode::slides, PartMode::notes}) {
+    ModeProbe probe;
+    probe.impl_->native.mode = target == PartMode::notes ? 2 : 0;
+    const auto result = probe.setPartMode(target);
+    verify(!result, "already-correct actual mode succeeds");
+    verify(probe.impl_->native.writes == 0, "already-correct actual mode never calls page-reselecting setter");
+    verify(probe.impl_->refreshes == 1, "successful binding refreshes current metadata");
+  }
+  {
+    ModeProbe probe;
+    verify(!probe.setPartMode(PartMode::notes), "standard to Notes succeeds");
+    verify(probe.impl_->native.writes == 1 && probe.impl_->native.mode == 2,
+           "Notes setter enum1 is verified through edit-mode2 getter");
+    verify(probe.impl_->native.reads == 2, "necessary write has a post-write native verification");
+  }
+  {
+    ModeProbe probe; probe.impl_->native.mode = 1;
+    verify(!probe.setPartMode(PartMode::slides) && probe.impl_->native.mode == 0,
+           "master mode1 is not accepted as standard mode0");
+  }
+  {
+    ModeProbe probe; probe.impl_->native.ignoreSetter = true;
+    verify(probe.setPartMode(PartMode::notes).code == ErrorCode::renderFailed,
+           "ignored mode setter cannot report successful binding");
+    verify(probe.impl_->refreshes == 0, "unverified mode cannot publish refreshed metadata");
+  }
+  for (const int failedRead : {1, 2}) {
+    ModeProbe probe; probe.impl_->native.failReadOn = failedRead;
+    verify(probe.setPartMode(PartMode::notes).code == ErrorCode::renderFailed,
+           "native getter failure is not mode proof");
+    verify(probe.impl_->refreshes == 0, "failed native getter does not refresh metadata");
+  }
+  {
+    ModeProbe probe;
+    probe.impl_->native.setterError = COKIT_POST_IMPORT_LIVE_CELL_LIMIT_ERROR;
+    verify(probe.setPartMode(PartMode::notes).code == ErrorCode::decryptedCellLimitExceeded,
+           "setter budget refusal survives a later error-clearing getter");
+    verify(probe.impl_->native.reads == 1, "failed setter is checked before post-write getter");
+  }
+  {
+    ModeProbe probe; probe.impl_.reset();
+    verify(probe.setPartMode(PartMode::notes).code == ErrorCode::renderFailed,
+           "closed document refuses mode binding");
+  }
+  {
+    ModeProbe probe; probe.impl_->cachedInfo.kind = DocumentKind::text;
+    verify(probe.setPartMode(PartMode::notes).code == ErrorCode::invalidConfiguration,
+           "Writer cannot enter presentation Notes");
+    verify(probe.impl_->native.reads == 0 && probe.impl_->native.writes == 0,
+           "unsupported kind performs no mode query or write");
+  }
+  std::cout << "COKIT_MODE_BINDING assertions=" << assertions << " failures=0\n";
+}

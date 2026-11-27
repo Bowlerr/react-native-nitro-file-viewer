@@ -239,6 +239,75 @@ for (name, expected) in [
   )
 }
 
+private func expectAutoLabels(_ source: URL, _ expected: ResolvedFormat) {
+  for label in ["", "Field notes", "Field notes.unknown"] {
+    expect(
+      try FileFormatDetector.detect(
+        url: source, declared: .auto, displayName: label, textEncoding: .utf8
+      ),
+      expected,
+      "auto format for \(source.lastPathComponent) with label \(label.debugDescription)"
+    )
+  }
+}
+
+for (name, expected) in [
+  ("plain-text.txt", ResolvedFormat.txt),
+  ("markdown.md", .markdown),
+  ("delimited.csv", .csv),
+  ("delimited.tsv", .tsv),
+  ("presentation.pps", .pps),
+  ("presentation.ppsx", .ppsx),
+  ("presentation-password.ppsx", .ppsx),
+] {
+  expectAutoLabels(try projectFixture(name), expected)
+}
+
+let labeledDocx = try projectFixture("document.docx")
+expect(
+  try FileFormatDetector.detect(
+    url: labeledDocx, declared: .docx, displayName: "Report.xlsx", textEncoding: .utf8
+  ),
+  .docx,
+  "explicit DOCX ignores a contradictory recognized label"
+)
+for (declared, label) in [(SupportedFormat.auto, "Report.xlsx"), (.xlsx, "Report.docx")] {
+  do {
+    _ = try FileFormatDetector.detect(
+      url: labeledDocx, declared: declared, displayName: label, textEncoding: .utf8
+    )
+    failures += 1
+    print("FAIL: \(declared) must retain typed mismatch")
+  } catch FileFormatDetectionError.signatureMismatch {
+    print("PASS: \(declared) retains typed mismatch")
+  } catch {
+    failures += 1
+    print("FAIL: \(declared) returned the wrong detection error — \(error)")
+  }
+}
+
+try withWorkspace { root, _ in
+  let markdown = try projectFixture("markdown.md")
+  let alias = root.appendingPathComponent("notes.markdown")
+  try FileManager.default.copyItem(at: markdown, to: alias)
+  expectAutoLabels(alias, .markdown)
+
+  let opaque = root.appendingPathComponent("opaque.bin")
+  try FileManager.default.copyItem(at: markdown, to: opaque)
+  do {
+    _ = try FileFormatDetector.detect(
+      url: opaque, declared: .auto, displayName: "Field notes", textEncoding: .utf8
+    )
+    failures += 1
+    print("FAIL: opaque text has no recognized auto hint")
+  } catch FileFormatDetectionError.unsupported {
+    print("PASS: opaque text has no recognized auto hint")
+  } catch {
+    failures += 1
+    print("FAIL: opaque text returned the wrong detection error — \(error)")
+  }
+}
+
 try withWorkspace { root, _ in
   let bare = root.appendingPathComponent("bare.doc")
   try oleSignature.write(to: bare)

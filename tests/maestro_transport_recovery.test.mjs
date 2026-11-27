@@ -1020,6 +1020,30 @@ appendFileSync(process.env.NFV_FAKE_ADB_LOG, process.argv.slice(2).join(' ') + '
   }
 });
 
+test('rejects malformed expected counts before planning or device setup, without echoing the value', () => {
+  for (const [dry, input, diagnostic] of [
+    ['1', 'private-count-canary', 'must be a nonnegative safe integer'],
+    ['0', 'private-count-canary', 'must be a nonnegative safe integer'],
+    ['1', '9007199254740992', 'must be a nonnegative safe integer'],
+    ['1', '8', 'Maestro matrix planned 7 flows; expected 8.'],
+  ]) {
+    const root = join(projectRoot, '.artifacts', `no-count-evidence-${process.pid}`);
+    const run = spawnSync(process.execPath, [join(projectRoot, 'scripts/e2e/run-maestro-matrix.mjs')], {
+      encoding: 'utf8', timeout: 5_000,
+      env: {
+        NFV_MAESTRO_DRY_RUN: dry, NFV_MAESTRO_EXPECTED_FLOW_COUNT: input,
+        NFV_MAESTRO_DEVICE_ID: 'no-device', NFV_MAESTRO_SCOPE: 'android-office-documents',
+        NFV_MAESTRO_FIXTURE_URI_ROOT: 'file:///test-only', NFV_MAESTRO_ARTIFACT_ROOT: root,
+      },
+    });
+    assert.notEqual(run.status, 0);
+    assert.ok(run.stderr.includes(diagnostic));
+    assert.ok(!run.stderr.includes('private-count-canary') && !run.stderr.includes('matrix executed'));
+    if (input !== '8') assert.equal(run.stdout, '');
+    assert.equal(existsSync(root), false);
+  }
+});
+
 test('keeps Android dry-run usable without an ADB contract', () => {
   const artifactRoot = join(
     projectRoot,
@@ -1047,8 +1071,16 @@ test('keeps Android dry-run usable without an ADB contract', () => {
         },
       }
     );
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.match(result.stdout, /Maestro matrix passed 7 flows/u);
+    assert.equal(result.status, 0, 'The offline plan should not require a driver.');
+    assert.ok(result.stdout.includes('password-word-document-rendering.yaml on dry-run-device'));
+    assert.ok(result.stdout.includes('Android Unicode accessibility E2E on dry-run-device'));
+    // Use boolean assertions so a failed redaction test cannot echo the very
+    // values it is meant to protect in the TAP diagnostics.
+    assert.ok(!/DOCUMENT_PASSWORD|file:\/\/\/dry-run-fixtures/u.test(result.stdout + result.stderr),
+      'Neither protected flow path should print its inputs.');
+    assert.ok(result.stdout.includes('Planned 7 flows') && !/matrix passed/iu.test(result.stdout),
+      'A dry run is a plan, not a device result.');
+    assert.equal(existsSync(artifactRoot), false, 'Planning must not create a device evidence root.');
   } finally {
     rmSync(artifactRoot, { force: true, recursive: true });
   }

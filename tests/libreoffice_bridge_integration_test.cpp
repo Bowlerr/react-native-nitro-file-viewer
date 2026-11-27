@@ -269,6 +269,98 @@ void requireEncryptedOpen(
               path.filename().string());
 }
 
+void requirePasswordAttemptIsolation(
+    Engine& engine,
+    const std::filesystem::path& fixtureDirectory) {
+  require(NFV_HOST_BRIDGE_USES_COKIT == 1,
+          "Password-attempt isolation requires the typed COKit runtime");
+  const auto ordinaryBytes = fileBytes(fixtureDirectory / "document-password.docx");
+  const auto unicodeBytes = fileBytes(
+      fixtureDirectory / "document-unicode-password.docx");
+  const auto workingDirectory = fixtureDirectory.parent_path() / "password-isolation";
+  std::filesystem::create_directories(workingDirectory);
+  const auto sameUrl = workingDirectory / "same-url.docx";
+  const auto firstUrl = workingDirectory / "first-url.docx";
+  const auto secondUrl = workingDirectory / "second-url.docx";
+  constexpr std::string_view ordinaryPassword = "nitro-viewer";
+  constexpr std::string_view unicodePassword = "nitro-文書-🔐";
+
+  const auto requireRejectedPassword = [&](const std::filesystem::path& path,
+                                           std::string_view password,
+                                           const char* caseName) {
+    auto rejected = engine.open({fileUrl(path), bytes(password)});
+    require(!rejected.ready() &&
+                rejected.error.code == ErrorCode::passwordRejected,
+            std::string("A prior open supplied the wrong password to ") + caseName);
+  };
+  const auto requireMissingPassword = [&](const std::filesystem::path& path,
+                                          const char* caseName) {
+    auto missing = engine.open({fileUrl(path), std::nullopt});
+    require(!missing.ready() &&
+                missing.error.code == ErrorCode::passwordRequired,
+            std::string("A prior open supplied a password to ") + caseName);
+  };
+
+  writeFile(sameUrl, ordinaryBytes);
+  requireOpen(engine, sameUrl, DocumentKind::text, bytes(ordinaryPassword), true);
+  requireRejectedPassword(sameUrl, unicodePassword, "same-URL first document");
+  writeFile(sameUrl, unicodeBytes);
+  requireRejectedPassword(sameUrl, ordinaryPassword, "same-URL replacement");
+  requireOpen(engine, sameUrl, DocumentKind::text, bytes(unicodePassword), true);
+  requireMissingPassword(sameUrl, "same-URL passwordless retry");
+  requireOpen(engine, sameUrl, DocumentKind::text, bytes(unicodePassword), true);
+
+  writeFile(firstUrl, ordinaryBytes);
+  writeFile(secondUrl, unicodeBytes);
+  requireOpen(engine, firstUrl, DocumentKind::text, bytes(ordinaryPassword), true);
+  requireRejectedPassword(secondUrl, ordinaryPassword, "different-URL document");
+  requireOpen(engine, secondUrl, DocumentKind::text, bytes(unicodePassword), true);
+  requireRejectedPassword(firstUrl, unicodePassword, "different-URL return");
+  requireMissingPassword(firstUrl, "different-URL passwordless retry");
+  requireOpen(engine, firstUrl, DocumentKind::text, bytes(ordinaryPassword), true);
+
+  require(fileBytes(sameUrl) == unicodeBytes &&
+              fileBytes(firstUrl) == ordinaryBytes &&
+              fileBytes(secondUrl) == unicodeBytes,
+          "Password-attempt isolation changed a test source file");
+  std::cout << "VERIFIED_PASSWORD_ATTEMPT_ISOLATION|same_url=6|different_url=6\n"
+            << std::flush;
+}
+
+void requireEncryptedSpreadsheetCellBudget(
+    Engine& engine,
+    const std::filesystem::path& fixtureDirectory) {
+  for (const auto* name : {"spreadsheet-password.xls", "spreadsheet-password.xlsx"}) {
+    const auto path = fixtureDirectory / name;
+    const auto originalBytes = fileBytes(path);
+
+    OpenRequest admitted{fileUrl(path), bytes("nitro-viewer")};
+    admitted.maxPopulatedCells = 1'000;
+    auto success = engine.open(std::move(admitted));
+    require(success.ready(),
+            "Authenticated spreadsheet open failed for " +
+                path.filename().string() + ": " + success.error.message);
+    require(success.document->info().kind == DocumentKind::spreadsheet,
+            "Authenticated spreadsheet kind changed for " +
+                path.filename().string());
+    success.document.reset();
+
+    OpenRequest rejected{fileUrl(path), bytes("nitro-viewer")};
+    rejected.maxPopulatedCells = 1;
+    auto failure = engine.open(std::move(rejected));
+    require(!failure.ready() &&
+                failure.error.code == ErrorCode::decryptedCellLimitExceeded,
+            "Authenticated spreadsheet cell limit was not enforced for " +
+                path.filename().string() + ": code " +
+                std::to_string(static_cast<int>(failure.error.code)) +
+                ", detail " + failure.error.message);
+    require(fileBytes(path) == originalBytes,
+            "Cell-budget test mutated source bytes for " +
+                path.filename().string());
+    std::cout << "VERIFIED_ENCRYPTED_CELL_BUDGET|" << name << '\n' << std::flush;
+  }
+}
+
 void requireNoLegacyPptTemporaryFiles(
     const std::filesystem::path& temporaryDirectory) {
   for (const auto& entry :
@@ -612,6 +704,25 @@ int main(int argc, char** argv) {
       std::_Exit(0);
     }
 
+    if (const char* scope = std::getenv("NFV_HOST_BRIDGE_SCOPE");
+        scope != nullptr &&
+        std::string_view(scope) == "encrypted-cell-budget") {
+      requireEncryptedSpreadsheetCellBudget(*engine, fixtureDirectory);
+      std::cout << "LibreOfficeKit bridge verified focused encrypted spreadsheet "
+                   "cell-budget rejection.\n"
+                << std::flush;
+      alarm(0);
+      std::_Exit(0);
+    }
+
+    if (const char* scope = std::getenv("NFV_HOST_BRIDGE_SCOPE");
+        scope != nullptr &&
+        std::string_view(scope) == "password-isolation") {
+      requirePasswordAttemptIsolation(*engine, fixtureDirectory);
+      alarm(0);
+      std::_Exit(0);
+    }
+
     requireRendererFixtureCoverage(fixtureDirectory);
     for (const auto& fixture : kUnencryptedFixtures) {
       const auto path = fixtureDirectory / fixture.name;
@@ -636,6 +747,9 @@ int main(int argc, char** argv) {
       const auto path = fixtureDirectory / fixture.name;
       requireEncryptedOpen(*engine, path, fixture.kind, fixture.password);
       std::cout << "VERIFIED|" << fixture.name << '\n' << std::flush;
+    }
+    if constexpr (NFV_HOST_BRIDGE_USES_COKIT == 1) {
+      requirePasswordAttemptIsolation(*engine, fixtureDirectory);
     }
 
     std::size_t externalEncryptedFixtureCount = 0U;

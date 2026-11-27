@@ -92,6 +92,7 @@ test('freezes the intentional public TypeScript export surface', () => {
     'ViewerOptions',
     'ViewerTheme',
     'WorksheetChangeEvent',
+    'ZoomChangeEvent',
     'normalizeOptions',
     'normalizeSource',
   ]);
@@ -194,9 +195,12 @@ test('freezes public options, metadata, capabilities, controls, and errors', () 
     'previousSlide',
     'providePassword',
     'reload',
+    'resetZoom',
     'retryPasswordPrompt',
     'search',
     'setZoom',
+    'zoomIn',
+    'zoomOut',
   ]);
   assert.deepEqual(stringLiteralUnion(checker, exports, 'ViewerErrorCode'), [
     'FILE_NOT_FOUND',

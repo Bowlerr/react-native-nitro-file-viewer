@@ -1,0 +1,208 @@
+import java.io.Closeable
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+/* PRODUCTION_TYPES */
+/* PRODUCTION_PROTOCOL */
+
+// Platform transport and JNI doubles only. Actual Native-document transaction,
+// in-process relay, worker handler, remote codec/cache methods are injected.
+object LibreOfficeNative {
+  var part = 2
+  var partCount = 8
+  var notes = false
+  var jump: Int? = null
+  var payload = byteArrayOf()
+  var pointerCalls = 0
+  var pointerPart = -1
+  var pointerNotes = false
+  var modeHook: (() -> Unit)? = null
+  var paintHook: (() -> Unit)? = null
+  fun nativeDocumentInfo(handle: Long) = longArrayOf(2, partCount.toLong(), 0, part.toLong(), 9600, 5400, 0)
+  fun nativeSetPart(handle: Long, value: Int) { part = value }
+  fun nativeSetPartMode(handle: Long, value: Boolean) { notes = value; modeHook?.invoke() }
+  fun nativeActivateLinkAt(handle: Long, x: Int, y: Int): ByteArray {
+    pointerCalls++
+    pointerPart = part
+    pointerNotes = notes
+    jump?.let { part = it }
+    return payload
+  }
+  fun nativeRenderTile(handle: Long, target: Int, pw: Int, ph: Int,
+                       x: Int, y: Int, w: Int, h: Int): Long {
+    paintHook?.invoke()
+    part = target
+    return 1
+  }
+  fun nativeDestroyDocument(handle: Long) = Unit
+  fun reset() {
+    part = 2; partCount = 8; notes = false; jump = null; payload = byteArrayOf()
+    pointerCalls = 0; pointerPart = -1; pointerNotes = false
+    modeHook = null; paintHook = null
+  }
+}
+internal class LibreOfficeEngine { fun releaseDocument() = Unit }
+internal class LibreOfficeTile(val handle: Long)
+internal class NativeDocumentProbe(private val engine: LibreOfficeEngine, private var handle: Long) : Closeable {
+  /* PRODUCTION_DOCUMENT_METHODS */
+}
+internal class BackendProbe(val document: NativeDocumentProbe) {
+  /* PRODUCTION_BACKEND_RELAY */
+}
+internal typealias LibreOfficeDocumentBackend = BackendProbe
+internal class Bundle {
+  private val values = mutableMapOf<String, Any?>()
+  fun putRaw(key: String, value: Any?) { values[key] = value }
+  fun get(key: String): Any? = values[key]
+  fun putInt(key: String, value: Int) { values[key] = value }
+  fun putLong(key: String, value: Long) { values[key] = value }
+  fun putBoolean(key: String, value: Boolean) { values[key] = value }
+  fun putString(key: String, value: String) { values[key] = value }
+  fun putByteArray(key: String, value: ByteArray) { values[key] = value }
+  fun putLongArray(key: String, value: LongArray) { values[key] = value }
+  fun containsKey(key: String) = values.containsKey(key)
+  fun getInt(key: String, default: Int = 0) = values[key] as? Int ?: default
+  fun getLong(key: String) = values[key] as? Long ?: 0L
+  fun getBoolean(key: String) = values[key] as? Boolean ?: false
+  fun getString(key: String) = values[key] as? String
+  fun getByteArray(key: String) = values[key] as? ByteArray
+  fun getLongArray(key: String) = values[key] as? LongArray
+}
+internal class Messenger { var result: Bundle? = null }
+class LibreOfficeWorkerProtocolException(message: String) : RuntimeException(message)
+internal class ServiceProbe(backend: BackendProbe) {
+  val sessions = mutableMapOf("owned-session" to backend)
+  var mutateReply: (Bundle) -> Unit = {}
+  fun send(callback: Messenger, result: Bundle) { mutateReply(result); callback.result = result }
+  /* PRODUCTION_WORKER_METHODS */
+}
+internal class RemoteProbe(private val service: ServiceProbe) {
+  private val processingTimeoutMilliseconds = 10_000L
+  private var documentInfo: LibreOfficeDocumentInfo? =
+    LibreOfficeDocumentInfo.fromNative(LibreOfficeNative.nativeDocumentInfo(1))
+  val operations = mutableListOf<Int>()
+  var mutateRequest: (Bundle) -> Unit = {}
+  fun sessionRequest(operation: Int, timeout: Long, populate: Bundle.() -> Unit): Bundle {
+    operations += operation
+    check(operation == LibreOfficeWorkerProtocol.ACTIVATE_LINK_ON_PART)
+    val request = Bundle().apply {
+      putString(LibreOfficeWorkerProtocol.SESSION_ID, "owned-session")
+      populate()
+      mutateRequest(this)
+    }
+    val callback = Messenger()
+    service.activateLinkOnPart(request, callback, 1L)
+    return checkNotNull(callback.result)
+  }
+  /* PRODUCTION_REMOTE_METHODS */
+}
+
+var assertions = 0
+fun verify(value: Boolean, message: String) { assertions++; check(value) { message } }
+internal fun remote(document: NativeDocumentProbe) = RemoteProbe(ServiceProbe(BackendProbe(document)))
+fun main() {
+  for (notes in listOf(false, true)) {
+    LibreOfficeNative.reset()
+    val document = NativeDocumentProbe(LibreOfficeEngine(), 1)
+    val client = remote(document)
+    LibreOfficeNative.part = 7 // Previously completed same-size thumbnail.
+    val result = client.activateLinkOnPart(500, 500, 2, notes)
+    verify(LibreOfficeNative.pointerPart == 2, "target is displayed slide3, not last-painted slide8")
+    verify(LibreOfficeNative.pointerNotes == notes, "original Notes/slide mode is bound")
+    verify(result.info.currentPart == 2, "worker returns actual post-hit part")
+    verify(client.info.currentPart == 2, "remote cache accepts authoritative reply")
+    verify(client.operations == listOf(18), "one composite IPC, not separate mode/part/hit calls")
+  }
+  run {
+    LibreOfficeNative.reset()
+    val document = NativeDocumentProbe(LibreOfficeEngine(), 1)
+    val client = remote(document)
+    LibreOfficeNative.jump = 0
+    val result = client.activateLinkOnPart(500, 500, 7, false)
+    verify(result.payload.isEmpty(), "internal jump need not emit external URI")
+    verify(result.info.currentPart == 0 && client.info.currentPart == 0,
+           "internal backlink returned and cached, not old pre-hit metadata")
+    verify(LibreOfficeNative.part == 0, "no restoration over genuine internal jump")
+  }
+  run {
+    LibreOfficeNative.reset()
+    val document = NativeDocumentProbe(LibreOfficeEngine(), 1)
+    val client = remote(document)
+    val attempt = CountDownLatch(1)
+    val entered = CountDownLatch(1)
+    val releasePainter = CountDownLatch(1)
+    val blockedInsideTransaction = AtomicBoolean(false)
+    LibreOfficeNative.paintHook = { entered.countDown() }
+    val painter = thread(start = true) {
+      check(releasePainter.await(2, TimeUnit.SECONDS))
+      attempt.countDown()
+      document.renderTile(7, 2, 2, 0, 0, 100, 100)
+    }
+    LibreOfficeNative.modeHook = {
+      releasePainter.countDown()
+      check(attempt.await(2, TimeUnit.SECONDS))
+      blockedInsideTransaction.set(!entered.await(100, TimeUnit.MILLISECONDS))
+    }
+    val result = client.activateLinkOnPart(500, 500, 2, false)
+    painter.join(2_000)
+    verify(!painter.isAlive, "contending thumbnail completes after transaction")
+    verify(blockedInsideTransaction.get(), "actual renderTile monitor cannot interleave binding and hit")
+    verify(LibreOfficeNative.pointerPart == 2 && result.info.currentPart == 2,
+           "pointer and authoritative snapshot precede contending thumbnail")
+    verify(LibreOfficeNative.part == 7 && client.info.currentPart == 2,
+           "later native thumbnail cannot replace already returned hit metadata")
+  }
+  run {
+    LibreOfficeNative.reset()
+    val document = NativeDocumentProbe(LibreOfficeEngine(), 1)
+    document.close()
+    verify(runCatching { remote(document).activateLinkOnPart(1, 1, 2, false) }.isFailure,
+           "closed native handle refuses composite hit")
+    verify(LibreOfficeNative.pointerCalls == 0, "closed handle sends no pointer")
+  }
+  run {
+    LibreOfficeNative.reset()
+    val client = remote(NativeDocumentProbe(LibreOfficeEngine(), 1))
+    LibreOfficeNative.payload = ByteArray(LibreOfficeWorkerProtocol.MAXIMUM_HYPERLINK_BYTES + 1)
+    verify(runCatching { client.activateLinkOnPart(1, 1, 2, false) }.isFailure,
+           "worker rejects oversized hyperlink reply")
+  }
+  for (corruptInfo in listOf(
+    longArrayOf(0, 2, 0, 1, 7200, 4000, 0),
+    longArrayOf(2, 3, 0, 1, 7200, 4000, 0)
+  )) {
+    LibreOfficeNative.reset()
+    LibreOfficeNative.part = 0
+    LibreOfficeNative.partCount = 2
+    val service = ServiceProbe(BackendProbe(NativeDocumentProbe(LibreOfficeEngine(), 1)))
+    val client = RemoteProbe(service)
+    val opened = client.info
+    service.mutateReply = { it.putLongArray(LibreOfficeWorkerProtocol.INFO, corruptInfo) }
+    verify(runCatching { client.activateLinkOnPart(1, 1, 0, false) }.isFailure,
+           "internally valid reply cannot change opened kind or part count")
+    verify(client.info == opened, "identity mismatch cannot poison remote metadata cache")
+  }
+  run {
+    LibreOfficeNative.reset()
+    val client = remote(NativeDocumentProbe(LibreOfficeEngine(), 1))
+    val opened = client.info
+    LibreOfficeNative.payload = byteArrayOf(0xc3.toByte(), 0x28)
+    verify(runCatching { client.activateLinkOnPart(1, 1, 2, false) }.isFailure,
+           "nonempty malformed UTF8 is not a legitimate no-URI reply")
+    verify(client.info == opened, "malformed transport cannot update metadata cache")
+  }
+  for (invalidNotes in listOf(null, "false", 0)) {
+    LibreOfficeNative.reset()
+    val client = remote(NativeDocumentProbe(LibreOfficeEngine(), 1))
+    client.mutateRequest = { it.putRaw(LibreOfficeWorkerProtocol.NOTES_MODE, invalidNotes) }
+    verify(runCatching { client.activateLinkOnPart(1, 1, 2, false) }.isFailure,
+           "null/mistyped Notes flag cannot default to standard mode")
+    verify(LibreOfficeNative.pointerCalls == 0, "invalid Notes type is rejected before native pointer")
+  }
+  println("ANDROID_BOUND_LINK assertions=$assertions failures=0")
+}

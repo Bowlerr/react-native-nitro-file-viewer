@@ -14,7 +14,12 @@ const NAMES = [APP, WORKER, DRIVER, `${DRIVER}.test`];
 const SECRET = 'do-not-retain-password-文書-🔐';
 const URI = 'content://private/report-with-sensitive-title';
 const NOW = 1_788_816_000_000;
+const NONCE = 'a'.repeat(32);
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+const workerLine = ({ event = 'client_kill_intent', emitterPid = 101,
+  workerPid = 102, clientPid = 101, backendId = 7, operation = 1,
+  requestId = 9, elapsedMs = 12345 } = {}) =>
+  `1788816000.123 ${emitterPid} ${emitterPid} I NFVWorkerExit: v=1 event=${event} workerPid=${workerPid} clientPid=${clientPid} backendId=${backendId} operation=${operation} requestId=${requestId} elapsedMs=${elapsedMs}\n`;
 function metadata(pid) {
   const fields = ['S', '1', ...Array(17).fill('0'), '987654321'];
   return `${pid} (${SECRET}) ${fields.join(' ')}\nName:\t${SECRET}\nPid:\t${pid}\nUid:\t10123\t10123\t10123\t10123\n`;
@@ -55,6 +60,7 @@ function fixture({
         : { status: 1, stdout: '', stderr: '' };
     if (args[1] === 'cat') return ok(metadata(Number(args[2].split('/')[2])));
     if (args[0] === 'logcat') {
+      if (args.includes('main')) return ok('');
       const pid = args[args.indexOf('--pid') + 1];
       return ok(
         `1788816000.123 ${pid} ${pid} E AndroidRuntime: FATAL EXCEPTION: ${SECRET} ${URI}\n`
@@ -78,6 +84,238 @@ function capture(fake = fixture(), options = {}) {
     ...options,
   });
 }
+
+function clockFixture(clockOutputs = ['1788816000+0000\n', '1788816000+0000\n'], options = {}) {
+  let clockIndex = 0;
+  return fixture({
+    ...options,
+    override(args, queryOptions, count) {
+      if (args[1] === 'date') return ok(clockOutputs[clockIndex++]);
+      return options.override?.(args, queryOptions, count);
+    },
+  });
+}
+
+test('v4 brackets the selected session with two sanitized clock probes', () => {
+  const fake = clockFixture();
+  const result = capture(fake, { phase: 'before-maestro', attemptNonce: NONCE });
+  assert.equal(result.schemaVersion, 4);
+  assert.equal(result.captureComplete, true);
+  assert.equal(result.commandCount, fake.calls.length);
+  assert.equal(fake.calls[0].args.join(' '), 'shell date +%s%z');
+  assert.equal(fake.calls.at(-1).args.join(' '), 'shell date +%s%z');
+  assert.equal(result.clockCalibration.status, 'ok');
+  assert.deepEqual(
+    [result.clockCalibration.offsetMinMs, result.clockCalibration.offsetMaxMs],
+    [0, 999]
+  );
+  assert.equal(result.clockCalibration.timezoneOffsetMinutes, 0);
+  assert.equal(JSON.stringify(result).includes(SECRET), false);
+  assert.equal(JSON.stringify(result).includes(URI), false);
+});
+
+for (const [name, outputs] of [
+  ['malformed', [SECRET, '1788816000+0000\n']],
+  ['timezone change', ['1788816000+0000\n', '1788816000+0100\n']],
+  ['offset disagreement', ['1788816000+0000\n', '1788816002+0000\n']],
+]) {
+  test(`v3 fails closed on ${name}`, () => {
+    const result = capture(clockFixture(outputs), {
+      phase: 'before-maestro',
+      attemptNonce: NONCE,
+    });
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.clockCalibration.status, 'unusable');
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+  });
+}
+
+for (const [name, command] of [
+  ['nonzero', { status: 1, stdout: '', stderr: SECRET }],
+  [
+    'truncated',
+    { status: 0, stdout: '1788816000+0000\n'.repeat(5_000), stderr: '' },
+  ],
+]) {
+  test(`v3 rejects ${name} date output without retaining it`, () => {
+    const fake = fixture({
+      override(args) {
+        if (args[1] === 'date') return command;
+      },
+    });
+    const result = capture(fake, {
+      phase: 'before-maestro',
+      attemptNonce: NONCE,
+    });
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.clockCalibration.status, 'unusable');
+    assert.equal(result.clockCalibration.samples[0].status, 'command-failed');
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+  });
+}
+
+test('v3 rejects a wall jump and excessive clock RTT without retaining output', () => {
+  let wallCalls = 0;
+  const wall = capture(clockFixture(), {
+    phase: 'before-maestro',
+    attemptNonce: NONCE,
+    now: () => NOW + (wallCalls++ >= 2 ? 1_000 : 0),
+  });
+  assert.equal(wall.clockCalibration.samples[0].status, 'wall-jump');
+  assert.equal(wall.captureComplete, false);
+  let monotonic = 0;
+  const slow = capture(clockFixture(), {
+    phase: 'before-maestro',
+    attemptNonce: NONCE,
+    monotonicNow: () => (monotonic += 400),
+  });
+  assert.equal(slow.clockCalibration.samples[0].status, 'rtt-exceeded');
+  assert.equal(slow.captureComplete, false);
+});
+
+test('v3 binds prior PID to UID and process start ticks, not PID alone', () => {
+  const fake = clockFixture(undefined, { pids: { [WORKER]: 102 } });
+  const before = capture(fake, { phase: 'before-maestro', attemptNonce: NONCE });
+  const after = capture(clockFixture(undefined, { pids: { [WORKER]: 102 } }), {
+    attemptNonce: NONCE,
+    previousSnapshot: before,
+  });
+  assert.equal(after.previousSnapshotStatus, 'accepted');
+  assert.equal(after.processes[1].identityComparison, 'same-process');
+  const changed = structuredClone(before);
+  changed.processes[1].metadata.startTicks = '987654322';
+  const reused = capture(clockFixture(undefined, { pids: { [WORKER]: 102 } }), {
+    attemptNonce: NONCE,
+    previousSnapshot: changed,
+  });
+  assert.equal(reused.processes[1].identityComparison, 'pid-reused');
+  changed.attemptNonce = 'b'.repeat(32);
+  const rejected = capture(clockFixture(undefined, { pids: { [WORKER]: 102 } }), {
+    attemptNonce: NONCE,
+    previousSnapshot: changed,
+  });
+  assert.equal(rejected.previousSnapshotStatus, 'rejected');
+  assert.equal(rejected.captureComplete, false);
+});
+
+test('v4 stays within 23 selected commands, 18 seconds, and 64 KiB streams', () => {
+  const pids = Object.fromEntries(NAMES.map((name, index) => [name, index + 101]));
+  const before = capture(clockFixture(undefined, { pids }), {
+    phase: 'before-maestro',
+    attemptNonce: NONCE,
+  });
+  const previous = structuredClone(before);
+  previous.processes.forEach((process, index) => {
+    process.pid = index + 201;
+    process.metadata.pid = index + 201;
+  });
+  const fake = clockFixture(undefined, { pids });
+  const result = capture(fake, { attemptNonce: NONCE, previousSnapshot: previous });
+  assert.equal(result.commandCount, LIMITS.maximumCommands);
+  assert.equal(LIMITS.maximumCommands, 23);
+  assert.equal(LIMITS.captureTimeoutMs, 18_000);
+  assert(fake.calls.every(({ options }) =>
+    options.timeout <= 750 && options.maxBuffer === 64 * 1024
+  ));
+  assert.equal(fake.calls.at(-2).args.join(' '),
+    'logcat -d -b main -v epoch -t 128 NFVWorkerExit:I *:S');
+});
+
+test('v2 retains its 17-second query envelope without a main-buffer read', () => {
+  let calls = 0;
+  let first = true;
+  const result = capture(fixture(), {
+    monotonicNow: () => first ? (first = false, 0) : 17_000,
+    runSelectedAdb() { calls += 1; return ok(); },
+  });
+  assert.equal(result.schemaVersion, 2);
+  assert.equal(result.commandCount, 0);
+  assert.equal(calls, 0);
+  assert.equal(result.budgetExhausted, true);
+  assert.equal(Object.hasOwn(result, 'workerLog'), false);
+});
+
+test('v4 retains typed client and worker lifecycle markers without raw text', () => {
+  const events = [
+    workerLine(),
+    workerLine({ event: 'worker_open_start', emitterPid: 102 }),
+    workerLine({ event: 'worker_open_complete', emitterPid: 102 }),
+    workerLine({ event: 'worker_close_start', emitterPid: 102, operation: 11 }),
+    workerLine({ event: 'worker_close_complete', emitterPid: 102, operation: 11 }),
+    workerLine({ event: 'service_create', emitterPid: 102, clientPid: 0,
+      backendId: 0, operation: 0, requestId: 0 }),
+    workerLine({ event: 'service_kill_intent', emitterPid: 102, clientPid: 0,
+      backendId: 0, operation: 0, requestId: 0 }),
+    workerLine({ event: 'client_kill_intent', operation: 0, requestId: 0 }),
+    ...['client_disconnect', 'client_binding_died', 'client_close',
+      'client_unbind'].map((event) => workerLine({
+        event, operation: 0, requestId: 0,
+      })),
+    workerLine({ event: 'client_timeout' }),
+    workerLine({ event: 'client_timeout', operation: 1, requestId: 0 }),
+  ].join('');
+  const fake = clockFixture(undefined, {
+    override(args) {
+      if (args.includes('main')) return ok(events);
+    },
+  });
+  const result = capture(fake, { attemptNonce: NONCE });
+  assert.equal(result.captureComplete, true);
+  assert.equal(result.workerLog.status, 'ok');
+  assert.equal(result.workerLog.observation.observedMarkerCount, 14);
+  assert.equal(result.workerLog.observation.observedMarkers[0].emitterIdentity.status,
+    'current-candidate');
+  assert.equal(result.workerLog.observation.observedMarkers[0].emitterIdentity.uid,
+    10123);
+  assert.equal(result.workerLog.observation.observedMarkers[0].timestampEpochMillis,
+    NOW + 123);
+  assert.equal(result.coverage.workerMainBufferRecordsAreNotAttemptAttributed,
+    true);
+  assert.equal(JSON.stringify(result).includes(SECRET), false);
+  assert.equal(JSON.stringify(result).includes(URI), false);
+});
+
+test('v4 malformed or spoofed worker lines never become complete zero-event evidence', () => {
+  for (const output of [
+    workerLine({ emitterPid: 888 }),
+    workerLine().replace('backendId=7', 'backendId=7 extra=' + SECRET),
+    workerLine().replace('requestId=9', 'requestId=-1'),
+    workerLine().replace('event=client_kill_intent', 'event=client_unknown'),
+    workerLine({ event: 'client_close' }),
+    workerLine({ event: 'client_timeout', operation: 18 }),
+    workerLine({ event: 'client_timeout', operation: 2, requestId: 0 }),
+    workerLine({ event: 'client_kill_intent', workerPid: 0 }),
+    workerLine().replace(' 101 I ', ' 9999999 I '),
+    workerLine() + SECRET + '\n',
+  ]) {
+    const result = capture(clockFixture(undefined, {
+      override(args) { if (args.includes('main')) return ok(output); },
+    }), { attemptNonce: NONCE });
+    assert.equal(result.captureComplete, false);
+    assert.equal(result.workerLog.status, 'incomplete');
+    assert.equal(result.workerLog.observation.observedMarkerCount, null);
+    assert.equal(JSON.stringify(result).includes(SECRET), false);
+  }
+});
+
+test('v4 bounds main-buffer lines and stream failures independently of crash logs', () => {
+  const limited = capture(clockFixture(undefined, {
+    override(args) {
+      if (args.includes('main')) return ok(workerLine().repeat(128));
+    },
+  }), { attemptNonce: NONCE });
+  assert.equal(limited.workerLog.observation.observedMarkers.length, 128);
+  assert.equal(limited.workerLog.observation.observedMarkerCount, null);
+  assert.equal(limited.captureComplete, false);
+  const truncated = capture(clockFixture(undefined, {
+    override(args) {
+      if (args.includes('main')) return ok(SECRET.repeat(20_000));
+    },
+  }), { attemptNonce: NONCE });
+  assert.equal(truncated.workerLog.status, 'truncated');
+  assert.equal(truncated.workerLog.observation, null);
+  assert.equal(JSON.stringify(truncated).includes(SECRET), false);
+});
 
 test('captures sanitized bounded process, launch, crash and historical ANR observations', () => {
   const fake = fixture();
@@ -903,7 +1141,7 @@ test('aggregate time budget prevents further callback calls and records incomple
   const fake = fixture();
   let ticks = 0;
   const result = capture(fake, {
-    now: () => NOW + ticks++ * LIMITS.captureTimeoutMs,
+    monotonicNow: () => ticks++ * LIMITS.captureTimeoutMs,
   });
   assert.equal(fake.calls.length, 0);
   assert.equal(result.captureComplete, false);

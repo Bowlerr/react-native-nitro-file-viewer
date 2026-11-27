@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { createRuntimeBom } from '../scripts/libreoffice/generate-runtime-sbom.mjs';
+import { simulatorPathMapMetadata } from '../tools/libreoffice/ios-simulator-build-path-map.mjs';
 import {
   writeIosSourceLinkFixture,
   writeSourceLinkFixture,
@@ -86,6 +87,250 @@ function writeCommonRuntime(root, extraMetadata = '') {
     write(join(root, 'notices', `LibreOffice-${name}`), name);
   }
 }
+
+function writeSimulatorRuntimeFixture(root, overrides = {}) {
+  const metadata = {
+    IOS_COMPAT_PATCH_SHA256: pinnedMetadata().IOS_COMPAT_PATCH_SHA256,
+    ENGINE_DEBUG_SYMBOLS: 'stripped',
+    PLATFORM: 'ios-simulator-arm64',
+    RUNTIME_VARIANT: 'ios-simulator-arm64',
+    MACH_O_PLATFORM: 'IOSSIMULATOR',
+    MINIMUM_OS: '14.5',
+    SDK: '26.0',
+    STATIC_INPUT_PLATFORM_REPORT_SHA256: 'a'.repeat(64),
+    ...simulatorPathMapMetadata(),
+    ...overrides,
+  };
+  writeCommonRuntime(
+    root,
+    Object.entries(metadata)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')
+  );
+  write(join(root, 'libraries/lib00001-fixture.a'), 'synthetic archive');
+  write(
+    join(root, 'ios-all-static-libs.list'),
+    'libraries/lib00001-fixture.a\n'
+  );
+  writeIosSourceLinkFixture(root);
+}
+
+function runtimeBom(root) {
+  return createRuntimeBom({
+    platform: 'ios',
+    runtimeDirectory: root,
+    timestamp: '2026-08-11T00:00:00.000Z',
+  });
+}
+
+test('Simulator runtime BOM carries its exact platform and provenance without relabelling source-link evidence', async (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'nitro-runtime-sbom-simulator-'));
+  context.after(() => rmSync(root, { force: true, recursive: true }));
+  writeSimulatorRuntimeFixture(root);
+  const sourceLinkPath = join(root, 'source-link/ios-arm64.cdx.json');
+  const sourceLinkBefore = readFileSync(sourceLinkPath);
+  const first = await runtimeBom(root);
+  assert.deepEqual(await runtimeBom(root), first);
+  assert.equal(first.platformIdentity, 'ios-simulator-arm64');
+  assert.match(
+    first.bom.metadata.component['bom-ref'],
+    /^runtime:libreoffice:ios-simulator-arm64:/u
+  );
+  assert.ok(
+    first.bom.components.every((component) =>
+      component['bom-ref'].startsWith('runtime-file:ios-simulator-arm64:')
+    )
+  );
+  const properties = new Map(
+    first.bom.metadata.component.properties.map(({ name, value }) => [
+      name,
+      value,
+    ])
+  );
+  for (const [name, value] of [
+    ['platform', 'ios-simulator-arm64'],
+    ['ios-runtime-variant', 'ios-simulator-arm64'],
+    ['ios-mach-o-platform', 'IOSSIMULATOR'],
+    ['ios-minimum-os', '14.5'],
+    ['ios-sdk-version', '26.0'],
+    ['ios-static-input-platform-report-sha256', 'a'.repeat(64)],
+    ['ios-source-link-platform-label', 'ios-arm64'],
+    ...Object.entries(simulatorPathMapMetadata()).map(([key, value]) => [
+      `ios-${key.toLowerCase().replace('ios_simulator_', '').replaceAll('_', '-')}`,
+      value,
+    ]),
+  ]) {
+    assert.equal(properties.get(`nitro-file-viewer:${name}`), value);
+  }
+  assert.deepEqual(readFileSync(sourceLinkPath), sourceLinkBefore);
+});
+
+test('explicit arm64 device identity retains the legacy device BOM platform', async (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'nitro-runtime-sbom-device-'));
+  context.after(() => rmSync(root, { force: true, recursive: true }));
+  writeSimulatorRuntimeFixture(root, {
+    PLATFORM: 'ios-arm64',
+    RUNTIME_VARIANT: 'ios-device-arm64',
+    MACH_O_PLATFORM: 'IOS',
+    MINIMUM_OS: undefined,
+    SDK: undefined,
+    STATIC_INPUT_PLATFORM_REPORT_SHA256: undefined,
+    ...Object.fromEntries(
+      Object.keys(simulatorPathMapMetadata()).map((key) => [key, undefined])
+    ),
+  });
+  const result = await runtimeBom(root);
+  assert.equal(result.platformIdentity, 'ios-arm64');
+  assert.ok(
+    !result.bom.metadata.component.properties.some(
+      ({ name }) =>
+        name === 'nitro-file-viewer:ios-static-input-platform-report-sha256'
+    )
+  );
+});
+
+test('runtime BOM rejects missing, mixed or malformed Simulator identity and provenance', async (context) => {
+  const cases = [
+    ['missing platform', { PLATFORM: undefined }, /PLATFORM/u],
+    ['unknown platform', { PLATFORM: 'ios-simulator-x86_64' }, /PLATFORM/u],
+    [
+      'missing variant',
+      { RUNTIME_VARIANT: undefined },
+      /inconsistent device\/Simulator identity/u,
+    ],
+    [
+      'device variant',
+      { RUNTIME_VARIANT: 'ios-device-arm64' },
+      /inconsistent device\/Simulator identity/u,
+    ],
+    [
+      'missing Mach-O platform',
+      { MACH_O_PLATFORM: undefined },
+      /inconsistent device\/Simulator identity/u,
+    ],
+    [
+      'device Mach-O platform',
+      { MACH_O_PLATFORM: 'IOS' },
+      /inconsistent device\/Simulator identity/u,
+    ],
+    [
+      'missing minimum OS',
+      { MINIMUM_OS: undefined },
+      /pinned platform provenance/u,
+    ],
+    ['empty minimum OS', { MINIMUM_OS: '' }, /pinned platform provenance/u],
+    ['wrong minimum OS', { MINIMUM_OS: '14.6' }, /invalid MINIMUM_OS/u],
+    ['malformed minimum OS', { MINIMUM_OS: '14.5.0' }, /invalid MINIMUM_OS/u],
+    ['missing SDK', { SDK: undefined }, /pinned platform provenance/u],
+    ['empty SDK', { SDK: '' }, /pinned platform provenance/u],
+    ['wrong SDK', { SDK: '25.0' }, /pinned platform provenance/u],
+    ['malformed SDK', { SDK: '26.0.0' }, /pinned platform provenance/u],
+    [
+      'missing report',
+      { STATIC_INPUT_PLATFORM_REPORT_SHA256: undefined },
+      /pinned platform provenance/u,
+    ],
+    [
+      'short report hash',
+      { STATIC_INPUT_PLATFORM_REPORT_SHA256: 'a'.repeat(63) },
+      /pinned platform provenance/u,
+    ],
+    [
+      'nonhex report hash',
+      { STATIC_INPUT_PLATFORM_REPORT_SHA256: 'g'.repeat(64) },
+      /pinned platform provenance/u,
+    ],
+    [
+      'uppercase report hash',
+      { STATIC_INPUT_PLATFORM_REPORT_SHA256: 'A'.repeat(64) },
+      /pinned platform provenance/u,
+    ],
+    [
+      'device platform with Simulator fields',
+      { PLATFORM: 'ios-arm64' },
+      /inconsistent device\/Simulator identity/u,
+    ],
+    [
+      'device pair with Simulator report',
+      {
+        PLATFORM: 'ios-arm64',
+        RUNTIME_VARIANT: 'ios-device-arm64',
+        MACH_O_PLATFORM: 'IOS',
+      },
+      /must not declare Simulator report/u,
+    ],
+    [
+      'invalid debug-symbol policy',
+      { ENGINE_DEBUG_SYMBOLS: 'unknown' },
+      /invalid ENGINE_DEBUG_SYMBOLS/u,
+    ],
+    [
+      'device pair with Simulator path-map provenance',
+      {
+        PLATFORM: 'ios-arm64',
+        RUNTIME_VARIANT: 'ios-device-arm64',
+        MACH_O_PLATFORM: 'IOS',
+        STATIC_INPUT_PLATFORM_REPORT_SHA256: undefined,
+      },
+      /device runtime must not declare Simulator path-map provenance/u,
+    ],
+    [
+      'stale compatibility pin',
+      { IOS_COMPAT_PATCH_SHA256: '0'.repeat(64) },
+      /compatibility patch does not match/u,
+    ],
+    ...Object.keys(simulatorPathMapMetadata()).flatMap((key) => [
+      [
+        `missing ${key}`,
+        { [key]: undefined },
+        /Simulator path-map provenance mismatch/u,
+      ],
+      [
+        `stale ${key}`,
+        { [key]: '0'.repeat(64) },
+        /Simulator path-map provenance mismatch/u,
+      ],
+    ]),
+  ];
+  for (const [name, overrides, expectedError] of cases) {
+    await context.test(name, async (fixture) => {
+      const root = mkdtempSync(
+        join(tmpdir(), 'nitro-runtime-sbom-invalid-ios-')
+      );
+      fixture.after(() => rmSync(root, { force: true, recursive: true }));
+      writeSimulatorRuntimeFixture(root, overrides);
+      await assert.rejects(runtimeBom(root), expectedError);
+    });
+  }
+});
+
+test('Simulator support preserves exact inventory and source-link content validation', async (context) => {
+  for (const mutation of [
+    'unlisted archive',
+    'changed linked archive',
+    'missing notice',
+  ]) {
+    await context.test(mutation, async (fixture) => {
+      const root = mkdtempSync(
+        join(tmpdir(), 'nitro-runtime-sbom-ios-integrity-')
+      );
+      fixture.after(() => rmSync(root, { force: true, recursive: true }));
+      writeSimulatorRuntimeFixture(root);
+      if (mutation === 'unlisted archive') {
+        write(join(root, 'libraries/unlisted.a'), 'unlisted');
+      } else if (mutation === 'changed linked archive') {
+        write(
+          join(root, 'libraries/lib00001-fixture.a'),
+          'changed after source-link proof'
+        );
+      } else {
+        rmSync(join(root, 'notices/LibreOffice-NOTICE.txt'));
+      }
+      await assert.rejects(runtimeBom(root));
+    });
+  }
+});
 
 test('runtime SBOM inventories and hashes every iOS file deterministically', async (context) => {
   const root = mkdtempSync(join(tmpdir(), 'nitro-runtime-sbom-ios-'));

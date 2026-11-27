@@ -157,6 +157,57 @@ const deliveryFunction = declaration(
   'deliverExactFixtureURI function'
 );
 
+test('hidden worksheet completion follows the two bodies and same-app return', () => {
+  const flow = declaration(
+    uiTestSource,
+    /func testHiddenWorksheetFixture\(\) throws/u,
+    'hidden worksheet test'
+  );
+  const completed = uniqueMatch(
+    flow,
+    /markFixtureCompleted\("spreadsheet-hidden\.xlsx"\)/u,
+    'hidden fixture completion'
+  );
+  assert.equal(
+    flow.slice(completed.index + completed[0].length).trim(),
+    '}',
+    'completion must be the last action'
+  );
+  const ordered = [
+    'try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-first")',
+    'try navigate("worksheet-second-button", to: "Data 2026", direction: .left)',
+    'try verifyBody("Date", visit: "data-hidden")',
+    'try navigate("worksheet-first-button", to: "Summary", direction: .right)',
+    'try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-return")',
+  ];
+  let tail = flow.slice(0, completed.index);
+  for (const step of ordered) {
+    const at = tail.indexOf(step);
+    assert.notEqual(at, -1, step);
+    tail = tail.slice(at + step.length);
+  }
+  assert.match(flow, /cell-a1-button/u);
+  assert.ok(flow.includes('try requireStatus("A1: \\(value)")'));
+  assert.match(flow, /XCTAttachment\(screenshot: viewport\.screenshot\(\)\)/u);
+  assert.ok(flow.includes('image.lifetime = .keepAlways'));
+  assert.ok(
+    flow.includes(
+      'app.state != .runningForeground || renderFailure.exists || (match.exists && viewport.exists)'
+    ),
+    'a worksheet label can arrive before the first tile marks its viewport rendered'
+  );
+  assert.ok(
+    flow.includes(
+      'app.state == .runningForeground && viewport.exists && !renderFailure.exists'
+    )
+  );
+  assert.match(
+    flow,
+    /try requireLiveViewport\(\)\s+try XCTUnwrap\(button\.isHittable && button\.isEnabled/u
+  );
+  assert.doesNotMatch(flow, /app\.(?:launch|activate)\(\)/u);
+});
+
 test('fixture URI delivery has bounded, fail-closed source semantics', () => {
   assert.match(
     deliveryFunction,

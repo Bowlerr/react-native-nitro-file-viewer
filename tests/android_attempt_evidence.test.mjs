@@ -19,7 +19,10 @@ import {
   verifyAndroidAttemptEvidence,
   writeAndroidAttemptEvidence,
 } from '../scripts/e2e/android-attempt-evidence.mjs';
-import { captureAndroidAttemptDiagnostics } from '../scripts/e2e/android-attempt-diagnostics.mjs';
+import {
+  ANDROID_ATTEMPT_DIAGNOSTIC_LIMITS,
+  captureAndroidAttemptDiagnostics,
+} from '../scripts/e2e/android-attempt-diagnostics.mjs';
 
 const SCOPE = 'android-office-documents';
 const FLOWS = [
@@ -39,6 +42,7 @@ const OUTPUTS = [
   'attempt-evidence-sha256.txt',
   'attempt-evidence.env',
 ];
+const V3_NONCE = 'c'.repeat(32);
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const cli = resolve(
   import.meta.dirname,
@@ -142,6 +146,192 @@ function upgradeSnapshot(item, mutate = () => {}) {
   }));
   mutate(value);
   writeJson(item.root, path, value);
+}
+function upgradeAttemptToV4(item) {
+  const record = item.records[0];
+  let previousSnapshot = null;
+  for (const [key, phase] of Object.entries(PHASES)) {
+    const snapshot = captureAndroidAttemptDiagnostics({
+      phase,
+      attempt: 1,
+      attemptNonce: V3_NONCE,
+      previousSnapshot: phase === 'after-maestro' ? previousSnapshot : null,
+      maestroResult:
+        phase === 'after-maestro'
+          ? { status: 0, durationMs: 1234 }
+          : null,
+      now: () => 1_788_816_000_000,
+      runSelectedAdb(args) {
+        if (args[1] === 'date')
+          return { status: 0, stdout: '1788816000+0000\n', stderr: '' };
+        if (args[1] === 'pidof')
+          return { status: 1, stdout: '', stderr: '' };
+        if (args[0] === 'logcat')
+          return { status: 0, stdout: '', stderr: '' };
+        if (args[3] === 'activities')
+          return {
+            status: 0,
+            stderr: '',
+            stdout: 'ACTIVITY MANAGER ACTIVITIES\n',
+          };
+        assert.equal(args[3], 'exit-info');
+        return {
+          status: 0,
+          stderr: '',
+          stdout: `ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\nLast Timestamp of Persistence Into Persistent Storage: 2026-09-14 10:20:30.000\n  package: ${args[4]}\n`,
+        };
+      },
+    });
+    assert.equal(snapshot.schemaVersion, 4);
+    assert.equal(snapshot.captureComplete, true);
+    writeJson(item.root, record.snapshots[key], snapshot);
+    if (phase === 'before-maestro') previousSnapshot = snapshot;
+  }
+  return record;
+}
+
+test('binds v4 clock, worker log and attempt nonce while replaying historical v1/v2', (t) => {
+  const item = fixture(t);
+  upgradeAttemptToV4(item);
+  const result = save(item);
+  assert.equal(
+    verifyAndroidAttemptEvidence(item.root, SCOPE, result.summarySha256).passed,
+    true
+  );
+});
+
+test('still replays exact historical v3 snapshots without v4 worker fields', (t) => {
+  const item = fixture(t);
+  const record = upgradeAttemptToV4(item);
+  for (const path of Object.values(record.snapshots)) {
+    const snapshot = readJson(item.root, path);
+    snapshot.schemaVersion = 3;
+    delete snapshot.workerLog;
+    delete snapshot.coverage.workerMainBufferRecordsAreNotAttemptAttributed;
+    snapshot.inputs = snapshot.inputs.filter((input) => input.kind !== 'worker-log');
+    snapshot.commandCount = snapshot.inputs.length;
+    writeJson(item.root, path, snapshot);
+  }
+  const result = save(item);
+  assert.equal(verifyAndroidAttemptEvidence(item.root, SCOPE,
+    result.summarySha256).passed, true);
+});
+
+function addWorkerMarker(snapshot) {
+  snapshot.workerLog.observation.observedMarkers.push({
+    event: 'client_kill_intent',
+    timestampEpochMillis: 1_788_816_000_123,
+    emitterPid: 101,
+    workerPid: 102,
+    clientPid: 101,
+    backendId: 7,
+    operation: 1,
+    requestId: 9,
+    elapsedMs: 12_345,
+    emitterIdentity: { status: 'unobserved', uid: null, startTicks: null },
+  });
+  snapshot.workerLog.observation.observedMarkerCount = 1;
+}
+
+test('v4 replays bounded markers without claiming kill delivery or attempt cause', (t) => {
+  const item = fixture(t);
+  const record = upgradeAttemptToV4(item);
+  const path = record.snapshots.afterMaestro;
+  const snapshot = readJson(item.root, path);
+  addWorkerMarker(snapshot);
+  writeJson(item.root, path, snapshot);
+  const result = save(item);
+  assert.equal(verifyAndroidAttemptEvidence(item.root, SCOPE,
+    result.summarySha256).passed, true);
+  assert.equal(JSON.stringify(result).includes('kill-cause'), false);
+});
+
+test('v4 replays an incomplete budget-exhausted optional snapshot as unknown', (t) => {
+  const item = fixture(t);
+  const record = upgradeAttemptToV4(item);
+  const snapshot = captureAndroidAttemptDiagnostics({
+    phase: 'before-refresh', attempt: 1, attemptNonce: V3_NONCE,
+    now: () => 1_788_816_000_000,
+    monotonicNow: (() => {
+      let first = true;
+      return () => first ? (first = false, 0) : 18_000;
+    })(),
+    runSelectedAdb() { assert.fail('budget must stop before a command'); },
+  });
+  assert.equal(snapshot.workerLog.status, 'budget-exhausted');
+  assert.equal(snapshot.workerLog.observation, null);
+  writeJson(item.root, record.snapshots.beforeRefresh, snapshot);
+  assert.equal(save(item).passed, true);
+});
+
+for (const [name, change] of [
+  ['secret marker field', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].description = 'private';
+  }],
+  ['wrong emitter PID', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].emitterPid = 102;
+  }],
+  ['forged sampled identity', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].emitterIdentity = {
+      status: 'current-candidate', uid: 10123, startTicks: '123',
+    };
+  }],
+  ['unbounded request', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].requestId = 2_147_483_648;
+  }],
+  ['unknown opcode', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].operation = 18;
+  }],
+  ['context event carrying request', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkers[0].event = 'client_close';
+  }],
+  ['wrong observed count', (snapshot) => {
+    snapshot.workerLog.observation.observedMarkerCount = 0;
+  }],
+  ['false kill meaning', (snapshot) => {
+    snapshot.workerLog.observation.meaning = 'kill-delivered';
+  }],
+  ['missing log input', (snapshot) => {
+    snapshot.inputs = snapshot.inputs.filter((input) => input.kind !== 'worker-log');
+    snapshot.commandCount = snapshot.inputs.length;
+  }],
+]) {
+  test(`rejects v4 ${name} before proof outputs`, (t) => {
+    const item = fixture(t);
+    const record = upgradeAttemptToV4(item);
+    const path = record.snapshots.afterMaestro;
+    const snapshot = readJson(item.root, path);
+    addWorkerMarker(snapshot);
+    change(snapshot);
+    writeJson(item.root, path, snapshot);
+    assert.throws(() => save(item));
+    assertNoOutputs(item.root);
+  });
+}
+
+for (const [name, change] of [
+  ['nonce mismatch', (snapshot) => { snapshot.attemptNonce = 'd'.repeat(32); }],
+  ['forged offset', (snapshot) => { snapshot.clockCalibration.offsetMaxMs += 1; }],
+  ['private clock field', (snapshot) => { snapshot.clockCalibration.private = 'secret'; }],
+  ['missing clock command', (snapshot) => { snapshot.inputs[0].kind = 'activity-state'; }],
+  ['forged usable clock input', (snapshot) => {
+    snapshot.inputs[0].status = 'command-error';
+  }],
+  ['over-budget duration', (snapshot) => { snapshot.captureDurationMs = 18_001; }],
+  ['false PID identity', (snapshot) => {
+    snapshot.processes[0].identityComparison = 'same-process';
+  }],
+]) {
+  test(`rejects v4 ${name} before proof outputs`, (t) => {
+    const item = fixture(t);
+    const record = upgradeAttemptToV4(item);
+    const path = record.snapshots.afterMaestro;
+    const snapshot = readJson(item.root, path);
+    change(snapshot);
+    writeJson(item.root, path, snapshot);
+    assert.throws(() => save(item));
+    assertNoOutputs(item.root);
+  });
 }
 
 test('binds version 2 exit metadata while preserving mixed historical version 1 replay', (t) => {
@@ -333,6 +523,97 @@ test('actual version 2 collector output binds and replays through the evidence v
     verifyAndroidAttemptEvidence(item.root, SCOPE, result.summarySha256).passed,
     true
   );
+});
+
+test('monotonic diagnostic budget stops when wall time stalls', () => {
+  const wallTime = 1_788_816_000_000;
+  let monotonicTime = 0;
+  let commands = 0;
+  const snapshot = captureAndroidAttemptDiagnostics({
+    phase: 'before-maestro',
+    attempt: 1,
+    now: () => wallTime,
+    monotonicNow: () => {
+      const current = monotonicTime;
+      monotonicTime += ANDROID_ATTEMPT_DIAGNOSTIC_LIMITS.captureTimeoutMs;
+      return current;
+    },
+    runSelectedAdb() {
+      commands += 1;
+      return { status: 1, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(commands, 0);
+  assert.equal(snapshot.commandCount, 0);
+  assert.equal(snapshot.budgetExhausted, true);
+  assert.equal(snapshot.captureComplete, false);
+});
+
+test('monotonic diagnostic budget ignores a forward wall-clock jump', () => {
+  let wallTime = 1_788_816_000_000;
+  let monotonicTime = 0;
+  let commands = 0;
+  const snapshot = captureAndroidAttemptDiagnostics({
+    phase: 'before-maestro',
+    attempt: 1,
+    now: () => wallTime,
+    monotonicNow: () => monotonicTime++,
+    runSelectedAdb(args) {
+      commands += 1;
+      if (commands === 1) wallTime += 60_000;
+      if (args[1] === 'pidof')
+        return { status: 1, stdout: '', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(commands, 8);
+  assert.equal(snapshot.commandCount, 8);
+  assert.equal(snapshot.budgetExhausted, false);
+  assert.equal(snapshot.captureComplete, false);
+  assert.equal(snapshot.captureDurationMs, 9);
+});
+
+test('monotonic diagnostic budget rejects backward wall-clock labels without extending queries', () => {
+  let wallTime = 1_788_816_000_000;
+  let monotonicTime = 0;
+  let commands = 0;
+  const snapshot = captureAndroidAttemptDiagnostics({
+    phase: 'before-maestro',
+    attempt: 1,
+    now: () => wallTime,
+    monotonicNow: () => monotonicTime++,
+    runSelectedAdb(args) {
+      commands += 1;
+      if (commands === 1) wallTime -= 60_000;
+      if (args[1] === 'pidof')
+        return { status: 1, stdout: '', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(commands, 8);
+  assert.equal(snapshot.budgetExhausted, false);
+  assert.equal(snapshot.captureComplete, false);
+  assert.equal(snapshot.finishedAt, null);
+  assert.equal(snapshot.captureDurationMs, 9);
+});
+
+test('invalid monotonic diagnostic observations fail closed before ADB queries', () => {
+  let commands = 0;
+  assert.throws(
+    () =>
+      captureAndroidAttemptDiagnostics({
+        phase: 'before-maestro',
+        attempt: 1,
+        now: () => 1_788_816_000_000,
+        monotonicNow: () => Number.NaN,
+        runSelectedAdb() {
+          commands += 1;
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      }),
+    /Invalid monotonic diagnostic clock/u
+  );
+  assert.equal(commands, 0);
 });
 
 test('rejects contradictory null-history statuses even on incomplete snapshots', (t) => {

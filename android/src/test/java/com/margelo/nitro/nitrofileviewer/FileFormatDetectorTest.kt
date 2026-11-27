@@ -77,6 +77,70 @@ class FileFormatDetectorTest {
   }
 
   @Test
+  fun `uses only the original direct filename as the auto fallback`() {
+    fun detectFile(
+      file: File,
+      type: SupportedFormat,
+      label: String,
+      originalName: String? = file.name
+    ) = FileFormatDetector.detect(
+      file.inputStream(),
+      type,
+      label,
+      file,
+      Charsets.UTF_8,
+      originalDirectFileName = originalName
+    )
+
+    fun expectAutoLabels(file: File, expected: ResolvedFormat) {
+      for (label in listOf("", "Field notes", "Field notes.unknown")) {
+        assertEquals(
+          "${file.name} displayName=$label",
+          expected,
+          detectFile(file, SupportedFormat.AUTO, label)
+        )
+      }
+    }
+
+    for ((name, expected) in listOf(
+      "plain-text.txt" to ResolvedFormat.TXT,
+      "markdown.md" to ResolvedFormat.MARKDOWN,
+      "delimited.csv" to ResolvedFormat.CSV,
+      "delimited.tsv" to ResolvedFormat.TSV,
+      "presentation.pps" to ResolvedFormat.PPS,
+      "presentation.ppsx" to ResolvedFormat.PPSX,
+      "presentation-password.ppsx" to ResolvedFormat.PPSX
+    )) {
+      expectAutoLabels(fixture(name), expected)
+    }
+
+    val markdown = fixture("markdown.md")
+    val alias = File.createTempFile("nitro-markdown-", ".markdown")
+    try {
+      markdown.copyTo(alias, overwrite = true)
+      expectAutoLabels(alias, ResolvedFormat.MARKDOWN)
+    } finally {
+      check(alias.delete()) { "Could not remove the test-owned Markdown alias" }
+    }
+
+    val noOriginalName = assertThrows(FileFormatDetectionException::class.java) {
+      detectFile(markdown, SupportedFormat.AUTO, "", originalName = null)
+    }
+    assertEquals(FileFormatDetectionException.Kind.UNSUPPORTED, noOriginalName.kind)
+
+    val docx = fixture("document.docx")
+    val mismatch = assertThrows(FileFormatDetectionException::class.java) {
+      detectFile(docx, SupportedFormat.AUTO, "Report.xlsx")
+    }
+    assertEquals(FileFormatDetectionException.Kind.MISMATCH, mismatch.kind)
+    assertEquals(ResolvedFormat.DOCX, detectFile(docx, SupportedFormat.DOCX, "Report.xlsx"))
+    val explicitMismatch = assertThrows(FileFormatDetectionException::class.java) {
+      detectFile(docx, SupportedFormat.XLSX, "Report.docx")
+    }
+    assertEquals(FileFormatDetectionException.Kind.MISMATCH, explicitMismatch.kind)
+  }
+
+  @Test
   fun `rejects an OLE container without an office family hint`() {
     val error = assertThrows(FileFormatDetectionException::class.java) {
       detect(ole, SupportedFormat.AUTO, "renamed.bin", Charsets.UTF_8)

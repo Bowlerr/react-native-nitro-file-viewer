@@ -40,16 +40,19 @@ inline void put32(std::vector<std::uint8_t>& bytes, std::size_t offset,
 // Real CFB bytes: one FAT, one or more directory sectors, and a small root
 // mini-stream. Zero-length leaf streams need no payload or mini-FAT. Tests may
 // deliberately supply invalid sibling/child links; no renderer is invoked.
-inline std::vector<std::uint8_t> compound(const std::vector<Node>& nodes) {
+inline std::vector<std::uint8_t> compound(const std::vector<Node>& nodes,
+                                        std::size_t extraFatSectors = 0) {
   const auto directories = (nodes.size() + 3U) / 4U;
-  assert(!nodes.empty() && directories + 2U <= 128U);
+  assert(!nodes.empty() && directories + 2U + extraFatSectors <= 128U &&
+         extraFatSectors < 109U);
   const auto rootSector = static_cast<std::uint32_t>(directories + 1U);
-  std::vector<std::uint8_t> bytes((directories + 3U) * 512U, 0);
+  std::vector<std::uint8_t> bytes((directories + 3U + extraFatSectors) * 512U, 0);
   const std::array<std::uint8_t, 8> magic{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1};
   std::copy(magic.begin(), magic.end(), bytes.begin());
   put16(bytes, 24, 0x3e); put16(bytes, 26, 3); put16(bytes, 28, 0xfffe);
   put16(bytes, 30, 9); put16(bytes, 32, 6);
-  put32(bytes, 44, 1); put32(bytes, 48, 1); put32(bytes, 56, 4096);
+  put32(bytes, 44, static_cast<std::uint32_t>(1U + extraFatSectors));
+  put32(bytes, 48, 1); put32(bytes, 56, 4096);
   put32(bytes, 60, endChain); put32(bytes, 68, endChain);
   for (std::size_t offset = 76; offset < 512; offset += 4) put32(bytes, offset, noEntry);
   put32(bytes, 76, 0);
@@ -60,6 +63,15 @@ inline std::vector<std::uint8_t> compound(const std::vector<Node>& nodes) {
           sector == directories ? endChain : static_cast<std::uint32_t>(sector + 1));
   }
   put32(bytes, 512 + rootSector * 4, endChain);
+  // A producer may retain additional FAT sectors. They still have unique
+  // physical ownership, and every logical entry beyond EOF is FREESECT.
+  for (std::size_t i = 0; i < extraFatSectors; ++i) {
+    const auto sector = static_cast<std::uint32_t>(directories + 2U + i);
+    put32(bytes, 76 + (i + 1U) * 4U, sector);
+    put32(bytes, 512 + sector * 4U, 0xfffffffdU);
+    const auto start = (static_cast<std::size_t>(sector) + 1U) * 512U;
+    std::fill(bytes.begin() + start, bytes.begin() + start + 512U, 0xffU);
+  }
   for (std::size_t i = 0; i < nodes.size(); ++i) {
     const auto& node = nodes[i];
     assert(!node.name.empty() && node.name.size() <= 31);
@@ -175,7 +187,33 @@ inline void run() {
     many[i].right = i == 400 ? noEntry : i + 1;
   }
   check(compound(many), Code::notLegacyPpt); // Iterative directory traversal.
-  assert(cases == 25);
+  check(compound(ordinaryEncryption, 1), Code::notLegacyPpt);
+  check(compound(ordinaryEncryption, 2), Code::notLegacyPpt);
+  check(compound(descriptor(), 2), Code::unsupportedDocumentSecurity);
+
+  auto duplicateFat = compound(ordinaryEncryption, 2);
+  put32(duplicateFat, 80, 0); // Extra FAT must not alias the first table.
+  check(duplicateFat, Code::corruptedContainer);
+  auto outsideFat = compound(ordinaryEncryption, 2);
+  put32(outsideFat, 80, static_cast<std::uint32_t>(outsideFat.size() / 512U - 1U));
+  check(outsideFat, Code::corruptedContainer);
+  auto overlappingFat = compound(ordinaryEncryption, 2);
+  put32(overlappingFat, 80, 2); // Root mini-stream sector cannot also be a FAT table.
+  std::fill(overlappingFat.begin() + 1536U, overlappingFat.begin() + 2048U, 0xffU);
+  check(overlappingFat, Code::corruptedContainer);
+  auto badFirstPadding = compound(ordinaryEncryption, 2);
+  const auto physicalSectors = badFirstPadding.size() / 512U - 1U;
+  put32(badFirstPadding, 512 + physicalSectors * 4U, endChain);
+  check(badFirstPadding, Code::corruptedContainer);
+  auto badExtraPadding = compound(ordinaryEncryption, 2);
+  put32(badExtraPadding, badExtraPadding.size() - 512U, endChain);
+  check(badExtraPadding, Code::corruptedContainer);
+  auto missingCoverage = compound(ordinaryEncryption);
+  missingCoverage.resize(130U * 512U); // 129 physical sectors, only 128 FAT entries.
+  check(missingCoverage, Code::corruptedContainer);
+  // Leave a valid source for the unchanged common source/deadline controls.
+  check(compound(rootWith(u"WordDocument"), 12), Code::notLegacyPpt);
+  assert(cases == 35);
   const auto original = read(source);
   assert(detail::decryptLegacyPptForRendering(source, std::nullopt, forbiddenOutput,
       {original.size() - 1U, 10'000U}).code == Code::sourceLimitExceeded);

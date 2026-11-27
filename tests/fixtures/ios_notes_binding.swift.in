@@ -1,0 +1,90 @@
+// Actual provider operations with controlled document/UI scheduling. No UIKit,
+// COKit, pixels, authored Notes extraction or native-runtime proof.
+func notesProbe() -> ProviderProbe {
+  resetDraw()
+  let probe = ProviderProbe()
+  probe.document.info.kind = .presentation
+  return probe
+}
+do {
+  let p = notesProbe()
+  p.setSpeakerNotesVisible(true)
+  p.activateLink(atXTwips: 50, yTwips: 50)
+  check(p.worker.jobs.count == 1, "tap on still-visible normal canvas is not dispatched during Notes change")
+  p.worker.drain(); TestQueue.main.drain()
+  check(p.document.linkCalls == 0, "pending Notes mode makes no stale pointer call")
+  check(p.document.notes && p.speakerNotesVisible && p.document.info.currentPart == 0,
+        "Notes mode binds original raw slide1")
+  try p.changePart(1)
+  p.worker.drain(); TestQueue.main.drain()
+  check(p.document.notes && p.tiledView.currentPart == 1 && p.presentationView!.selected == 1,
+        "Notes thumbnail selection preserves mode and commits slide2")
+  p.setSpeakerNotesVisible(false)
+  p.worker.drain(); TestQueue.main.drain()
+  check(!p.document.notes && !p.speakerNotesVisible && p.tiledView.currentPart == 1,
+        "return to normal preserves selected slide2")
+}
+do {
+  let p = notesProbe()
+  p.setSpeakerNotesVisible(true)
+  try p.changePart(2)
+  p.worker.drain(); TestQueue.main.drain()
+  check(p.document.notes && p.speakerNotesVisible && p.tiledView.currentPart == 2,
+        "superseding thumbnail owns the pending Notes target")
+  check(p.partEvents == [2], "superseded Notes request emits no stale slide event")
+}
+do {
+  let p = notesProbe()
+  p.document.modeFailuresAfterMutation = 1
+  p.setSpeakerNotesVisible(true)
+  p.worker.drain(); TestQueue.main.drain()
+  check(!p.document.notes && p.document.info.currentPart == 0, "partial Notes failure restores actual original mode and raw part")
+  check(!p.tiledView.suspended && !p.presentationView!.suspended,
+        "verified restoration permits original canvas and thumbnail paints")
+  check(p.events.errors == 1 && !p.speakerNotesTarget, "original operation error is preserved after verified restore")
+}
+do {
+  let p = notesProbe()
+  p.document.modeFailuresAfterMutation = 2
+  p.setSpeakerNotesVisible(true)
+  p.worker.drain(); TestQueue.main.drain()
+  check(p.tiledView.suspended && p.presentationView!.suspended, "failed restore keeps unverified paints quarantined")
+  check(p.presentationView!.finished == 1, "Notes control offers retry even while painting is quarantined")
+  p.activateLink(atXTwips: 50, yTwips: 50)
+  check(p.worker.jobs.isEmpty && p.document.linkCalls == 0, "unverified old canvas cannot dispatch pointer")
+  p.setSpeakerNotesVisible(true)
+  p.worker.drain(); TestQueue.main.drain()
+  check(p.speakerNotesVisible && !p.tiledView.suspended && p.tiledView.currentPart == 0,
+        "reachable Notes retry verifies and resumes selected slide")
+}
+do {
+  let view = FakeTiledView()
+  view.accessibilityLabel = "Speaker notes for slide 2"
+  view.markFirstTileRendered()
+  check(view.accessibilityLabel == "Speaker notes for slide 2", "async tile readiness preserves selected Notes identity")
+  check(view.accessibilityHint == "Rendered document viewport", "readiness remains separately available")
+  view.accessibilityLabel = "Document viewport"
+  view.markFirstTileRendered()
+  check(view.accessibilityLabel == "Rendered document viewport", "ordinary viewport preserves existing readiness label")
+}
+do {
+  let preview = ThumbnailProbe()
+  let matching = Cell(), recycled = Cell()
+  matching.representedPart = 1; matching.numberLabel.text = "2"
+  recycled.representedPart = 2; recycled.numberLabel.text = "3"
+  preview.collectionView.visibleCells = [matching, recycled]
+  preview.publishThumbnail(UIImage(part: 1), part: 1, generation: 0)
+  check(matching.imageView.image?.part == 1 && matching.numberLabel.text == nil,
+        "async matching thumbnail replaces numeric fallback instead of drawing both")
+  check(recycled.imageView.image == nil && recycled.numberLabel.text == "3", "recycled thumbnail cannot receive another slide image")
+  matching.imageView.image = nil; matching.numberLabel.text = "2"
+  preview.renderingSuspended = true
+  preview.publishThumbnail(UIImage(part: 1), part: 1, generation: 0)
+  check(matching.imageView.image == nil && matching.numberLabel.text == "2", "quarantined thumbnail remains honest numbered fallback")
+  preview.renderingSuspended = false; preview.generation = 1
+  preview.publishThumbnail(UIImage(part: 1), part: 1, generation: 0)
+  check(matching.imageView.image == nil, "stale pre-mode thumbnail never publishes")
+}
+print("IOS_NOTES_BINDING assertions=\(assertions) failures=\(failures.count)")
+for failure in failures { print("FAIL \(failure)") }
+if !failures.isEmpty { exit(1) }

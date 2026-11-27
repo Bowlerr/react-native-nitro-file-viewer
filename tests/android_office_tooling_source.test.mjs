@@ -889,9 +889,13 @@ for (const scope of [
         ),
       ].sort();
       assert.deepEqual(matrixFlowRoots(scope).sort(), actual);
-      const yamlPaths = toolingSourcePaths(projectRoot, scope).filter((path) =>
-        path.endsWith('.yaml')
-      );
+      const sourcePaths = toolingSourcePaths(projectRoot, scope);
+      // The shared runner loads these modules even when the iOS-only review
+      // branch is not selected. Their executable bytes belong in the snapshot.
+      for (const module of ['office-part-capture-review', 'office-worksheet-scale', 'office-pinned-png']) {
+        assert.ok(sourcePaths.includes(`scripts/e2e/${module}.mjs`), `Missing QA dependency: ${module}`);
+      }
+      const yamlPaths = sourcePaths.filter((path) => path.endsWith('.yaml'));
       assert.equal(
         yamlPaths.length,
         {

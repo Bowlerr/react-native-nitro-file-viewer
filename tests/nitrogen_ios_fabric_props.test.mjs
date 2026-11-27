@@ -22,11 +22,24 @@ test('Nitro iOS generation installs concrete default props for RN Fabric', () =>
   assert.equal(patchGeneratedIosFabricProps(patched), patched);
 });
 
-test('checked-in Nitro iOS component contains the Fabric props fix', () => {
-  assert.match(
-    readFileSync(GENERATED_COMPONENT_PATH, 'utf8'),
-    /_props = HybridNitroFileViewerShadowNode::defaultSharedProps\(\);/
+test('the matched Nitro iOS initializer installs concrete props once before autolinking', () => {
+  const versions = ['nitrogen', 'react-native-nitro-modules'].map(name =>
+    JSON.parse(readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url))).version
   );
+  assert.equal(versions[0], versions[1]);
+  assert.ok(['0.36.5', '0.37.1'].includes(versions[0]), 'Only the two explicitly evaluated SDK pairs');
+  const source = readFileSync(GENERATED_COMPONENT_PATH, 'utf8');
+  const start = source.indexOf('- (instancetype) init {');
+  const end = source.indexOf('- (void) updateView', start);
+  assert.ok(start >= 0 && end > start);
+  const initializer = source.slice(start, end);
+  const assignment = '_props = HybridNitroFileViewerShadowNode::defaultSharedProps();';
+  assert.equal(initializer.split(assignment).length - 1, 1);
+  assert.ok(initializer.indexOf(assignment) < initializer.indexOf('NitroFileViewerAutolinking::createNitroFileViewer()'));
+  if (versions[0] === '0.37.1') {
+    assert.doesNotMatch(initializer, /RN 0\.87 requires every RCTViewComponentView/u,
+      'The new generator supplies this upstream; the old postpatch must not run');
+  }
 });
 
 test('Nitro iOS generation fails closed if its initializer shape changes', () => {
