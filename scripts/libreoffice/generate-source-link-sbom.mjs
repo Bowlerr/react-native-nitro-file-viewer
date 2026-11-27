@@ -1022,6 +1022,14 @@ export async function createSourceLinkBom({
           ...(platform === 'android'
             ? [
                 {
+                  name: 'nitro-file-viewer:android-source-projection-patch-set-sha256',
+                  value: androidPackagingMetadata.ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256,
+                },
+                {
+                  name: 'nitro-file-viewer:android-source-projection-postimages-sha256',
+                  value: androidPackagingMetadata.ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256,
+                },
+                {
                   name: 'nitro-file-viewer:android-packaging-patch-set-sha256',
                   value:
                     androidPackagingMetadata.ANDROID_PACKAGING_PATCH_SET_SHA256,

@@ -94,14 +94,19 @@ attested_curl=$(sed -n 's/^CURL_VERSION=//p' "$security_metadata" | sed -n '1p')
 attested_compat_patch=$(sed -n 's/^ANDROID_COMPAT_PATCH_SHA256=//p' "$security_metadata" | sed -n '1p')
 attested_packaging_patch_set=$(sed -n 's/^ANDROID_PACKAGING_PATCH_SET_SHA256=//p' "$security_metadata" | sed -n '1p')
 attested_packaging_ndk=$(sed -n 's/^ANDROID_PACKAGING_NDK_REVISION=//p' "$security_metadata" | sed -n '1p')
+attested_projection=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=//p' "$security_metadata" | sed -n '1p')
+attested_postimages=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=//p' "$security_metadata" | sed -n '1p')
 attested_platform=$(sed -n 's/^PLATFORM=//p' "$security_metadata" | sed -n '1p')
 attested_loader=$(sed -n 's/^PATCHED_LOADER_SHA256=//p' "$security_metadata" | sed -n '1p')
 current_loader=$(shasum -a 256 "$engine_dir/desktop/source/lib/init.cxx" | sed 's/[[:space:]].*$//')
-if [[ "$attested_patch" != "$SECURITY_PATCH_SHA256" ||
+if [[ $(rg -c '^ANDROID_SOURCE_PROJECTION_(PATCH_SET|POSTIMAGES)_SHA256=' "$security_metadata") != 2 ||
+        "$attested_patch" != "$SECURITY_PATCH_SHA256" ||
       "$attested_curl" != "$CURL_VERSION" ||
       "$attested_compat_patch" != "$ANDROID_COMPAT_PATCH_SHA256" ||
       "$attested_packaging_patch_set" != "$ANDROID_PACKAGING_PATCH_SET_SHA256" ||
       "$attested_packaging_ndk" != "$ANDROID_PACKAGING_NDK_REVISION" ||
+      "$attested_projection" != "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" ||
+      "$attested_postimages" != "$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" ||
       "$attested_packaging_ndk" != "$ANDROID_NDK_REVISION" ||
       "$attested_platform" != "android-$android_abi" ||
       "$attested_loader" != "$current_loader" ]]; then
@@ -157,12 +162,17 @@ if [[ -f "$output_dir/engine-metadata.env" ]]; then
   existing_compat_patch=$(sed -n 's/^ANDROID_COMPAT_PATCH_SHA256=//p' "$output_dir/engine-metadata.env" | sed -n '1p')
   existing_packaging_patch_set=$(sed -n 's/^ANDROID_PACKAGING_PATCH_SET_SHA256=//p' "$output_dir/engine-metadata.env" | sed -n '1p')
   existing_packaging_ndk=$(sed -n 's/^ANDROID_PACKAGING_NDK_REVISION=//p' "$output_dir/engine-metadata.env" | sed -n '1p')
-  if [[ "$existing_revision" != "$ENGINE_REVISION" ||
+existing_projection=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=//p' "$output_dir/engine-metadata.env" | sed -n '1p')
+existing_postimages=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=//p' "$output_dir/engine-metadata.env" | sed -n '1p')
+  if [[ $(rg -c '^ANDROID_SOURCE_PROJECTION_(PATCH_SET|POSTIMAGES)_SHA256=' "$output_dir/engine-metadata.env") != 2 ||
+        "$existing_revision" != "$ENGINE_REVISION" ||
         "$existing_curl" != "$CURL_VERSION" ||
         "$existing_patch" != "$SECURITY_PATCH_SHA256" ||
         "$existing_compat_patch" != "$ANDROID_COMPAT_PATCH_SHA256" ||
         "$existing_packaging_patch_set" != "$ANDROID_PACKAGING_PATCH_SET_SHA256" ||
-        "$existing_packaging_ndk" != "$ANDROID_PACKAGING_NDK_REVISION" ]]; then
+        "$existing_packaging_ndk" != "$ANDROID_PACKAGING_NDK_REVISION" ||
+      "$existing_projection" != "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" ||
+      "$existing_postimages" != "$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" ]]; then
     echo "assembled runtime revision or security patch mismatch" >&2
     exit 65
   fi
@@ -174,7 +184,9 @@ else
     "SECURITY_PATCH_SHA256=$SECURITY_PATCH_SHA256" \
     "ANDROID_COMPAT_PATCH_SHA256=$ANDROID_COMPAT_PATCH_SHA256" \
     "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
-    "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" > "$output_dir/engine-metadata.env"
+    "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" \
+    "ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" \
+    "ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" > "$output_dir/engine-metadata.env"
 fi
 mkdir -p "$output_dir/assets/nitro-file-viewer"
 cp "$output_dir/engine-metadata.env" \
@@ -186,6 +198,8 @@ printf '%s\n' \
   "ANDROID_COMPAT_PATCH_SHA256=$ANDROID_COMPAT_PATCH_SHA256" \
   "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
   "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" \
+    "ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" \
+    "ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" \
   "ANDROID_ABI=$android_abi" > "$output_dir/abis/$android_abi.env"
 cat "$ndk_archive_attestation" >> "$output_dir/abis/$android_abi.env"
 

@@ -1,0 +1,71 @@
+appId: nitrofileviewer.example.sheetsqa20261103
+name: Capture PPTX bodies in the corrected QA app
+tags:
+  - interaction
+  - presentation
+  - office-engine
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: 'No document open'
+    timeout: 15000
+- assertNotVisible:
+    id: 'viewer-surface'
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${DOCUMENT_URI}'
+- assertVisible:
+    id: 'source-uri-input'
+    text: '${DOCUMENT_URI_REGEX}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible:
+      id: 'viewer-status'
+      text: '^Ready · PPTX$'
+    timeout: 90000
+- assertNotVisible: 'No document open'
+- extendedWaitUntil:
+    visible: 'Rendered document viewport'
+    timeout: 90000
+- assertVisible: 'Slide thumbnails'
+- extendedWaitUntil:
+    visible: 'Slide 1 of 2'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+# A slide label is not proof that the selected body has painted.
+- takeScreenshot: 'qa-pptx-slide-01-cover-first-body'
+- scrollUntilVisible:
+    element:
+      id: 'slide-next-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'slide-next-button'
+- extendedWaitUntil:
+    visible: 'Slide 2 of 2'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+- takeScreenshot: 'qa-pptx-slide-02-table-body'
+- scrollUntilVisible:
+    element:
+      id: 'slide-previous-button'
+    direction: LEFT
+    timeout: 15000
+- tapOn:
+    id: 'slide-previous-button'
+- extendedWaitUntil:
+    visible: 'Slide 1 of 2'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+- takeScreenshot: 'qa-pptx-slide-01-cover-return-body'

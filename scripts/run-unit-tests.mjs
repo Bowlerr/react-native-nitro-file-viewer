@@ -22,6 +22,7 @@ if (testFiles.length === 0) {
 }
 
 for (const testFile of testFiles) {
+  console.log(`Running isolated unit test file: ${testFile}`);
   const result = spawnSync(
     process.execPath,
     [
@@ -35,8 +36,15 @@ for (const testFile of testFiles) {
       stdio: 'inherit',
     }
   );
-  if (result.error) throw result.error;
+  if (result.error) {
+    console.error(`Failed to start isolated unit test file: ${testFile}`);
+    throw result.error;
+  }
   if (result.status !== 0) {
+    console.error(
+      `Isolated unit test file failed: ${testFile} ` +
+        `(status=${String(result.status)}, signal=${String(result.signal)})`
+    );
     const exitStatus = typeof result.status === 'number' ? result.status : 1;
     process.exit(exitStatus);
   }

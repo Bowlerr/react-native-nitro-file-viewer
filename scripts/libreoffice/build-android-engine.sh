@@ -42,6 +42,7 @@ fi
 
 "$script_dir/apply-security-patches.sh" "$checkout_dir"
 "$script_dir/apply-android-compatibility-patches.sh" "$checkout_dir"
+"$script_dir/apply-android-packaging-patches.sh" --apply-source-projection "$checkout_dir"
 "$script_dir/apply-android-packaging-patches.sh" --verify-native "$checkout_dir"
 
 ndk_properties="$ANDROID_NDK_ROOT/source.properties"
@@ -187,6 +188,14 @@ expected_top_level_guard=$(printf '%s\n' \
   "LO_BUILDDIR=$engine_dir" \
   "ANDROID_ABI=$android_abi" \
   "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
+  "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" \
+  "ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" \
+  "ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256")
+previous_top_level_guard=$(printf '%s\n' \
+  'ENABLE_ANDROIDAPP=true' \
+  "LO_BUILDDIR=$engine_dir" \
+  "ANDROID_ABI=$android_abi" \
+  "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
   "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION")
 legacy_top_level_guard=$(printf '%s\n' \
   'ENABLE_ANDROIDAPP=true' \
@@ -197,6 +206,9 @@ if [[ -e "$top_level_guard" ]]; then
   if [[ "$(<"$top_level_guard")" == "$legacy_top_level_guard" ]]; then
     configure_android_assets=1
     echo "Refreshing the guarded Collabora Android configuration for the attested packaging NDK pin."
+  elif [[ "$(<"$top_level_guard")" == "$previous_top_level_guard" ]]; then
+    printf '%s\n' "$expected_top_level_guard" > "$top_level_guard"
+    echo "Recorded verified source-projection provenance without reconfiguring matching assets."
   elif [[ "$(<"$top_level_guard")" != "$expected_top_level_guard" ]]; then
     retained_guard_patch=$(sed -n \
       's/^ANDROID_PACKAGING_PATCH_SET_SHA256=//p' "$top_level_guard")

@@ -20,6 +20,7 @@ import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 /**
  * E2E-only Unicode input transport for Android's secure native password field.
@@ -45,6 +46,13 @@ public final class UnicodePasswordInstrumentation extends Instrumentation {
       "NFV_UNICODE_KEYBOARD_WINDOW_SHOWN";
   private static final String RENDERED_VIEWPORT_DESCRIPTION_KEY =
       "NFV_UNICODE_RENDERED_VIEWPORT_DESCRIPTION";
+  private static final String VIEWPORT_READINESS_KEY = "NFV_UNICODE_VIEWPORT_READINESS";
+  private static final String VIEWPORT_READINESS_EXTRA = "nitrofileviewer.viewport.readiness.v1";
+  private static final int MAX_VIEWPORT_READINESS_CHARACTERS = 16_384;
+  private static final String[] VIEWPORT_SNAPSHOT_KEYS = {
+    "schemaVersion", "instanceId", "revision", "actionEpoch", "signature",
+    "pendingActions", "complete", "failed", "closed", "requiredTiles", "drawnTiles"
+  };
   private static final String FAILURE_SCREENSHOT_KEY = "NFV_UNICODE_FAILURE_SCREENSHOT";
   private static final String FAILURE_KIND_KEY = "NFV_UNICODE_FAILURE_KIND";
   private static final String FAILURE_STAGE_KEY = "NFV_UNICODE_FAILURE_STAGE";
@@ -161,17 +169,41 @@ public final class UnicodePasswordInstrumentation extends Instrumentation {
           waitForNode(node -> matchesViewId(node, "search-find-button"));
       findButton.performAction(
           AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());
+      stage = "read-pre-search-viewport";
+      ViewportSnapshot preAction = waitForViewportSnapshot(null);
       stage = "run-search";
       click(findButton);
       stage = "wait-search-result";
       waitForNode(node -> searchResultText.equals(textValue(node)));
 
+      stage = "wait-complete-search-viewport";
+      ViewportSnapshot beforeHierarchy = waitForViewportSnapshot(preAction);
       stage = "capture-hierarchy";
       String renderedHierarchy =
           captureAccessibilityHierarchy(caseId + "-rendered.xml");
+      ViewportSnapshot afterHierarchy = requireSameViewport(beforeHierarchy);
       boolean keyboardWindowShown = isInputMethodWindowShown();
+      stage = "read-pre-screenshot-viewport";
+      ViewportSnapshot beforeScreenshot = requireSameViewport(beforeHierarchy);
       stage = "capture-screenshot";
       String renderedScreenshot = captureScreenshot(caseId + "-rendered.png", false);
+      ViewportSnapshot afterScreenshot = requireSameViewport(beforeHierarchy);
+      JSONObject viewportRecord = new JSONObject()
+          .put("schemaVersion", 1)
+          .put("renderedScreenshotPath", renderedScreenshot)
+          .put("renderedHierarchyPath", renderedHierarchy)
+          .put("preAction", new JSONObject()
+              .put("instanceId", preAction.instanceId)
+              .put("revision", Long.toString(preAction.revision))
+              .put("actionEpoch", Long.toString(preAction.actionEpoch)))
+          .put("beforeHierarchy", beforeHierarchy.value)
+          .put("afterHierarchy", afterHierarchy.value)
+          .put("beforeScreenshot", beforeScreenshot.value)
+          .put("afterScreenshot", afterScreenshot.value);
+      String viewportReadiness = viewportRecord.toString();
+      if (viewportReadiness.length() > MAX_VIEWPORT_READINESS_CHARACTERS) {
+        throw new IllegalStateException("The viewport capture record exceeds its size limit.");
+      }
 
       result.putString(RESULT_KEY, "PASSED");
       result.putString(MILESTONES_KEY, MILESTONES);
@@ -179,6 +211,7 @@ public final class UnicodePasswordInstrumentation extends Instrumentation {
       result.putString(PASSWORD_SCREENSHOT_KEY, passwordScreenshot);
       result.putString(SCREENSHOT_KEY, renderedScreenshot);
       result.putString(HIERARCHY_KEY, renderedHierarchy);
+      result.putString(VIEWPORT_READINESS_KEY, viewportReadiness);
       result.putString(
           KEYBOARD_WINDOW_SHOWN_KEY, Boolean.toString(keyboardWindowShown));
       result.putString(
@@ -357,6 +390,130 @@ public final class UnicodePasswordInstrumentation extends Instrumentation {
       screenshot.recycle();
     }
     return screenshotFile.getAbsolutePath();
+  }
+
+  private static final class ViewportSnapshot {
+    final JSONObject value;
+    final String instanceId;
+    final long revision, actionEpoch;
+    final boolean complete, failed, closed;
+    final int pendingActions, requiredTiles, drawnTiles;
+
+    ViewportSnapshot(String json) throws Exception {
+      if (json == null || json.length() == 0
+          || json.length() > MAX_VIEWPORT_READINESS_CHARACTERS) {
+        throw new IllegalStateException("Missing or oversized native viewport readiness.");
+      }
+      value = new JSONObject(json);
+      if (value.length() != VIEWPORT_SNAPSHOT_KEYS.length
+          || !Integer.valueOf(1).equals(value.get("schemaVersion"))) {
+        throw new IllegalStateException("Malformed native viewport readiness schema.");
+      }
+      for (String key : VIEWPORT_SNAPSHOT_KEYS) {
+        if (!value.has(key)) throw new IllegalStateException("Incomplete viewport readiness.");
+      }
+      instanceId = strictString(value, "instanceId");
+      if (!instanceId.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+          || !strictString(value, "signature").matches("v1:[0-9a-f:-]{1,1020}")) {
+        throw new IllegalStateException("Malformed native viewport identity.");
+      }
+      revision = strictCounter(value, "revision", true);
+      actionEpoch = strictCounter(value, "actionEpoch", false);
+      complete = strictBoolean(value, "complete");
+      failed = strictBoolean(value, "failed");
+      closed = strictBoolean(value, "closed");
+      pendingActions = strictCount(value, "pendingActions", 5);
+      requiredTiles = strictCount(value, "requiredTiles", 4096);
+      drawnTiles = strictCount(value, "drawnTiles", 4096);
+    }
+
+    boolean captureReady() {
+      return complete && !failed && !closed && pendingActions == 0
+          && requiredTiles > 0 && drawnTiles == requiredTiles;
+    }
+
+    boolean sameAs(ViewportSnapshot other) throws Exception {
+      for (String key : VIEWPORT_SNAPSHOT_KEYS) {
+        if (!value.get(key).equals(other.value.get(key))) return false;
+      }
+      return true;
+    }
+
+    private static String strictString(JSONObject value, String key) throws Exception {
+      Object field = value.get(key);
+      if (!(field instanceof String)) {
+        throw new IllegalStateException("Invalid viewport string field.");
+      }
+      return (String) field;
+    }
+
+    private static long strictCounter(JSONObject value, String key, boolean positive)
+        throws Exception {
+      String field = strictString(value, key);
+      if (!field.matches(positive ? "[1-9][0-9]{0,18}" : "(0|[1-9][0-9]{0,18})")) {
+        throw new IllegalStateException("Invalid viewport revision counter.");
+      }
+      try {
+        return Long.parseLong(field);
+      } catch (NumberFormatException error) {
+        throw new IllegalStateException("Viewport revision counter exceeds its range.", error);
+      }
+    }
+
+    private static boolean strictBoolean(JSONObject value, String key) throws Exception {
+      Object field = value.get(key);
+      if (!(field instanceof Boolean)) {
+        throw new IllegalStateException("Invalid viewport boolean field.");
+      }
+      return (Boolean) field;
+    }
+
+    private static int strictCount(JSONObject value, String key, int maximum)
+        throws Exception {
+      Object field = value.get(key);
+      if (!(field instanceof Integer) || (Integer) field < 0 || (Integer) field > maximum) {
+        throw new IllegalStateException("Invalid viewport coverage count.");
+      }
+      return (Integer) field;
+    }
+  }
+
+  private ViewportSnapshot freshViewportSnapshot() throws Exception {
+    AccessibilityNodeInfo root = getTargetAccessibilityRoot();
+    if (root == null) return null;
+    AccessibilityNodeInfo viewport = findNode(root,
+        node -> node.getExtras().containsKey(VIEWPORT_READINESS_EXTRA));
+    if (viewport == null || !viewport.refresh()) return null;
+    return new ViewportSnapshot(viewport.getExtras().getString(VIEWPORT_READINESS_EXTRA));
+  }
+
+  private ViewportSnapshot waitForViewportSnapshot(ViewportSnapshot preAction)
+      throws Exception {
+    long deadline = SystemClock.uptimeMillis() + RENDER_TIMEOUT_MILLISECONDS;
+    while (SystemClock.uptimeMillis() < deadline) {
+      ViewportSnapshot snapshot = freshViewportSnapshot();
+      if (snapshot != null) {
+        if (snapshot.closed || snapshot.failed) {
+          throw new IllegalStateException("The current viewport is closed or failed.");
+        }
+        if (preAction == null) return snapshot;
+        if (!snapshot.instanceId.equals(preAction.instanceId)) {
+          throw new IllegalStateException("The viewport instance changed during the final action.");
+        }
+        if (snapshot.captureReady() && snapshot.revision > preAction.revision
+            && snapshot.actionEpoch > preAction.actionEpoch) return snapshot;
+      }
+      SystemClock.sleep(POLL_INTERVAL_MILLISECONDS);
+    }
+    throw new IllegalStateException("The intended current viewport did not become fully drawn.");
+  }
+
+  private ViewportSnapshot requireSameViewport(ViewportSnapshot expected) throws Exception {
+    ViewportSnapshot actual = freshViewportSnapshot();
+    if (actual == null || !actual.captureReady() || !actual.sameAs(expected)) {
+      throw new IllegalStateException("The viewport changed while capturing hierarchy or PNG.");
+    }
+    return actual;
   }
 
   private String captureAccessibilityHierarchy(String fileName) throws Exception {

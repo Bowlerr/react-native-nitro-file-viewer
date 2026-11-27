@@ -21,7 +21,27 @@ tags:
 - extendedWaitUntil:
     visible: 'Rendered document viewport'
     timeout: 90000
-- assertVisible: 'Slide thumbnails'
+- assertVisible:
+    text: 'Slide thumbnails'
+    containsDescendants:
+      - text: 'Slide 1 of 2'
+        selected: true
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
+- tapOn: 'Show speaker notes'
+- extendedWaitUntil:
+    visible: 'Show current slide'
+    timeout: 30000
+- assertVisible:
+    text: 'Slide thumbnails'
+    containsDescendants:
+      - text: 'Slide 1 of 2'
+        selected: true
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
+- tapOn: 'Show current slide'
 - scrollUntilVisible:
     element:
       id: 'slide-next-button'
@@ -40,7 +60,7 @@ tags:
 - tapOn:
     id: 'presentation-enter-button'
 - extendedWaitUntil:
-    visible: 'Entering presentation mode…'
+    notVisible: 'Slide thumbnails'
     timeout: 15000
 - assertNotVisible: 'Slide thumbnails'
 - assertVisible:
@@ -48,11 +68,15 @@ tags:
 - tapOn:
     id: 'presentation-exit-button'
 - extendedWaitUntil:
-    visible: 'Exiting presentation mode…'
-    timeout: 15000
-- extendedWaitUntil:
-    visible: 'Slide thumbnails'
+    visible:
+      text: 'Slide thumbnails'
+      containsDescendants:
+        - text: 'Slide 2 of 2'
+          selected: true
     timeout: 30000
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
 - scrollUntilVisible:
     element:
       id: 'search-input'

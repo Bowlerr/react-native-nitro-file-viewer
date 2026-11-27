@@ -29,7 +29,7 @@ import {
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.1)?$/u;
+const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.[12])?$/u;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const MAXIMUM_MANIFEST_BYTES = 8 * 1024 * 1024;
 const MAXIMUM_FIXTURE_BYTES = 1024 * 1024 * 1024;
@@ -340,7 +340,7 @@ export function createAccessibilityCapturePlan({
     );
   }
   if (!RELEASE_PATTERN.test(release || '')) {
-    throw new Error('release must be 1.0.0-rc.1 or 1.0.0');
+    throw new Error('release must be 1.0.0-rc.1, 1.0.0-rc.2 or 1.0.0');
   }
   if (!COMMIT_PATTERN.test(sourceCommit || '')) {
     throw new Error('sourceCommit must be a lowercase 40-character commit');

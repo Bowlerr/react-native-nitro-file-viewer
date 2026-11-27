@@ -46,6 +46,13 @@ tags:
 - extendedWaitUntil:
     visible: 'Slide 2 of 2'
     timeout: 30000
-- assertVisible: 'Slide 2 of 2, hidden, selected'
+- assertVisible:
+    text: 'Slide thumbnails'
+    containsDescendants:
+      - text: 'Slide 2 of 2, hidden'
+        selected: true
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
 - assertVisible:
     id: 'viewer-surface'

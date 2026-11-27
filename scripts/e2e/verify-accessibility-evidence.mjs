@@ -15,7 +15,7 @@ import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.1)?$/u;
+const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.[12])?$/u;
 const RFC3339_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 const MAXIMUM_MANIFEST_BYTES = 8 * 1024 * 1024;
 const MAXIMUM_TEXT_EVIDENCE_BYTES = 32 * 1024 * 1024;
@@ -1016,7 +1016,7 @@ export function verifyAccessibilityEvidence({
   if (
     !RELEASE_PATTERN.test(expectedRelease === undefined ? '' : expectedRelease)
   ) {
-    errors.push('expectedRelease must be 1.0.0-rc.1 or 1.0.0');
+    errors.push('expectedRelease must be 1.0.0-rc.1, 1.0.0-rc.2 or 1.0.0');
   }
   if (
     !COMMIT_PATTERN.test(

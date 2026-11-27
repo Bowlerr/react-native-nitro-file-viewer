@@ -1,0 +1,70 @@
+appId: nitrofileviewer.example.sheetsqa20261103
+name: Capture XLSX bodies in the corrected QA app
+tags:
+  - interaction
+  - spreadsheet
+  - office-engine
+  - offline
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: 'No document open'
+    timeout: 15000
+- assertNotVisible:
+    id: 'viewer-surface'
+- extendedWaitUntil:
+    visible:
+      id: 'source-uri-input'
+    timeout: 15000
+- tapOn:
+    id: 'source-uri-input'
+- eraseText: 1
+- inputText: '${DOCUMENT_URI}'
+- assertVisible:
+    id: 'source-uri-input'
+    text: '${DOCUMENT_URI_REGEX}'
+- tapOn:
+    id: 'source-open-button'
+- extendedWaitUntil:
+    visible:
+      id: 'viewer-status'
+      text: '^Worksheet · Summary$'
+    timeout: 90000
+- assertNotVisible: 'No document open'
+- extendedWaitUntil:
+    visible: 'Rendered document viewport'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'Worksheet · Summary'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+# Selection/presence do not prove a newly painted body. Review the PNG.
+- takeScreenshot: 'qa-xlsx-summary-first-body'
+- scrollUntilVisible:
+    element:
+      id: 'worksheet-second-button'
+    direction: RIGHT
+    timeout: 15000
+- tapOn:
+    id: 'worksheet-second-button'
+- extendedWaitUntil:
+    visible: 'Worksheet · Data 2026'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+- takeScreenshot: 'qa-xlsx-data-2026-body'
+- scrollUntilVisible:
+    element:
+      id: 'worksheet-first-button'
+    direction: LEFT
+    timeout: 15000
+- tapOn:
+    id: 'worksheet-first-button'
+- extendedWaitUntil:
+    visible: 'Worksheet · Summary'
+    timeout: 30000
+- assertVisible:
+    id: 'viewer-surface'
+- takeScreenshot: 'qa-xlsx-summary-return-body'

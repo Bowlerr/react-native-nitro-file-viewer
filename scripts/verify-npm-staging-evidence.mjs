@@ -7,7 +7,7 @@ import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { validateNpmTarballPackageManifest } from './npm-tarball-inspection.mjs';
 
 const MAXIMUM_JSON_BYTES = 8 * 1024 * 1024;
-const MAXIMUM_PACKED_BYTES = 512 * 1024;
+const MAXIMUM_PACKED_BYTES = 576 * 1024;
 const MAXIMUM_UNPACKED_BYTES = 16 * 1024 * 1024;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;

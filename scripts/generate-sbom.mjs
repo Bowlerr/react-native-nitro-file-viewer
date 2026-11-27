@@ -180,6 +180,7 @@ export function createCoreBom({
     ],
   }));
   const commonMarkRef = 'pkg:maven/org.commonmark/commonmark@0.29.0';
+  const commonMarkTablesRef = 'pkg:maven/org.commonmark/commonmark-ext-gfm-tables@0.29.0';
   const pdfiumRef = `pkg:maven/${pdfiumPin.ARTIFACT_GROUP}/${pdfiumPin.ARTIFACT_NAME}@${pdfiumPin.ARTIFACT_VERSION}`;
   const collaboraRef = `vcs:collabora-online:${enginePin.ENGINE_REVISION}`;
   const androidRuntimeRef =
@@ -231,6 +232,23 @@ export function createCoreBom({
         'name': 'commonmark',
         'version': '0.29.0',
         'purl': commonMarkRef,
+        'scope': 'required',
+        'licenses': [{ license: { id: 'BSD-2-Clause' } }],
+        'properties': [
+          { name: 'nitro-file-viewer:platform', value: 'android' },
+          {
+            name: 'nitro-file-viewer:dependency-kind',
+            value: 'gradle-runtime',
+          },
+        ],
+      },
+      {
+        'type': 'library',
+        'bom-ref': commonMarkTablesRef,
+        'group': 'org.commonmark',
+        'name': 'commonmark-ext-gfm-tables',
+        'version': '0.29.0',
+        'purl': commonMarkTablesRef,
         'scope': 'required',
         'licenses': [{ license: { id: 'BSD-2-Clause' } }],
         'properties': [
@@ -404,6 +422,7 @@ export function createCoreBom({
         dependsOn: [
           ...peers.map((component) => component['bom-ref']),
           commonMarkRef,
+          commonMarkTablesRef,
           pdfiumRef,
           collaboraRef,
           androidRuntimeRef,
@@ -415,6 +434,7 @@ export function createCoreBom({
         dependsOn: [],
       })),
       { ref: commonMarkRef, dependsOn: [] },
+      { ref: commonMarkTablesRef, dependsOn: [commonMarkRef] },
       { ref: pdfiumRef, dependsOn: [] },
       { ref: collaboraRef, dependsOn: [] },
       { ref: androidRuntimeRef, dependsOn: [collaboraRef] },

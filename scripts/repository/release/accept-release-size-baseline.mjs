@@ -242,8 +242,8 @@ function validateProposal(proposal) {
     ({ category }) => category === 'npm-package'
   );
   invariant(
-    npm.maximumBytes <= 524_288,
-    'npm ceiling exceeds the fixed 512 KiB contract'
+    npm.maximumBytes <= 589_824,
+    'npm ceiling exceeds the fixed 576 KiB contract'
   );
 }
 

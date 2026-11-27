@@ -5,10 +5,12 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 repository_root=$(CDPATH= cd -- "$script_dir/../.." && pwd -P)
 checkout_dir=${1:-}
 output_dir=${2:-}
+runtime_variant=${3:-ios-device-arm64}
+simulator_build_dir=${4:-}
 keep_debug_symbols=${NITRO_FILE_VIEWER_KEEP_ENGINE_DEBUG_SYMBOLS:-0}
 if [[ -z "$checkout_dir" || -z "$output_dir" ||
       "$checkout_dir" != /* || "$output_dir" != /* ]]; then
-  echo "usage: $0 /absolute/path/to/collabora-office /absolute/output/ios-runtime" >&2
+  echo "usage: $0 /absolute/collabora-checkout /absolute/output/ios-runtime [ios-device-arm64 | ios-simulator-arm64 /absolute/simulator-build]" >&2
   exit 64
 fi
 if [[ "$keep_debug_symbols" != "0" && "$keep_debug_symbols" != "1" ]]; then
@@ -16,19 +18,99 @@ if [[ "$keep_debug_symbols" != "0" && "$keep_debug_symbols" != "1" ]]; then
   exit 64
 fi
 
-if [[ -e "$output_dir" ]] && [[ ! -d "$output_dir" ||
-      -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+if [[ -L "$output_dir" ]] ||
+   [[ -e "$output_dir" && ( ! -d "$output_dir" ||
+      -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ) ]]; then
   echo "output directory must not exist or must be empty: $output_dir" >&2
   exit 73
 fi
 
 engine_dir="$checkout_dir/engine"
-generated_dir="$engine_dir/workdir/CustomTarget/ios"
+case "$runtime_variant" in
+  ios-device-arm64)
+    if [[ -n "$simulator_build_dir" ]]; then
+      echo "device runtime does not accept a Simulator build directory" >&2
+      exit 64
+    fi
+    build_dir="$engine_dir"
+    expected_attested_platform=ios-arm64
+    ;;
+  ios-simulator-arm64)
+    if [[ "$simulator_build_dir" != /* || ! -d "$simulator_build_dir" ||
+          -L "$simulator_build_dir" || "$simulator_build_dir" == "$engine_dir" ]]; then
+      echo "Simulator runtime requires a separate absolute build directory" >&2
+      exit 64
+    fi
+    if [[ "$(CDPATH= cd -- "$simulator_build_dir" && pwd -P)" != "$simulator_build_dir" ]]; then
+      echo "Simulator build directory must be canonical" >&2
+      exit 64
+    fi
+    build_dir="$simulator_build_dir"
+    expected_attested_platform=ios-simulator-arm64
+    ;;
+  *)
+    echo "unknown iOS runtime variant: $runtime_variant" >&2
+    exit 64
+    ;;
+esac
+generated_dir="$build_dir/workdir/CustomTarget/ios"
 source_file_list="$generated_dir/ios-all-static-libs.list"
 resource_dir="$generated_dir/resources"
 if [[ ! -s "$source_file_list" || ! -d "$resource_dir" ]]; then
-  echo "the pinned iOS engine build is incomplete; run build-ios-engine.sh first" >&2
+  echo "the pinned $runtime_variant engine build is incomplete" >&2
   exit 65
+fi
+simulator_input_report="$build_dir/workdir/NitroFileViewer/simulator-static-inputs.tsv"
+if [[ "$runtime_variant" == ios-simulator-arm64 && ! -s "$simulator_input_report" ]]; then
+  echo "missing exhaustive Simulator static-input verification report" >&2
+  exit 65
+fi
+if [[ "$runtime_variant" == ios-simulator-arm64 ]]; then
+  exec 3< "$simulator_input_report"
+  IFS= read -r report_header <&3 || true
+  if [[ "$report_header" != $'input\tsha256\tarchitecture\tplatform\tmembers' ]]; then
+    echo "invalid Simulator static-input report header" >&2
+    exit 65
+  fi
+  simulator_input_count=0
+  while IFS= read -r input || [[ -n "$input" ]]; do
+    [[ -z "$input" ]] && continue
+    # NFV_SIMULATOR_INPUT_PATH_POLICY_BEGIN
+    if [[ "$input" != "$build_dir"/* ||
+          "$input/" == */./* || "$input/" == */../* ||
+          ! -s "$input" || -L "$input" ]]; then
+      echo "Simulator static input escapes its isolated build" >&2
+      exit 65
+    fi
+    # Fold separators only for comparison; retain the raw manifest/report token.
+    comparison_input=$input
+    while [[ "$comparison_input" == *//* ]]; do
+      comparison_input=${comparison_input//\/\//\/}
+    done
+    input_parent=$(CDPATH= cd -- "$(dirname -- "$input")" && pwd -P)
+    if [[ "$input_parent/$(basename -- "$input")" != "$comparison_input" ]]; then
+      echo "Simulator static input is not a canonical build path" >&2
+      exit 65
+    fi
+    # NFV_SIMULATOR_INPUT_PATH_POLICY_END
+    IFS=$'\t' read -r reported_input reported_sha reported_arch reported_platform reported_members <&3 || {
+      echo "Simulator static-input report is truncated" >&2
+      exit 65
+    }
+    actual_sha=$(shasum -a 256 "$input" | sed 's/[[:space:]].*$//')
+    if [[ "$reported_input" != "$input" || "$reported_sha" != "$actual_sha" ||
+          "$reported_arch" != arm64 || "$reported_platform" != IOSSIMULATOR ||
+          ! "$reported_members" =~ ^[1-9][0-9]*$ ]]; then
+      echo "Simulator static-input report does not bind the current manifest" >&2
+      exit 65
+    fi
+    simulator_input_count=$((simulator_input_count + 1))
+  done < "$source_file_list"
+  if IFS= read -r extra_report_line <&3 || (( simulator_input_count == 0 )); then
+    echo "Simulator static-input report has an extra or empty inventory" >&2
+    exit 65
+  fi
+  exec 3<&-
 fi
 
 # shellcheck source=/dev/null
@@ -43,9 +125,9 @@ export SOURCE_DATE_EPOCH=$ENGINE_SOURCE_DATE_EPOCH
 # the byte level. LC_ALL also keeps archive ordering and tool output stable.
 export ZERO_AR_DATE=1
 export LC_ALL=C
-security_metadata="$engine_dir/workdir/NitroFileViewer/security-build.env"
+security_metadata="$build_dir/workdir/NitroFileViewer/security-build.env"
 if [[ ! -s "$security_metadata" ]]; then
-  echo "missing security build attestation; rebuild with build-ios-engine.sh" >&2
+  echo "missing security build attestation for $runtime_variant" >&2
   exit 65
 fi
 attested_patch=$(sed -n 's/^SECURITY_PATCH_SHA256=//p' "$security_metadata" 2>/dev/null | sed -n '1p')
@@ -57,10 +139,46 @@ current_loader=$(shasum -a 256 "$engine_dir/desktop/source/lib/init.cxx" | sed '
 if [[ "$attested_patch" != "$SECURITY_PATCH_SHA256" ||
       "$attested_ios_compat" != "$IOS_COMPAT_PATCH_SHA256" ||
       "$attested_curl" != "$CURL_VERSION" ||
-      "$attested_platform" != "ios-arm64" ||
+      "$attested_platform" != "$expected_attested_platform" ||
       "$attested_loader" != "$current_loader" ]]; then
   echo "iOS engine security build attestation is missing, stale, or invalid" >&2
   exit 65
+fi
+
+simulator_path_map_fields=''
+simulator_path_map_metadata=()
+if [[ "$runtime_variant" == ios-simulator-arm64 ]]; then
+  simulator_path_map_tool="$repository_root/tools/libreoffice/ios-simulator-build-path-map.mjs"
+  node "$simulator_path_map_tool" --verify-only "$checkout_dir" >/dev/null
+  simulator_path_map_fields=$(node "$simulator_path_map_tool" \
+    --verify-metadata "$security_metadata")
+  # Keep verified records in this shell: pipelines lose array mutations, and
+  # Bash 3.2 here-strings require a temporary file even for these short fields.
+  simulator_path_map_remaining=$simulator_path_map_fields
+  for simulator_path_map_key in \
+    IOS_SIMULATOR_PATH_MAP_POLICY \
+    IOS_SIMULATOR_PATH_MAP_MANIFEST_SHA256 \
+    IOS_SIMULATOR_PATH_MAP_PATCH_SHA256 \
+    IOS_SIMULATOR_PATH_MAP_SOURCE_SHA256; do
+    if [[ "$simulator_path_map_remaining" == *$'\n'* ]]; then
+      simulator_path_map_field=${simulator_path_map_remaining%%$'\n'*}
+      simulator_path_map_remaining=${simulator_path_map_remaining#*$'\n'}
+    else
+      simulator_path_map_field=$simulator_path_map_remaining
+      simulator_path_map_remaining=''
+    fi
+    if [[ "$simulator_path_map_field" != "$simulator_path_map_key="* ||
+          -z "${simulator_path_map_field#*=}" ]]; then
+      echo "Simulator path-map metadata is incomplete or out of order" >&2
+      exit 65
+    fi
+    simulator_path_map_metadata+=("$simulator_path_map_field")
+  done
+  if [[ -n "$simulator_path_map_remaining" ||
+        ${#simulator_path_map_metadata[@]} -ne 4 ]]; then
+    echo "Simulator path-map metadata must contain exactly four verified fields" >&2
+    exit 65
+  fi
 fi
 
 mkdir -p \
@@ -72,10 +190,10 @@ mkdir -p \
 cp -R "$engine_dir/include/COKit" "$output_dir/include/"
 mkdir -p "$output_dir/include/osl/detail"
 cp "$generated_dir/native-code.h" "$output_dir/include/native-code.h"
-cp "$engine_dir/config_host/config_crypto.h" "$output_dir/include/config_crypto.h"
-cp "$engine_dir/config_host/config_features.h" "$output_dir/include/config_features.h"
-cp "$engine_dir/config_host/config_fuzzers.h" "$output_dir/include/config_fuzzers.h"
-cp "$engine_dir/config_host/config_locales.h" "$output_dir/include/config_locales.h"
+cp "$build_dir/config_host/config_crypto.h" "$output_dir/include/config_crypto.h"
+cp "$build_dir/config_host/config_features.h" "$output_dir/include/config_features.h"
+cp "$build_dir/config_host/config_fuzzers.h" "$output_dir/include/config_fuzzers.h"
+cp "$build_dir/config_host/config_locales.h" "$output_dir/include/config_locales.h"
 cp "$engine_dir/include/osl/detail/component-mapping.h" \
   "$output_dir/include/osl/detail/component-mapping.h"
 cp -R "$resource_dir/." "$output_dir/resources/"
@@ -111,14 +229,10 @@ if (( ${#icu_data_files[@]} != 1 )) || [[ ! -s "${icu_data_files[0]}" ]]; then
 fi
 cp "${icu_data_files[0]}" "$output_dir/resources/ICU.dat"
 
-# A non-null user profile is required so each app process gets an isolated,
-# disposable LibreOffice profile. LibreOffice then expects the install path to
-# be the program directory, whose bootstrap entry points live beside
-# bootstraprc. Upstream's iOS staging keeps rc/fundamentalrc at the bundle root,
-# so add the two small program aliases without removing the root copies used by
-# the upstream null-profile bootstrap path.
-cp "$resource_dir/rc" "$output_dir/resources/program/rc"
-cp "$resource_dir/fundamentalrc" "$output_dir/resources/program/fundamentalrc"
+# Keep both the root and program bootstrap files self-relocating inside the
+# namespaced runtime bundle. The provider still creates a private profile and
+# explicit bootstrap configuration before initializing the process singleton.
+bash "$script_dir/write-relocatable-ios-bootstrap.sh" "$output_dir/resources"
 
 library_index=0
 nss_freebl_loader_count=0
@@ -128,6 +242,11 @@ while IFS= read -r library || [[ -n "$library" ]]; do
   fi
   if [[ "$library" != /* || ! -s "$library" ]]; then
     echo "invalid iOS static library in file list: $library" >&2
+    exit 65
+  fi
+  if [[ "$runtime_variant" == ios-simulator-arm64 &&
+        ( "$library" != "$build_dir"/* || -L "$library" ) ]]; then
+    echo "Simulator static input escapes its isolated build: $library" >&2
     exit 65
   fi
   if [[ "$library" == */nss/nss/lib/freebl/out/libfreebl.a ]]; then
@@ -177,16 +296,65 @@ if (( nss_freebl_loader_count != 1 )); then
   exit 65
 fi
 
-for notice_file in COPYING instdir/LICENSE instdir/NOTICE instdir/LICENSE.html; do
-  if [[ ! -s "$engine_dir/$notice_file" ]]; then
-    echo "missing LibreOffice redistribution notice: $engine_dir/$notice_file" >&2
+if [[ ! -s "$engine_dir/COPYING" ]]; then
+  echo "missing LibreOffice redistribution notice: $engine_dir/COPYING" >&2
+  exit 65
+fi
+for notice_file in LICENSE NOTICE LICENSE.html; do
+  if [[ ! -s "$build_dir/instdir/$notice_file" ]]; then
+    echo "missing LibreOffice redistribution notice: $build_dir/instdir/$notice_file" >&2
     exit 65
   fi
 done
 cp "$engine_dir/COPYING" "$output_dir/notices/LibreOffice-COPYING.txt"
-cp "$engine_dir/instdir/LICENSE" "$output_dir/notices/LibreOffice-LICENSE.txt"
-cp "$engine_dir/instdir/NOTICE" "$output_dir/notices/LibreOffice-NOTICE.txt"
-cp "$engine_dir/instdir/LICENSE.html" "$output_dir/notices/LibreOffice-LICENSE.html"
+cp "$build_dir/instdir/LICENSE" "$output_dir/notices/LibreOffice-LICENSE.txt"
+cp "$build_dir/instdir/NOTICE" "$output_dir/notices/LibreOffice-NOTICE.txt"
+cp "$build_dir/instdir/LICENSE.html" "$output_dir/notices/LibreOffice-LICENSE.html"
+
+simulator_metadata=()
+if [[ "$runtime_variant" == ios-simulator-arm64 ]]; then
+  # The source-link generator consumes build records and the source form of
+  # OpenSymbol through one build-root argument. Project only these two
+  # immutable provenance inputs into the separate Simulator build root.
+  open_symbol_source="$engine_dir/extras/source/truetype/symbol"
+  open_symbol_projection="$build_dir/extras/source/truetype/symbol"
+  mkdir -p "$open_symbol_projection"
+  if [[ "$(CDPATH= cd -- "$open_symbol_projection" && pwd -P)" != "$open_symbol_projection" ]]; then
+    echo "Simulator OpenSymbol projection is not a real build directory" >&2
+    exit 65
+  fi
+  for open_symbol_file in OpenSymbol.sfd README; do
+    if [[ ! -s "$open_symbol_source/$open_symbol_file" ]]; then
+      echo "missing OpenSymbol source provenance: $open_symbol_file" >&2
+      exit 65
+    fi
+    if [[ -L "$open_symbol_projection/$open_symbol_file" ]]; then
+      echo "linked OpenSymbol projection is not permitted" >&2
+      exit 65
+    fi
+    if [[ -e "$open_symbol_projection/$open_symbol_file" ]] &&
+       ! cmp -s "$open_symbol_source/$open_symbol_file" \
+         "$open_symbol_projection/$open_symbol_file"; then
+      echo "Simulator OpenSymbol projection differs from the source" >&2
+      exit 65
+    fi
+    cp "$open_symbol_source/$open_symbol_file" \
+      "$open_symbol_projection/$open_symbol_file"
+  done
+  simulator_input_report_sha256=$(shasum -a 256 "$simulator_input_report" | sed 's/[[:space:]].*$//')
+  simulator_metadata=(
+    'RUNTIME_VARIANT=ios-simulator-arm64'
+    'MACH_O_PLATFORM=IOSSIMULATOR'
+    'MINIMUM_OS=14.5'
+    'SDK=26.0'
+    "STATIC_INPUT_PLATFORM_REPORT_SHA256=$simulator_input_report_sha256"
+  )
+  simulator_metadata+=("${simulator_path_map_metadata[@]}")
+  if [[ ${#simulator_metadata[@]} -ne 9 ]]; then
+    echo "Simulator runtime metadata must contain all nine derived fields" >&2
+    exit 65
+  fi
+fi
 
 printf '%s\n' \
   "ENGINE_REPOSITORY=$ENGINE_REPOSITORY" \
@@ -196,10 +364,11 @@ printf '%s\n' \
   "IOS_COMPAT_PATCH_SHA256=$IOS_COMPAT_PATCH_SHA256" \
   "ENGINE_DEBUG_SYMBOLS=$([[ "$keep_debug_symbols" == "1" ]] && printf kept || printf stripped)" \
   'NSS_FREEBL_LINKAGE=direct-static' \
-  'PLATFORM=ios-arm64' > "$output_dir/engine-metadata.env"
+  "PLATFORM=$expected_attested_platform" \
+  ${simulator_metadata[@]+"${simulator_metadata[@]}"} > "$output_dir/engine-metadata.env"
 
 node "$script_dir/generate-source-link-sbom.mjs" \
-  --engine "$engine_dir" \
+  --engine "$build_dir" \
   --runtime "$output_dir" \
   --platform ios \
   --output "$output_dir/source-link/ios-arm64.cdx.json"
@@ -208,4 +377,4 @@ node "$script_dir/generate-runtime-sbom.mjs" \
   --runtime "$output_dir" \
   --platform ios \
   --output "${output_dir}.cdx.json"
-echo "Assembled arm64 iOS LibreOffice runtime at $output_dir"
+echo "Assembled $runtime_variant LibreOffice runtime at $output_dir"

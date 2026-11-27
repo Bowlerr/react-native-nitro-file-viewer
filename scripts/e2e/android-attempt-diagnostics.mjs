@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 
 // Repository-only diagnostics. The caller owns the selected ADB session and
 // exclusive evidence writes. This module never launches an app, changes device
 // state, opens a second session, or retains raw command output.
 export const ANDROID_ATTEMPT_DIAGNOSTIC_LIMITS = Object.freeze({
   commandTimeoutMs: 750,
-  captureTimeoutMs: 15_000,
-  maximumCommands: 20,
+  captureTimeoutMs: 18_000,
+  maximumCommands: 23,
   maximumStreamBytes: 64 * 1024,
   maximumLogLines: 128,
   maximumExitRecords: 32,
@@ -54,6 +55,15 @@ const EXIT_REASONS = Object.freeze({
   16: 'package-update',
 });
 const LIMITS = ANDROID_ATTEMPT_DIAGNOSTIC_LIMITS;
+const ATTEMPT_NONCE = /^[a-f0-9]{32}$/u;
+const WORKER_EVENTS = new Set([
+  'service_create', 'service_kill_intent',
+  'worker_open_start', 'worker_open_complete',
+  'worker_close_start', 'worker_close_complete',
+  'client_disconnect', 'client_binding_died', 'client_close',
+  'client_timeout', 'client_kill_intent', 'client_unbind',
+]);
+const WORKER_MARKER = /^v=1 event=([a-z_]+) workerPid=(0|[1-9]\d{0,6}) clientPid=(0|[1-9]\d{0,6}) backendId=(0|[1-9]\d{0,9}) operation=(0|[1-9]\d{0,9}) requestId=(0|[1-9]\d{0,9}) elapsedMs=(0|[1-9]\d{0,15})$/u;
 const validPid = (value) =>
   Number.isSafeInteger(value) && value > 0 && value <= 4_194_304;
 const integer = (value, maximum = 2_147_483_647) =>
@@ -62,6 +72,12 @@ const safeSignal = (value) =>
   value == null ? null : SIGNALS.has(value) ? value : 'OTHER';
 const safeError = (value) =>
   value == null ? null : ERROR_CODES.has(value) ? value : 'OTHER';
+const validProcessIdentity = (metadata, pid) =>
+  metadata !== null &&
+  typeof metadata === 'object' &&
+  metadata.pid === pid &&
+  integer(metadata.uid) !== null &&
+  /^\d{1,20}$/u.test(metadata.startTicks ?? '');
 
 function boundedStream(value) {
   const valid = typeof value === 'string' || Buffer.isBuffer(value);
@@ -160,6 +176,105 @@ function crashLog(text, pid) {
     limited,
     observedMarkers: markers,
     observedMarkerCount: malformed || limited ? null : markers.length,
+  };
+}
+
+function workerLog(text) {
+  let examinedLines = 0;
+  let malformed = false;
+  let limited = false;
+  const observedMarkers = [];
+  for (const line of text.split(/\r?\n/u)) {
+    if (!line.trim() || /^--------- (?:beginning of|switch to) /u.test(line))
+      continue;
+    if (examinedLines >= LIMITS.maximumLogLines) {
+      limited = true;
+      break;
+    }
+    examinedLines += 1;
+    const header = /^(\d{10,11})\.(\d{1,9})\s+([1-9]\d{0,6})\s+([1-9]\d{0,6})\s+I\s+NFVWorkerExit\s*:\s*(.*)$/u.exec(line);
+    const body = header && WORKER_MARKER.exec(header[5]);
+    if (!body || !WORKER_EVENTS.has(body[1])) {
+      malformed = true;
+      continue;
+    }
+    const [, event, workerPidText, clientPidText, backendIdText,
+      operationText, requestIdText, elapsedMsText] = body;
+    const [workerPid, clientPid, backendId, operation, requestId, elapsedMs] = [
+      workerPidText, clientPidText, backendIdText, operationText,
+      requestIdText, elapsedMsText,
+    ].map(Number);
+    const emitterPid = Number(header[3]);
+    const threadPid = Number(header[4]);
+    const timestampEpochMillis = Number(header[1]) * 1_000 +
+      Number(header[2].slice(0, 3).padEnd(3, '0'));
+    const service = event.startsWith('service_');
+    const worker = event.startsWith('worker_');
+    const expectedOperation = event.startsWith('worker_open_') ? 1 :
+      event.startsWith('worker_close_') ? 11 : null;
+    if (
+      !validPid(emitterPid) ||
+      !validPid(threadPid) ||
+      !Number.isSafeInteger(timestampEpochMillis) ||
+      timestampEpochMillis > 8_640_000_000_000_000 ||
+      !Number.isSafeInteger(elapsedMs) ||
+      ![backendId, operation, requestId].every(
+        (value) => integer(value) !== null
+      ) ||
+      (workerPid !== 0 && !validPid(workerPid)) ||
+      (clientPid !== 0 && !validPid(clientPid)) ||
+      (service && (workerPid === 0 || clientPid !== 0 || backendId !== 0 ||
+        operation !== 0 || requestId !== 0)) ||
+      (worker && (workerPid === 0 || clientPid === 0 || backendId === 0 ||
+        requestId === 0 || operation !== expectedOperation)) ||
+      (!service && !worker && (clientPid === 0 || backendId === 0 ||
+        (event === 'client_timeout'
+          ? (operation < 1 || operation > 17 ||
+            (requestId === 0 && operation !== 1))
+          : event === 'client_kill_intent'
+            ? (workerPid === 0 ||
+              !(operation === 0 && requestId === 0 ||
+                operation >= 1 && operation <= 17 && requestId > 0))
+            : operation !== 0 || requestId !== 0))) ||
+      emitterPid !== (service || worker ? workerPid : clientPid)
+    ) {
+      malformed = true;
+      continue;
+    }
+    observedMarkers.push({
+      event, timestampEpochMillis, emitterPid, workerPid, clientPid,
+      backendId, operation, requestId, elapsedMs,
+    });
+  }
+  limited ||= examinedLines >= LIMITS.maximumLogLines;
+  return {
+    complete: !malformed && !limited,
+    malformed,
+    limited,
+    observedMarkers,
+    observedMarkerCount: malformed || limited ? null : observedMarkers.length,
+    meaning: 'bounded-tagged-main-buffer-not-kill-or-attempt-proof',
+  };
+}
+
+function workerMarkerIdentity(marker, processes, previousProcesses) {
+  const index = marker.event.startsWith('client_') ? 0 : 1;
+  const current = processes[index];
+  const previous = previousProcesses.find((entry) => entry?.name === current.name);
+  const matches = (entry) => validProcessIdentity(entry?.metadata, entry?.pid) &&
+    entry.pid === marker.emitterPid;
+  const before = matches(previous) ? previous.metadata : null;
+  const after = matches(current) ? current.metadata : null;
+  const status = before && after
+    ? before.uid === after.uid && before.startTicks === after.startTicks
+      ? 'same-process-candidate' : 'ambiguous'
+    : after ? 'current-candidate'
+      : before ? 'previous-candidate' : 'unobserved';
+  const candidate = status === 'ambiguous' ? null : after ?? before;
+  return {
+    status,
+    uid: candidate?.uid ?? null,
+    startTicks: candidate?.startTicks ?? null,
   };
 }
 
@@ -374,6 +489,8 @@ function exitInfo(text, packageName) {
  * Returned data is JSON-serializable.
  * captureComplete means applicable bounded queries succeeded, never zero crashes
  * or complete coverage of an attempt/hang. The caller must inspect observations.
+ * Wall time labels the capture; a monotonic clock alone bounds command time and
+ * supplies captureDurationMs. A wall-clock jump cannot renew the query budget.
  */
 export function captureAndroidAttemptDiagnostics({
   runSelectedAdb,
@@ -381,11 +498,17 @@ export function captureAndroidAttemptDiagnostics({
   attempt,
   previousSnapshot = null,
   maestroResult = null,
+  attemptNonce = null,
   now = Date.now,
+  monotonicNow = () => performance.now(),
 }) {
-  if (typeof runSelectedAdb !== 'function' || typeof now !== 'function')
+  if (
+    typeof runSelectedAdb !== 'function' ||
+    typeof now !== 'function' ||
+    typeof monotonicNow !== 'function'
+  )
     throw new TypeError(
-      'A synchronous selected-ADB callback and clock are required.'
+      'A synchronous selected-ADB callback, wall clock, and monotonic clock are required.'
     );
   if (
     !PHASES.has(phase) ||
@@ -394,6 +517,11 @@ export function captureAndroidAttemptDiagnostics({
     attempt > 99
   )
     throw new TypeError('Invalid diagnostic phase or attempt.');
+  if (attemptNonce !== null && !ATTEMPT_NONCE.test(attemptNonce))
+    throw new TypeError('Invalid diagnostic attempt nonce.');
+  const version = attemptNonce === null ? 2 : 4;
+  const captureTimeoutMs = version === 4 ? LIMITS.captureTimeoutMs : 17_000;
+  const maximumCommands = version === 4 ? LIMITS.maximumCommands : 22;
   const started = now();
   if (
     !Number.isSafeInteger(started) ||
@@ -401,16 +529,20 @@ export function captureAndroidAttemptDiagnostics({
     started > 8_640_000_000_000_000
   )
     throw new TypeError('Invalid diagnostic clock.');
+  const startedMonotonic = monotonicNow();
+  if (!Number.isFinite(startedMonotonic) || startedMonotonic < 0)
+    throw new TypeError('Invalid monotonic diagnostic clock.');
   let captureComplete = true;
   let budgetExhausted = false;
   const inputs = [];
   function query(kind, args, absentAllowed = false) {
-    const elapsed = now() - started;
+    const elapsed = monotonicNow() - startedMonotonic;
+    const remaining = Math.floor(captureTimeoutMs - elapsed);
     if (
-      inputs.length >= LIMITS.maximumCommands ||
+      inputs.length >= maximumCommands ||
       !Number.isFinite(elapsed) ||
       elapsed < 0 ||
-      elapsed >= LIMITS.captureTimeoutMs
+      remaining <= 0
     ) {
       captureComplete = false;
       budgetExhausted = true;
@@ -421,7 +553,7 @@ export function captureAndroidAttemptDiagnostics({
       result = runSelectedAdb(args, {
         timeout: Math.min(
           LIMITS.commandTimeoutMs,
-          LIMITS.captureTimeoutMs - elapsed
+          remaining
         ),
         maxBuffer: LIMITS.maximumStreamBytes,
       });
@@ -495,13 +627,81 @@ export function captureAndroidAttemptDiagnostics({
     if (value === null) captureComplete = false;
     return value;
   }
+  function probeDeviceClock() {
+    const wallBefore = now();
+    const monotonicBefore = monotonicNow();
+    const result = query('device-clock', ['shell', 'date', '+%s%z']);
+    const wallAfter = now();
+    const monotonicAfter = monotonicNow();
+    const empty = (status) => ({
+      status,
+      offsetMinMs: null,
+      offsetMaxMs: null,
+      roundTripMs: null,
+      timezoneOffsetMinutes: null,
+    });
+    if (result.status !== 'ok') return empty('command-failed');
+    const match = /^(\d{10,11})([+-])(\d{2})(\d{2})\r?\n?$/u.exec(
+      result.text
+    );
+    if (!match) return empty('malformed');
+    const seconds = Number(match[1]);
+    const hours = Number(match[3]);
+    const minutes = Number(match[4]);
+    const zone = (match[2] === '-' ? -1 : 1) * (hours * 60 + minutes);
+    if (
+      !Number.isSafeInteger(seconds) ||
+      hours > 14 ||
+      minutes > 59 ||
+      (hours === 14 && minutes !== 0) ||
+      !Number.isSafeInteger(wallBefore) ||
+      !Number.isSafeInteger(wallAfter) ||
+      wallBefore < 0 ||
+      wallAfter < wallBefore ||
+      !Number.isFinite(monotonicBefore) ||
+      !Number.isFinite(monotonicAfter) ||
+      monotonicAfter < monotonicBefore
+    )
+      return empty('malformed');
+    const roundTripMs = Math.ceil(monotonicAfter - monotonicBefore);
+    if (roundTripMs > LIMITS.commandTimeoutMs) return empty('rtt-exceeded');
+    if (
+      Math.abs(
+        wallAfter - wallBefore - (monotonicAfter - monotonicBefore)
+      ) > 100
+    )
+      return empty('wall-jump');
+    const offsetMinMs = seconds * 1_000 - wallAfter;
+    const offsetMaxMs = seconds * 1_000 + 999 - wallBefore;
+    if (
+      !Number.isSafeInteger(offsetMinMs) ||
+      !Number.isSafeInteger(offsetMaxMs) ||
+      offsetMinMs > offsetMaxMs ||
+      Math.abs(offsetMinMs) > 86_400_000 ||
+      Math.abs(offsetMaxMs) > 86_400_000
+    )
+      return empty('offset-out-of-range');
+    return {
+      status: 'ok',
+      offsetMinMs,
+      offsetMaxMs,
+      roundTripMs,
+      timezoneOffsetMinutes: zone,
+    };
+  }
+  const firstClock = version >= 3 ? probeDeviceClock() : null;
   const previousSnapshotStatus =
     previousSnapshot === null
       ? 'not-provided'
       : phase === 'after-maestro' &&
-          [1, 2].includes(previousSnapshot.schemaVersion) &&
+          (version >= 3
+            ? previousSnapshot.schemaVersion === version
+            : [1, 2].includes(previousSnapshot.schemaVersion)) &&
           previousSnapshot.phase === 'before-maestro' &&
           previousSnapshot.attempt === attempt &&
+          (version < 3 ||
+            (previousSnapshot.schemaVersion === version &&
+              previousSnapshot.attemptNonce === attemptNonce)) &&
           Array.isArray(previousSnapshot.processes)
         ? 'accepted'
         : 'rejected';
@@ -548,6 +748,21 @@ export function captureAndroidAttemptDiagnostics({
     const previousPid = previousProcesses.find(
       (entry) => entry?.name === name
     )?.pid;
+    const previousMetadata = previousProcesses.find(
+      (entry) => entry?.name === name
+    )?.metadata;
+    const identityComparison =
+      version < 3 || previousSnapshotStatus !== 'accepted'
+        ? 'not-applicable'
+        : !validProcessIdentity(metadata, pid) ||
+            !validProcessIdentity(previousMetadata, previousPid)
+          ? 'not-comparable'
+          : metadata.pid !== previousMetadata.pid
+            ? 'different-pid'
+            : metadata.uid === previousMetadata.uid &&
+                metadata.startTicks === previousMetadata.startTicks
+              ? 'same-process'
+              : 'pid-reused';
     const pids = [
       ...new Set(
         [pid, validPid(previousPid) ? previousPid : null].filter(
@@ -597,6 +812,7 @@ export function captureAndroidAttemptDiagnostics({
         pids.length === 0
           ? 'not-observed-no-pid'
           : 'bounded-pid-crash-buffer-snapshot',
+      ...(version >= 3 ? { identityComparison } : {}),
     });
   }
   const launchQuery = query('activity-state', [
@@ -634,20 +850,77 @@ export function captureAndroidAttemptDiagnostics({
             : 'ok',
     };
   });
+  const workerLogResult = version === 4
+    ? query('worker-log', [
+        'logcat', '-d', '-b', 'main', '-v', 'epoch', '-t',
+        String(LIMITS.maximumLogLines), 'NFVWorkerExit:I', '*:S',
+      ])
+    : null;
+  let workerObservation = workerLogResult === null ? null :
+    parsed(workerLogResult, workerLog);
+  if (workerObservation !== null) workerObservation = {
+    ...workerObservation,
+    observedMarkers: workerObservation.observedMarkers.map((marker) => ({
+      ...marker,
+      emitterIdentity: workerMarkerIdentity(marker, processes, previousProcesses),
+    })),
+  };
+  if (workerObservation?.complete === false) captureComplete = false;
+  const workerLogStatus = workerLogResult === null ? null :
+    workerObservation === null
+      ? workerLogResult.status === 'ok' ? 'parse-error' : workerLogResult.status
+      : workerObservation.complete ? 'ok' : 'incomplete';
+  const secondClock = version >= 3 ? probeDeviceClock() : null;
+  const clockSamples = version >= 3 ? [firstClock, secondClock] : null;
+  const clockUsable =
+    version >= 3 &&
+    clockSamples.every((sample) => sample.status === 'ok') &&
+    firstClock.timezoneOffsetMinutes === secondClock.timezoneOffsetMinutes &&
+    Math.max(firstClock.offsetMinMs, secondClock.offsetMinMs) <=
+      Math.min(firstClock.offsetMaxMs, secondClock.offsetMaxMs);
+  if (version >= 3 && !clockUsable) captureComplete = false;
+  const clockCalibration =
+    version >= 3
+      ? {
+          status: clockUsable ? 'ok' : 'unusable',
+          offsetMinMs: clockUsable
+            ? Math.max(firstClock.offsetMinMs, secondClock.offsetMinMs)
+            : null,
+          offsetMaxMs: clockUsable
+            ? Math.min(firstClock.offsetMaxMs, secondClock.offsetMaxMs)
+            : null,
+          timezoneOffsetMinutes: clockUsable
+            ? firstClock.timezoneOffsetMinutes
+            : null,
+          samples: clockSamples,
+        }
+      : null;
   const finished = now();
+  const monotonicDuration = monotonicNow() - startedMonotonic;
+  const monotonicValid =
+    Number.isFinite(monotonicDuration) &&
+    monotonicDuration >= 0 &&
+    monotonicDuration <= Number.MAX_SAFE_INTEGER;
   const clockValid =
     Number.isSafeInteger(finished) &&
     finished >= started &&
     finished <= 8_640_000_000_000_000;
-  if (!clockValid || finished - started > LIMITS.captureTimeoutMs)
+  if (
+    !clockValid ||
+    finished - started > captureTimeoutMs ||
+    !monotonicValid ||
+    monotonicDuration > captureTimeoutMs ||
+    (version >= 3 &&
+      Math.abs(finished - started - monotonicDuration) > 100)
+  )
     captureComplete = false;
   return {
-    schemaVersion: 2,
+    schemaVersion: version,
     phase,
     attempt,
     startedAt: new Date(started).toISOString(),
     finishedAt: clockValid ? new Date(finished).toISOString() : null,
-    captureDurationMs: clockValid ? finished - started : null,
+    captureDurationMs: monotonicValid ? Math.ceil(monotonicDuration) : null,
     captureComplete,
     budgetExhausted,
     commandCount: inputs.length,
@@ -658,6 +931,7 @@ export function captureAndroidAttemptDiagnostics({
       crashBufferRecordsAreNotAttemptAttributed: true,
       pidReuseNotExcluded: true,
       rawOutputRetained: false,
+      ...(version === 4 ? { workerMainBufferRecordsAreNotAttemptAttributed: true } : {}),
     },
     maestro:
       maestroResult === null
@@ -678,5 +952,10 @@ export function captureAndroidAttemptDiagnostics({
     launchStatus,
     packageExitHistory,
     inputs,
+    ...(version >= 3 ? { attemptNonce, clockCalibration } : {}),
+    ...(version === 4 ? { workerLog: {
+      status: workerLogStatus,
+      observation: workerObservation,
+    } } : {}),
   };
 }

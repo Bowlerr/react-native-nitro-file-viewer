@@ -1,0 +1,19 @@
+diff --git a/engine/solenv/gbuild/platform/iOS.mk b/engine/solenv/gbuild/platform/iOS.mk
+--- a/engine/solenv/gbuild/platform/iOS.mk
++++ b/engine/solenv/gbuild/platform/iOS.mk
+@@ -28,6 +28,15 @@ gb_COMPILEROPTFLAGS := -O2
+ 
+ include $(GBUILDDIR)/platform/com_GCC_defs.mk
+ 
++# Nitro File Viewer Simulator-only overlay: keep the existing SRCDIR map and
++# remove out-of-tree build roots from __FILE__ / Boost source-location strings.
++ifneq ($(HAVE_GCC_FMACRO_PREFIX_MAP),TRUE)
++$(error NFV Simulator requires compiler macro-prefix-map support)
++endif
++gb_CFLAGS_COMMON += -fmacro-prefix-map=$(BUILDDIR)/=
++gb_CXXFLAGS_COMMON += -fmacro-prefix-map=$(BUILDDIR)/=
++
++
+ # Use standard lldb debugger
+ gb_DEBUGINFO_FLAGS=-g
+ gb_LINKER_DEBUGINFO_FLAGS=

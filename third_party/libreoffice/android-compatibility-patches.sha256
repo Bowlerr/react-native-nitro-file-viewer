@@ -1,3 +1,4 @@
+7b5ef4fead922d5a7e7c7efcf062873ff83c4020a2420678b1e4c4532d7a5175  patches/0017-fontconfig-gperf-toolchain.patch
 865b140382b7e8cc588fe92efaab73f0e851e0bd77676172d797812711509683  patches/0002-afdko-use-standard-uint32.patch
 ab3843915188e35ca95e0a94a6cfb1622c6797e6f5179f5745e3ee04608e6937  patches/0003-boost-long-double-format-dispatch.patch
 1ceec94b95c5e9f152d6a8bb92bde2138c235b6d4c2f8aaf0e54720aa2cdc82a  patches/0006-mobile-omit-vcl-demo-source-path.patch

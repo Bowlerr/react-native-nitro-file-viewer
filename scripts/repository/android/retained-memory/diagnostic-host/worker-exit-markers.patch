@@ -1,0 +1,224 @@
+diff --git a/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerProtocol.kt b/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerProtocol.kt
+index 1259815..3c9ac43 100644
+--- a/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerProtocol.kt
++++ b/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerProtocol.kt
+@@ -22,6 +22,8 @@ internal object LibreOfficeWorkerProtocol {
+ 
+   const val REQUEST_ID = "requestId"
+   const val OPERATION = "operation"
++  const val TRACE_CLIENT_PID = "traceClientPid"
++  const val TRACE_BACKEND_ID = "traceBackendId"
+   const val SESSION_ID = "sessionId"
+   const val SOURCE_URI = "sourceUri"
+   const val PASSWORD_BYTES = "passwordBytes"
+diff --git a/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerService.kt b/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerService.kt
+index c0ca26a..89c866d 100644
+--- a/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerService.kt
++++ b/android/src/main/java/com/margelo/nitro/nitrofileviewer/LibreOfficeWorkerService.kt
+@@ -11,7 +11,9 @@ import android.os.Messenger
+ import android.os.ParcelFileDescriptor
+ import android.os.Process
+ import android.os.SharedMemory
++import android.os.SystemClock
+ import android.system.OsConstants
++import android.util.Log
+ import androidx.core.net.toUri
+ import java.io.File
+ import java.util.UUID
+@@ -62,6 +64,9 @@ class LibreOfficeWorkerService : Service() {
+   override fun onCreate() {
+     super.onCreate()
+     NitroFileViewerAndroid.requireViewerServiceProcessGuard(this)
++    runCatching {
++      Log.i("NFVWorkerExit", "v=1 event=service_create workerPid=${Process.myPid()} clientPid=0 backendId=0 operation=0 requestId=0 elapsedMs=${SystemClock.elapsedRealtime()}")
++    }
+   }
+ 
+   override fun onBind(intent: android.content.Intent?): IBinder = messenger.binder
+@@ -75,6 +80,9 @@ class LibreOfficeWorkerService : Service() {
+     super.onDestroy()
+     // COKit is a process singleton and cannot be safely recreated after
+     // teardown. End only this dedicated worker process when its service dies.
++    runCatching {
++      Log.i("NFVWorkerExit", "v=1 event=service_kill_intent workerPid=${Process.myPid()} clientPid=0 backendId=0 operation=0 requestId=0 elapsedMs=${SystemClock.elapsedRealtime()}")
++    }
+     Process.killProcess(Process.myPid())
+   }
+ 
+@@ -146,6 +154,7 @@ class LibreOfficeWorkerService : Service() {
+   }
+ 
+   private fun open(request: Bundle, callback: Messenger, requestId: Long) {
++    logRequestEvent("worker_open_start", request, requestId, LibreOfficeWorkerProtocol.OPEN)
+     require(sessions.size < LibreOfficeWorkerProtocol.MAXIMUM_SESSIONS)
+     val source = request.getString(LibreOfficeWorkerProtocol.SOURCE_URI).orEmpty()
+     require(source.length in 1..LibreOfficeWorkerProtocol.MAXIMUM_URI_CHARACTERS)
+@@ -200,6 +209,7 @@ class LibreOfficeWorkerService : Service() {
+       putInt(LibreOfficeWorkerProtocol.PROCESS_ID, Process.myPid())
+       putLongArray(LibreOfficeWorkerProtocol.INFO, info.toLongArray())
+     }
++    logRequestEvent("worker_open_complete", request, requestId, LibreOfficeWorkerProtocol.OPEN)
+   }
+ 
+   private fun setPart(request: Bundle, callback: Messenger, requestId: Long) {
+@@ -398,10 +408,25 @@ class LibreOfficeWorkerService : Service() {
+   }
+ 
+   private fun close(request: Bundle, callback: Messenger, requestId: Long) {
++    logRequestEvent("worker_close_start", request, requestId, LibreOfficeWorkerProtocol.CLOSE)
+     request.getString(LibreOfficeWorkerProtocol.SESSION_ID)?.let { sessionId ->
+       sessions.remove(sessionId)?.close()
+     }
+     sendSuccess(callback, requestId)
++    logRequestEvent("worker_close_complete", request, requestId, LibreOfficeWorkerProtocol.CLOSE)
++  }
++
++  private fun logRequestEvent(event: String, request: Bundle, requestId: Long, operation: Int) {
++    val clientPid = request.getInt(LibreOfficeWorkerProtocol.TRACE_CLIENT_PID)
++    val backendId = request.getLong(LibreOfficeWorkerProtocol.TRACE_BACKEND_ID)
++    if (clientPid <= 0 || backendId <= 0) return
++    // Keep diagnostic markers numeric: no URL, session token, or password.
++    runCatching {
++      Log.i(
++        "NFVWorkerExit",
++        "v=1 event=$event workerPid=${Process.myPid()} clientPid=$clientPid backendId=$backendId operation=$operation requestId=$requestId elapsedMs=${SystemClock.elapsedRealtime()}"
++      )
++    }
+   }
+ 
+   private fun session(request: Bundle): LibreOfficeDocumentBackend {
+diff --git a/android/src/main/java/com/margelo/nitro/nitrofileviewer/RemoteLibreOfficeDocumentBackend.kt b/android/src/main/java/com/margelo/nitro/nitrofileviewer/RemoteLibreOfficeDocumentBackend.kt
+index 2a9f348..9d4745d 100644
+--- a/android/src/main/java/com/margelo/nitro/nitrofileviewer/RemoteLibreOfficeDocumentBackend.kt
++++ b/android/src/main/java/com/margelo/nitro/nitrofileviewer/RemoteLibreOfficeDocumentBackend.kt
+@@ -16,6 +16,8 @@ import android.os.Messenger
+ import android.os.ParcelFileDescriptor
+ import android.os.Process
+ import android.os.SharedMemory
++import android.os.SystemClock
++import android.util.Log
+ import androidx.core.graphics.createBitmap
+ import java.util.concurrent.ArrayBlockingQueue
+ import java.util.concurrent.CompletableFuture
+@@ -64,6 +66,7 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+   private val connected = CompletableFuture<Unit>()
+   private val pending = ConcurrentHashMap<Long, CompletableFuture<Bundle>>()
+   private val nextRequestId = AtomicLong(1)
++  private val traceBackendId = nextTraceBackendId.getAndIncrement()
+   private val terminated = AtomicBoolean(false)
+   @Volatile private var remote: Messenger? = null
+   @Volatile private var bound = false
+@@ -78,10 +81,12 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+     }
+ 
+     override fun onServiceDisconnected(name: ComponentName) {
++      logExitEvent("client_disconnect")
+       failConnection(LibreOfficeWorkerDisconnectedException("The Office worker disconnected."))
+     }
+ 
+     override fun onBindingDied(name: ComponentName) {
++      logExitEvent("client_binding_died")
+       failConnection(LibreOfficeWorkerDisconnectedException("The Office worker process died."))
+     }
+ 
+@@ -279,6 +284,7 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+ 
+   override fun close() {
+     if (!terminated.compareAndSet(false, true)) return
++    logExitEvent("client_close")
+     val closingSession = sessionId
+     sessionId = ""
+     if (closingSession.isEmpty() || remote == null) {
+@@ -293,6 +299,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+             minOf(processingTimeoutMilliseconds, 2_000L),
+             false
+           ) {
++            putInt(LibreOfficeWorkerProtocol.TRACE_CLIENT_PID, Process.myPid())
++            putLong(LibreOfficeWorkerProtocol.TRACE_BACKEND_ID, traceBackendId)
+             putString(LibreOfficeWorkerProtocol.SESSION_ID, closingSession)
+           }
+         }
+@@ -317,6 +325,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+         data = Bundle().apply {
+           putLong(LibreOfficeWorkerProtocol.REQUEST_ID, requestId)
+           putInt(LibreOfficeWorkerProtocol.OPERATION, LibreOfficeWorkerProtocol.CLOSE)
++          putInt(LibreOfficeWorkerProtocol.TRACE_CLIENT_PID, Process.myPid())
++          putLong(LibreOfficeWorkerProtocol.TRACE_BACKEND_ID, traceBackendId)
+           putString(LibreOfficeWorkerProtocol.SESSION_ID, closingSession)
+         }
+       })
+@@ -349,6 +359,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+     try {
+       connected.get(processingTimeoutMilliseconds, TimeUnit.MILLISECONDS)
+       val result = request(LibreOfficeWorkerProtocol.OPEN, processingTimeoutMilliseconds, true) {
++        putInt(LibreOfficeWorkerProtocol.TRACE_CLIENT_PID, Process.myPid())
++        putLong(LibreOfficeWorkerProtocol.TRACE_BACKEND_ID, traceBackendId)
+         putString(LibreOfficeWorkerProtocol.SOURCE_URI, sourceUri)
+         password?.let { putByteArray(LibreOfficeWorkerProtocol.PASSWORD_BYTES, it) }
+         putBoolean(LibreOfficeWorkerProtocol.HAS_PASSWORD, hasPassword)
+@@ -366,9 +378,10 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+       require(remoteProcessId > 0 && remoteProcessId != Process.myPid())
+       documentInfo = decodeInfo(result)
+     } catch (error: TimeoutException) {
+-      // request() already handled its own timeout. Only a
++      // request() already recorded and handled its own timeout. Only a
+       // connection timeout reaches this catch while the binding is still live.
+       if (bound) {
++        logExitEvent("client_timeout", LibreOfficeWorkerProtocol.OPEN)
+         terminateWorker()
+       }
+       throw LibreOfficeWorkerTimeoutException("Opening the Office worker exceeded maxProcessingTimeMs.")
+@@ -427,7 +440,8 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+       // unrelated active session. Releasing this binding lets Android stop the
+       // worker when it is truly the final client; operational timeouts still
+       // fail closed by terminating the worker.
+-      if (shouldTerminateLibreOfficeWorkerOnTimeout(operation)) terminateWorker()
++      logExitEvent("client_timeout", operation, requestId)
++      if (shouldTerminateLibreOfficeWorkerOnTimeout(operation)) terminateWorker(operation, requestId)
+       throw LibreOfficeWorkerTimeoutException("The Office worker operation timed out.")
+     } catch (error: ExecutionException) {
+       val cause = error.cause
+@@ -526,17 +540,34 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+     releaseBinding()
+   }
+ 
+-  private fun terminateWorker() {
++  private fun terminateWorker(operation: Int = 0, requestId: Long = 0) {
+     val pid = remoteProcessId
+     remoteProcessId = -1
+     if (pid > 0 && pid != Process.myPid()) {
++      logExitEvent("client_kill_intent", operation, requestId, pid)
+       runCatching { Process.killProcess(pid) }
+     }
+     failConnection(LibreOfficeWorkerTimeoutException("The Office worker was terminated."))
+   }
+ 
++  private fun logExitEvent(
++    event: String,
++    operation: Int = 0,
++    requestId: Long = 0,
++    workerPid: Int = remoteProcessId
++  ) {
++    // Never log source URLs, document names, passwords, or session tokens.
++    runCatching {
++      Log.i(
++        "NFVWorkerExit",
++        "v=1 event=$event workerPid=${workerPid.coerceAtLeast(0)} clientPid=${Process.myPid()} backendId=$traceBackendId operation=$operation requestId=$requestId elapsedMs=${SystemClock.elapsedRealtime()}"
++      )
++    }
++  }
++
+   private fun releaseBinding() {
+     if (bound) {
++      logExitEvent("client_unbind")
+       bound = false
+       runCatching { applicationContext.unbindService(connection) }
+     }
+@@ -552,6 +583,7 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
+   companion object {
+     private const val PART_DESCRIPTOR_FIELD_COUNT = 5
+     private val closeExecutor = createLibreOfficeCloseExecutor()
++    private val nextTraceBackendId = AtomicLong(1)
+ 
+     fun open(
+       context: Context,

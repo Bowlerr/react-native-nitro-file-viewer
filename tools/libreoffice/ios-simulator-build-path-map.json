@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "policy": "builddir-macro-prefix-map-v1",
+  "platform": "ios-simulator-arm64",
+  "sourceRelativePath": "engine/solenv/gbuild/platform/iOS.mk",
+  "sourceBeforeSha256": "894066a7b052e54cebb8fb74cecd1c80ff71917aea46f4c2824036e020a3845b",
+  "sourceAfterSha256": "60fd6739eb6df22bedc01d71533ee62a079c4dc32e44cf7e76f7d003b05914af",
+  "patchFile": "ios-simulator-build-path-map.patch",
+  "patchSha256": "4be3dd75a10fadfe2c8055a264e1c6120f3d1bf44cb4d874b2ef94ce8580870f"
+}

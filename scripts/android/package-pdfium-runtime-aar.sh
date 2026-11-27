@@ -218,9 +218,18 @@ printf '%s\n' \
   '  }]' \
   '}' > "$temporary_root/$module_name"
 
-library_hashes=()
+sbom_file_rows=
+provenance_library_entries=
 for abi in "${abis[@]}"; do
-  library_hashes+=("$(shasum -a 256 "$staging/jni/$abi/libpdfium.so" | sed 's/[[:space:]].*$//')")
+  member_path="jni/$abi/libpdfium.so"
+  member_sha256=$(shasum -a 256 "$staging/$member_path" | sed 's/[[:space:]].*$//')
+  if [[ "$abi" == arm64-v8a ]]; then
+    arm64_library_sha256=$member_sha256
+  fi
+  printf -v sbom_file_rows '%s,\n    {"type": "file", "name": "%s", "hashes": [{"alg": "SHA-256", "content": "%s"}]}' \
+    "$sbom_file_rows" "$member_path" "$member_sha256"
+  printf -v provenance_library_entries '%s%s"%s": "%s"' \
+    "$provenance_library_entries" "${provenance_library_entries:+, }" "$abi" "$member_sha256"
 done
 sbom_name="$ARTIFACT_NAME-$runtime_version-sbom.cdx.json"
 printf '%s\n' \
@@ -231,10 +240,7 @@ printf '%s\n' \
   '  "version": 1,' \
   "  \"metadata\": {\"component\": {\"type\": \"library\", \"group\": \"$ARTIFACT_GROUP\", \"name\": \"$ARTIFACT_NAME\", \"version\": \"$runtime_version\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"$aar_sha256\"}]}}," \
   '  "components": [' \
-  "    {\"type\": \"library\", \"name\": \"pdfium\", \"version\": \"$PDFIUM_VERSION\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"${library_hashes[0]}\"}], \"licenses\": [{\"expression\": \"$LICENSE_EXPRESSION\"}], \"externalReferences\": [{\"type\": \"vcs\", \"url\": \"$SOURCE_REPOSITORY#$SOURCE_REVISION\"}]}," \
-  "    {\"type\": \"file\", \"name\": \"libpdfium.so (armeabi-v7a)\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"${library_hashes[1]}\"}]}," \
-  "    {\"type\": \"file\", \"name\": \"libpdfium.so (x86_64)\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"${library_hashes[2]}\"}]}," \
-  "    {\"type\": \"file\", \"name\": \"libpdfium.so (x86)\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"${library_hashes[3]}\"}]}" \
+  "    {\"type\": \"library\", \"name\": \"pdfium\", \"version\": \"$PDFIUM_VERSION\", \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"$arm64_library_sha256\"}], \"licenses\": [{\"expression\": \"$LICENSE_EXPRESSION\"}], \"externalReferences\": [{\"type\": \"vcs\", \"url\": \"$SOURCE_REPOSITORY#$SOURCE_REVISION\"}]}$sbom_file_rows" \
   '  ]' \
   '}' > "$temporary_root/$sbom_name"
 
@@ -254,7 +260,7 @@ printf '%s\n' \
   "  \"attestationSha256\": \"$ATTESTATION_SHA256\"," \
   "  \"minimumAndroidApi\": $MIN_ANDROID_API," \
   "  \"upstreamArchives\": {\"arm64-v8a\": \"$ARM64_ARCHIVE_SHA256\", \"armeabi-v7a\": \"$ARM_ARCHIVE_SHA256\", \"x86_64\": \"$X64_ARCHIVE_SHA256\", \"x86\": \"$X86_ARCHIVE_SHA256\"}," \
-  "  \"nativeLibraries\": {\"arm64-v8a\": \"${library_hashes[0]}\", \"armeabi-v7a\": \"${library_hashes[1]}\", \"x86_64\": \"${library_hashes[2]}\", \"x86\": \"${library_hashes[3]}\"}" \
+  "  \"nativeLibraries\": {$provenance_library_entries}" \
   '}' > "$temporary_root/$provenance_name"
 
 for file in "$aar_name" "$pom_name" "$module_name" "$sbom_name" "$provenance_name"; do

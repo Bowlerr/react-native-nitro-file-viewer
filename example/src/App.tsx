@@ -1,11 +1,11 @@
 import {
   memo,
-  type ComponentRef,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentRef,
 } from 'react';
 import {
   Keyboard,
@@ -23,6 +23,7 @@ import {
   NitroFileViewer,
   type NitroFileViewerRef,
   type CellSelectEvent,
+  type LoadStartEvent,
   type PageChangeEvent,
   type PdfDisplayMode,
   type PasswordRequiredEvent,
@@ -35,10 +36,13 @@ import {
   type ViewerMetadata,
   type ViewerTheme,
   type WorksheetChangeEvent,
+  type ZoomChangeEvent,
 } from 'react-native-nitro-file-viewer';
 
 const EMPTY_URI = '';
 const ANDROID_STATUS_BAR_FALLBACK = 48;
+const ENABLED_BUTTON_STATE = { disabled: false };
+const DISABLED_BUTTON_STATE = { disabled: true };
 const PALETTE = {
   background: '#0b1020',
   border: '#334155',
@@ -98,16 +102,31 @@ export default function App({
     benchmarkMode ? 'NFV_BENCHMARK result=starting' : ''
   );
   const [draftUri, setDraftUri] = useState(benchmarkUri ?? EMPTY_URI);
+  const draftUriRef = useRef(benchmarkUri ?? EMPTY_URI);
   const [activeUri, setActiveUri] = useState(benchmarkUri ?? EMPTY_URI);
+  // Track the last accepted request, including before React commits its state.
+  const requestedSourceUriRef = useRef(benchmarkUri ?? EMPTY_URI);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchQueryRef = useRef('');
   const [status, setStatus] = useState(
     benchmarkMode
       ? 'Release benchmark starting…'
       : 'Paste an existing local file URI'
   );
   const [capabilities, setCapabilities] = useState<ViewerCapabilities>();
+  const [zoom, setZoom] = useState<ZoomChangeEvent>();
   const [metadata, setMetadata] = useState<ViewerMetadata>();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>();
+  // Preserve the paginated layout during reload without retaining authority
+  // from the retired native capabilities or page position.
+  const [reloadPaginationVisible, setReloadPaginationVisible] = useState(false);
+  const pageNavigationRef = useRef({
+    sessionId: undefined as string | undefined,
+    page: undefined as number | undefined,
+    pageCount: 0,
+    ready: false,
+    pending: undefined as PageChangeEvent | undefined,
+  });
   const [slide, setSlide] = useState(1);
   const [slideCount, setSlideCount] = useState(0);
   const [pdfDisplayMode, setPdfDisplayMode] =
@@ -140,24 +159,50 @@ export default function App({
     [cancelScheduledBenchmarkAction]
   );
 
+  const resetPageNavigation = useCallback(() => {
+    pageNavigationRef.current = {
+      sessionId: undefined,
+      page: undefined,
+      pageCount: 0,
+      ready: false,
+      pending: undefined,
+    };
+    setPage(undefined);
+  }, []);
+
   const openDraftUri = useCallback(() => {
     uriInputRef.current?.blur();
     Keyboard.dismiss();
-    cancelScheduledBenchmarkAction();
-    const requestedUri = draftUri.trim();
+    const requestedUri = draftUriRef.current.trim();
     const resolvedUri = resolveFixtureUri(requestedUri, e2eFixtureUriRoot);
     if (resolvedUri === undefined) {
       setStatus('This fixture URI is only available in an opt-in E2E build.');
       return;
     }
+    if (resolvedUri.length === 0) {
+      setStatus('Enter a local document URI');
+      return;
+    }
+    if (resolvedUri === requestedSourceUriRef.current) {
+      setStatus('Same source retained');
+      return;
+    }
+    requestedSourceUriRef.current = resolvedUri;
+    cancelScheduledBenchmarkAction();
     setCapabilities(undefined);
     setMetadata(undefined);
-    setPage(1);
+    setReloadPaginationVisible(false);
+    resetPageNavigation();
     setSlide(1);
     setSlideCount(0);
     setPasswordRetryAvailable(false);
     setActiveUri(resolvedUri);
-  }, [cancelScheduledBenchmarkAction, draftUri, e2eFixtureUriRoot]);
+  }, [cancelScheduledBenchmarkAction, e2eFixtureUriRoot, resetPageNavigation]);
+
+  const handleDraftUriChange = useCallback((uri: string) => {
+    draftUriRef.current = uri;
+    setDraftUri(uri);
+  }, []);
 
   const searchDocument = useCallback(() => {
     Keyboard.dismiss();
@@ -166,15 +211,38 @@ export default function App({
       : capabilities?.supportsSlides
         ? 'slides'
         : 'document';
-    viewerRef.current?.search(searchQuery, scope);
-  }, [
-    capabilities?.supportsSlides,
-    capabilities?.supportsWorksheets,
-    searchQuery,
-  ]);
+    viewerRef.current?.search(searchQueryRef.current, scope);
+  }, [capabilities?.supportsSlides, capabilities?.supportsWorksheets]);
+
+  const handleSearchQueryChange = useCallback((query: string) => {
+    searchQueryRef.current = query;
+    setSearchQuery(query);
+  }, []);
 
   const handleError = useCallback(
     (error: ViewerErrorEvent) => {
+      const current = pageNavigationRef.current;
+      if (current.sessionId !== error.sessionId) return;
+      setReloadPaginationVisible(false);
+      // Recoverability does not say whether a native renderer is still live.
+      // Reconcile the current session with its canonical native snapshot.
+      const currentCapabilities = viewerRef.current?.getCapabilities();
+      const currentMetadata = viewerRef.current?.getMetadata();
+      setCapabilities(currentCapabilities);
+      setMetadata(currentMetadata);
+      setSlideCount(currentMetadata?.slideCount ?? 0);
+      if (currentCapabilities?.supportsSlides !== true) setSlide(1);
+      setPasswordRetryAvailable(currentCapabilities?.passwordRequired === true);
+      if (
+        currentCapabilities?.paginated !== true ||
+        currentMetadata?.pageCount !== current.pageCount
+      ) {
+        current.ready = false;
+        current.page = undefined;
+        current.pageCount = currentMetadata?.pageCount ?? 0;
+        current.pending = undefined;
+        setPage(undefined);
+      }
       cancelScheduledBenchmarkAction();
       if (benchmarkMode) {
         const now = nowMilliseconds();
@@ -210,20 +278,33 @@ export default function App({
   );
 
   const togglePdfDisplayMode = useCallback(() => {
+    if (!pageNavigationRef.current.ready) return;
     setPdfDisplayMode((current) =>
       current === 'continuous' ? 'single-page' : 'continuous'
     );
   }, []);
   const goToPreviousPage = useCallback(() => {
-    const next = Math.max(1, page - 1);
-    setPage(next);
-    viewerRef.current?.goToPage(next);
-  }, [page]);
+    const current = pageNavigationRef.current;
+    if (
+      !current.ready ||
+      current.page === undefined ||
+      current.page <= 1 ||
+      current.page > current.pageCount
+    )
+      return;
+    viewerRef.current?.goToPage(current.page - 1);
+  }, []);
   const goToNextPage = useCallback(() => {
-    const next = page + 1;
-    setPage(next);
-    viewerRef.current?.goToPage(next);
-  }, [page]);
+    const current = pageNavigationRef.current;
+    if (
+      !current.ready ||
+      current.page === undefined ||
+      current.page < 1 ||
+      current.page >= current.pageCount
+    )
+      return;
+    viewerRef.current?.goToPage(current.page + 1);
+  }, []);
   const goToFirstWorksheet = useCallback(() => {
     viewerRef.current?.goToWorksheet(0);
   }, []);
@@ -243,21 +324,22 @@ export default function App({
     viewerRef.current?.nextSlide();
   }, []);
   const enterPresentationMode = useCallback(() => {
-    setStatus('Entering presentation mode…');
     viewerRef.current?.enterPresentationMode();
   }, []);
   const exitPresentationMode = useCallback(() => {
-    setStatus('Exiting presentation mode…');
     viewerRef.current?.exitPresentationMode();
   }, []);
   const cycleViewerTheme = useCallback(() => {
     setViewerTheme(nextViewerTheme);
   }, []);
   const resetZoom = useCallback(() => {
-    viewerRef.current?.setZoom(1);
+    viewerRef.current?.resetZoom();
   }, []);
-  const doubleZoom = useCallback(() => {
-    viewerRef.current?.setZoom(2);
+  const zoomIn = useCallback(() => {
+    viewerRef.current?.zoomIn();
+  }, []);
+  const zoomOut = useCallback(() => {
+    viewerRef.current?.zoomOut();
   }, []);
   const retryPasswordPrompt = useCallback(() => {
     viewerRef.current?.retryPasswordPrompt();
@@ -283,28 +365,60 @@ export default function App({
     },
     []
   );
-  const handleLoadStart = useCallback(() => {
-    cancelScheduledBenchmarkAction();
-    if (benchmarkMode) benchmarkIteration.current += 1;
-    benchmarkTiming.current = {
-      loadStartedAt: nowMilliseconds(),
-    };
-    setPasswordRetryAvailable(false);
-    setStatus('Opening locally…');
-    if (benchmarkMode && benchmarkAction === 'cancel') {
-      scheduleBenchmarkAction(() => {
-        benchmarkTiming.current.cancelStartedAt = nowMilliseconds();
-        viewerRef.current?.cancel();
-      });
-    }
-  }, [
-    benchmarkAction,
-    benchmarkMode,
-    cancelScheduledBenchmarkAction,
-    scheduleBenchmarkAction,
-  ]);
+  const handleLoadStart = useCallback(
+    (event: LoadStartEvent) => {
+      cancelScheduledBenchmarkAction();
+      const retainPagination =
+        pageNavigationRef.current.ready &&
+        requestedSourceUriRef.current === activeUri;
+      setReloadPaginationVisible((previous) => previous || retainPagination);
+      setCapabilities(undefined);
+      setZoom(undefined);
+      setMetadata(undefined);
+      resetPageNavigation();
+      pageNavigationRef.current.sessionId = event.sessionId;
+      if (benchmarkMode) benchmarkIteration.current += 1;
+      benchmarkTiming.current = {
+        loadStartedAt: nowMilliseconds(),
+      };
+      setPasswordRetryAvailable(false);
+      setStatus('Opening locally…');
+      if (benchmarkMode && benchmarkAction === 'cancel') {
+        scheduleBenchmarkAction(() => {
+          benchmarkTiming.current.cancelStartedAt = nowMilliseconds();
+          viewerRef.current?.cancel();
+        });
+      }
+    },
+    [
+      activeUri,
+      benchmarkAction,
+      benchmarkMode,
+      cancelScheduledBenchmarkAction,
+      resetPageNavigation,
+      scheduleBenchmarkAction,
+    ]
+  );
   const handlePageChange = useCallback((event: PageChangeEvent) => {
-    setPage(event.page);
+    const current = pageNavigationRef.current;
+    if (current.sessionId === undefined) return;
+    // Counts keep the display coherent; they cannot prove event provenance.
+    if (!current.ready) {
+      // PageChange has no session ID. Hold setup events until Ready supplies
+      // the count for the current LoadStart/Ready session pair.
+      current.pending = event;
+      return;
+    }
+    current.page =
+      event.pageCount === current.pageCount &&
+      event.page >= 1 &&
+      event.page <= current.pageCount
+        ? event.page
+        : undefined;
+    setPage(current.page);
+  }, []);
+  const handleZoomChange = useCallback((event: ZoomChangeEvent) => {
+    if (pageNavigationRef.current.sessionId === event.sessionId) setZoom(event);
   }, []);
   const handlePasswordRequired = useCallback(
     ({ attempt, reason }: PasswordRequiredEvent) => {
@@ -374,8 +488,27 @@ export default function App({
   }, []);
   const handleReady = useCallback(
     (event: ReadyEvent) => {
+      const current = pageNavigationRef.current;
+      if (current.sessionId !== event.sessionId) return;
+      setReloadPaginationVisible(false);
       uriInputRef.current?.blur();
       Keyboard.dismiss();
+      const pending = current.pending;
+      const confirmedPage =
+        pending !== undefined &&
+        pending.pageCount === event.metadata.pageCount &&
+        pending.page >= 1 &&
+        pending.page <= event.metadata.pageCount
+          ? pending.page
+          : undefined;
+      pageNavigationRef.current = {
+        sessionId: event.sessionId,
+        page: confirmedPage,
+        pageCount: event.metadata.pageCount,
+        ready: event.capabilities.paginated,
+        pending: undefined,
+      };
+      setPage(confirmedPage);
       setCapabilities(event.capabilities);
       setMetadata(event.metadata);
       setSlideCount(event.metadata.slideCount);
@@ -421,7 +554,14 @@ export default function App({
     ]
   );
   const handleSearchResult = useCallback(
-    ({ current, total }: SearchResultEvent) => {
+    ({ query, current, total }: SearchResultEvent) => {
+      if (query.length === 0) {
+        setStatus((previous) =>
+          previous.startsWith('Search result ') ? 'Search cleared' : previous
+        );
+        benchmarkTiming.current.searchStartedAt = undefined;
+        return;
+      }
       setStatus(`Search result ${current} of ${total}`);
       const timing = benchmarkTiming.current;
       if (benchmarkMode && timing.searchStartedAt !== undefined) {
@@ -466,6 +606,24 @@ export default function App({
     [activeUri]
   );
 
+  const pageCount = metadata?.pageCount ?? 0;
+  const confirmedPage =
+    page !== undefined && page >= 1 && page <= pageCount ? page : undefined;
+  const hasPages =
+    capabilities?.paginated === true &&
+    pageCount > 0 &&
+    confirmedPage !== undefined;
+  const canGoToPreviousPage =
+    hasPages &&
+    viewerRef.current !== null &&
+    confirmedPage !== undefined &&
+    confirmedPage > 1;
+  const canGoToNextPage =
+    hasPages &&
+    viewerRef.current !== null &&
+    confirmedPage !== undefined &&
+    confirmedPage < pageCount;
+
   return (
     <View style={styles.screen}>
       <SafeAreaView style={styles.safeArea}>
@@ -479,7 +637,7 @@ export default function App({
               accessibilityLabel="Local document URI"
               autoCapitalize="none"
               autoCorrect={false}
-              onChangeText={setDraftUri}
+              onChangeText={handleDraftUriChange}
               onSubmitEditing={openDraftUri}
               placeholder="file:///private/path/report.pdf"
               placeholderTextColor="#64748b"
@@ -505,7 +663,7 @@ export default function App({
           {metadata &&
           (metadata.title.length > 0 || metadata.author.length > 0) ? (
             <Text style={styles.status} testID="metadata-status">
-              {`${metadata.title} · ${metadata.author}`}
+              {[metadata.title, metadata.author].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
           {capabilities?.supportsSlides ? (
@@ -523,7 +681,11 @@ export default function App({
               style={styles.status}
               testID="page-status"
             >
-              {`Page ${page} of ${metadata.pageCount}`}
+              {pageCount <= 0
+                ? 'Page count unavailable'
+                : confirmedPage === undefined
+                  ? `Page unconfirmed of ${pageCount}`
+                  : `Page ${confirmedPage} of ${pageCount}`}
             </Text>
           ) : null}
           {e2eFixtureIntegrityVerified ? (
@@ -555,6 +717,37 @@ export default function App({
 
         {activeUri.length > 0 ? (
           <>
+            {capabilities?.zoomable ? (
+              <View style={styles.zoomToolbar} testID="zoom-toolbar">
+                <ToolbarButton
+                  label="−"
+                  accessibilityLabel="Zoom out"
+                  testID="zoom-out-button"
+                  onPress={zoomOut}
+                  disabled={!zoom?.canZoomOut}
+                />
+                <ToolbarButton
+                  label={zoom?.resetsToFit ? 'Fit' : '100%'}
+                  testID="zoom-fit-button"
+                  onPress={resetZoom}
+                  disabled={zoom === undefined}
+                />
+                <Text
+                  accessibilityLiveRegion="polite"
+                  testID="zoom-percentage"
+                  style={styles.buttonText}
+                >
+                  {zoom ? `${Math.round(zoom.scale * 100)}%` : '—'}
+                </Text>
+                <ToolbarButton
+                  label="+"
+                  accessibilityLabel="Zoom in"
+                  testID="zoom-in-button"
+                  onPress={zoomIn}
+                  disabled={!zoom?.canZoomIn}
+                />
+              </View>
+            ) : null}
             <ScrollView
               contentContainerStyle={styles.toolbar}
               horizontal
@@ -563,7 +756,7 @@ export default function App({
               style={styles.toolbarScroll}
               testID="viewer-toolbar"
             >
-              {capabilities?.paginated ? (
+              {capabilities?.paginated || reloadPaginationVisible ? (
                 <>
                   <ToolbarButton
                     label={
@@ -572,16 +765,19 @@ export default function App({
                         : 'One page'
                     }
                     testID="pdf-display-mode-button"
+                    disabled={capabilities?.paginated !== true}
                     onPress={togglePdfDisplayMode}
                   />
                   <ToolbarButton
                     label="‹ Page"
                     testID="page-previous-button"
+                    disabled={!canGoToPreviousPage}
                     onPress={goToPreviousPage}
                   />
                   <ToolbarButton
                     label="Page ›"
                     testID="page-next-button"
+                    disabled={!canGoToNextPage}
                     onPress={goToNextPage}
                   />
                 </>
@@ -594,11 +790,13 @@ export default function App({
                     testID="worksheet-first-button"
                     onPress={goToFirstWorksheet}
                   />
-                  <ToolbarButton
-                    label="Sheet 2"
-                    testID="worksheet-second-button"
-                    onPress={goToSecondWorksheet}
-                  />
+                  {(metadata?.worksheetCount ?? 0) > 1 ? (
+                    <ToolbarButton
+                      label="Sheet 2"
+                      testID="worksheet-second-button"
+                      onPress={goToSecondWorksheet}
+                    />
+                  ) : null}
                   <ToolbarButton
                     label="Cell A1"
                     testID="cell-a1-button"
@@ -646,20 +844,6 @@ export default function App({
                 testID="theme-button"
                 onPress={cycleViewerTheme}
               />
-              {capabilities?.zoomable ? (
-                <>
-                  <ToolbarButton
-                    label="Fit"
-                    testID="zoom-fit-button"
-                    onPress={resetZoom}
-                  />
-                  <ToolbarButton
-                    label="2×"
-                    testID="zoom-2x-button"
-                    onPress={doubleZoom}
-                  />
-                </>
-              ) : null}
 
               {passwordRetryAvailable ? (
                 <ToolbarButton
@@ -690,7 +874,7 @@ export default function App({
               <View style={styles.searchToolbar} testID="viewer-search-toolbar">
                 <TextInput
                   accessibilityLabel="Search document"
-                  onChangeText={setSearchQuery}
+                  onChangeText={handleSearchQueryChange}
                   onSubmitEditing={searchDocument}
                   placeholder="Search"
                   placeholderTextColor="#64748b"
@@ -722,7 +906,7 @@ export default function App({
               testID="viewer-surface"
             >
               <NitroFileViewer
-                key={`${activeUri}:${pdfDisplayMode}`}
+                key={pdfDisplayMode}
                 ref={viewerRef}
                 options={viewerOptions}
                 source={viewerSource}
@@ -734,6 +918,7 @@ export default function App({
                 onPasswordRejected={handlePasswordRejected}
                 onProgress={handleProgress}
                 onReady={handleReady}
+                onZoomChange={handleZoomChange}
                 onSearchResult={handleSearchResult}
                 onSlideChange={handleSlideChange}
                 onWorksheetChange={handleWorksheetChange}
@@ -744,10 +929,6 @@ export default function App({
         ) : (
           <View style={styles.emptyState} testID="empty-state">
             <Text style={styles.emptyTitle}>No document open</Text>
-            <Text style={styles.emptyText}>
-              The example deliberately has no downloader or picker. Supply a URI
-              from your host file package above.
-            </Text>
           </View>
         )}
       </SafeAreaView>
@@ -831,19 +1012,28 @@ function resolveFixtureUri(
 }
 
 const ToolbarButton = memo(function ToolbarButtonComponent({
+  disabled = false,
+  accessibilityLabel,
   label,
   onPress,
   testID,
 }: {
+  disabled?: boolean;
+  accessibilityLabel?: string;
   label: string;
   onPress: () => void;
   testID?: string;
 }) {
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
+      accessibilityState={
+        disabled ? DISABLED_BUTTON_STATE : ENABLED_BUTTON_STATE
+      }
+      disabled={disabled}
       onPress={onPress}
-      style={toolbarButtonStyle}
+      style={disabled ? disabledToolbarButtonStyle : toolbarButtonStyle}
       testID={testID}
     >
       <Text style={styles.buttonText}>{label}</Text>
@@ -928,6 +1118,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  zoomToolbar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 56,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
+  },
   toolbarScroll: {
     flexGrow: 0,
     flexShrink: 0,
@@ -943,12 +1142,16 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 38,
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 12,
     backgroundColor: PALETTE.toolbarButton,
     borderColor: PALETTE.border,
     borderRadius: 8,
     borderWidth: 1,
+  },
+  buttonDisabled: {
+    opacity: 0.45,
   },
   buttonPressed: {
     backgroundColor: PALETTE.border,
@@ -969,7 +1172,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     padding: 32,
   },
   emptyTitle: {
@@ -977,11 +1179,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
   },
-  emptyText: {
-    maxWidth: 420,
-    color: PALETTE.muted,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
 });
+
+const disabledToolbarButtonStyle = [styles.button, styles.buttonDisabled];

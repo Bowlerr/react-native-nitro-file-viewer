@@ -1,0 +1,29 @@
+diff --git a/engine/external/fontconfig/UnpackedTarball_fontconfig.mk b/engine/external/fontconfig/UnpackedTarball_fontconfig.mk
+index e14d6692d..6561bf2ea 100644
+--- a/engine/external/fontconfig/UnpackedTarball_fontconfig.mk
++++ b/engine/external/fontconfig/UnpackedTarball_fontconfig.mk
+@@ -16,6 +16,7 @@ $(eval $(call gb_UnpackedTarball_set_patchlevel,fontconfig,0))
+ $(eval $(call gb_UnpackedTarball_add_patches,fontconfig,\
+ 	external/fontconfig/fontconfig-2.12.1.patch.1 \
+ 	external/fontconfig/nowarnnoconfig.patch.1 \
++	external/fontconfig/use-selected-gperf-for-type-probe.patch.1 \
+ ))
+ 
+ ifneq ($(OS),MACOSX)
+diff --git a/engine/external/fontconfig/use-selected-gperf-for-type-probe.patch.1 b/engine/external/fontconfig/use-selected-gperf-for-type-probe.patch.1
+new file mode 100644
+index 000000000..2eb99589e
+--- /dev/null
++++ b/engine/external/fontconfig/use-selected-gperf-for-type-probe.patch.1
+@@ -0,0 +1,11 @@
++--- fontconfig/configure
+++++ fontconfig/configure
++@@ -19803,7 +19803,7 @@ fi
++ # Check the argument type of the gperf hash/lookup function
++ { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking The type of len parameter of gperf hash/lookup function" >&5
++ printf %s "checking The type of len parameter of gperf hash/lookup function... " >&6; }
++-fc_gperf_test="$(echo 'foo' | gperf -L ANSI-C)"
+++fc_gperf_test="$(echo 'foo' | "$GPERF" -L ANSI-C)"
++ cat confdefs.h - <<_ACEOF >conftest.$ac_ext
++ /* end confdefs.h.  */
++ 

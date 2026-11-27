@@ -4,6 +4,12 @@ These flows exercise the example host entirely through local URIs. They never
 download or pick a document. The normal release artifacts do not package the
 repository fixtures.
 
+Set `NFV_MAESTRO_DRY_RUN=1` to print the planned cases without running a
+driver or creating evidence directories. Plans omit flow input values, and
+their counts are not device passes. The legacy live matrix uses command-line
+arguments for its repository-owned password fixtures; do not use it to pass
+private credentials.
+
 Set an explicit project-owned device ID and a URI root containing copies of
 `fixtures/office`, then run:
 

@@ -25,16 +25,17 @@ tags:
     timeout: 30000
 - tapOn:
     id: "pdf-display-mode-button"
-- swipe:
-    start: 90%, 31%
-    end: 25%, 31%
-    duration: 500
 - extendedWaitUntil:
     visible:
-      id: "zoom-2x-button"
+      id: "zoom-in-button"
     timeout: 15000
 - tapOn:
-    id: "zoom-2x-button"
+    id: "zoom-in-button"
+- tapOn:
+    id: "zoom-in-button"
+- tapOn:
+    id: "zoom-out-button"
+- assertVisible: "Page 2 of 2"
 - tapOn:
     id: "search-input"
 - eraseText: 1

@@ -25,10 +25,11 @@ if [[ ! -d "${LIBREOFFICE_CONTENTS}" || ! -d "${LIBREOFFICE_INCLUDE_ROOT}" ]]; t
 fi
 LIBREOFFICE_CONTENTS="$(cd "${LIBREOFFICE_CONTENTS}" && pwd -P)"
 LIBREOFFICE_INCLUDE_ROOT="$(cd "${LIBREOFFICE_INCLUDE_ROOT}" && pwd -P)"
+NFV_HOST_OWNER_HOME="$(cd "${HOME:?HOME must identify the inherited owner home}" && pwd -P)"
 
 HOST_BRIDGE_SCOPE="${NFV_HOST_BRIDGE_SCOPE:-}"
 case "${HOST_BRIDGE_SCOPE}" in
-  "" | external-encrypted-ppt) ;;
+  "" | external-encrypted-ppt | encrypted-cell-budget | password-isolation) ;;
   *)
     echo "Unsupported NFV_HOST_BRIDGE_SCOPE: ${HOST_BRIDGE_SCOPE}" >&2
     exit 2
@@ -56,12 +57,31 @@ if [[ -f "${LIBREOFFICE_INCLUDE_ROOT}/COKit/COKit.hxx" ]]; then
   if [[ ! -s "${COKIT_RUNTIME}" ]] || [[ $(wc -c < "${COKIT_RUNTIME}") -le 1000 ]]; then
     COKIT_RUNTIME="${LIBREOFFICE_CONTENTS}/Frameworks/libmergedlo.dylib"
   fi
-  if [[ ! -f "${COKIT_RUNTIME}" ]] || \
-     ! nm -gU "${COKIT_RUNTIME}" 2>/dev/null | \
-       awk '$NF == "_cokit_hook_2" { found = 1 } END { exit(found ? 0 : 1) }'; then
-    echo "Collabora host runtime does not export cokit_hook_2." >&2
+  if [[ ! -f "${COKIT_RUNTIME}" ]]; then
+    echo "Collabora host runtime is missing." >&2
     exit 2
   fi
+  if ! COKIT_SYMBOLS=$(nm -gU "${COKIT_RUNTIME}" 2>/dev/null); then
+    echo "Collabora host runtime symbols could not be read." >&2
+    exit 2
+  fi
+  for symbol in \
+    _cokit_hook_2 \
+    _cokit_document_load_with_import_budget_for_open \
+    _cokit_current_password_request_open_id \
+    _cokit_reply_current_password_request; do
+    if ! awk -v required="$symbol" '$NF == required { found = 1 } END { exit(found ? 0 : 1) }' \
+      <<< "$COKIT_SYMBOLS"; then
+      echo "Collabora host runtime does not export $symbol." >&2
+      exit 2
+    fi
+  done
+fi
+
+BRIDGE_LINK_FLAGS=()
+if [[ -f "${LIBREOFFICE_INCLUDE_ROOT}/COKit/COKit.hxx" ]]; then
+  # The typed COKit import entry is exported by the runtime loaded in main().
+  BRIDGE_LINK_FLAGS+=(-Wl,-undefined,dynamic_lookup)
 fi
 
 cleanup() {
@@ -114,17 +134,18 @@ c++ \
   "${REPOSITORY_ROOT}/cpp/libreoffice/NitroLibreOfficeKitBridge.cpp" \
   "${REPOSITORY_ROOT}/cpp/libreoffice/NitroLibreOfficeKitParsing.cpp" \
   "${REPOSITORY_ROOT}/tests/libreoffice_bridge_integration_test.cpp" \
+  "${BRIDGE_LINK_FLAGS[@]}" \
   -lz \
   -o "${BINARY_PATH}"
 
 XDG_CACHE_HOME="${PROFILE_ROOT}/cache" \
-HOME="${PROFILE_ROOT}" \
 TMPDIR="${PROFILE_ROOT}" \
 SAL_USE_VCLPLUGIN=svp \
 NFV_HOST_BRIDGE_SCOPE="${HOST_BRIDGE_SCOPE}" \
 NFV_EXTERNAL_ENCRYPTED_PPT_DIRECTORY="${EXTERNAL_ENCRYPTED_PPT_ARGUMENT}" \
 /usr/bin/sandbox-exec \
-  -p '(version 1) (allow default) (deny network*)' \
+  -D "NFV_OWNER_HOME=${NFV_HOST_OWNER_HOME}" \
+  -p '(version 1) (allow default) (deny network*) (deny file-write* (subpath (param "NFV_OWNER_HOME")))' \
   "${BINARY_PATH}" \
   "${LIBREOFFICE_CONTENTS}" \
   "file://${PROFILE_ROOT}/profile" \

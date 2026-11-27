@@ -40,11 +40,15 @@ tags:
 - tapOn:
     id: 'presentation-exit-button'
 - extendedWaitUntil:
-    visible: 'Exiting presentation mode…'
-    timeout: 15000
-- extendedWaitUntil:
-    visible: 'Slide thumbnails'
+    visible:
+      text: 'Slide thumbnails'
+      containsDescendants:
+        - text: 'Slide 2 of 2'
+          selected: true
     timeout: 30000
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
 - scrollUntilVisible:
     element:
       id: 'presentation-enter-button'
@@ -53,7 +57,7 @@ tags:
 - tapOn:
     id: 'presentation-enter-button'
 - extendedWaitUntil:
-    visible: 'Entering presentation mode…'
+    notVisible: 'Slide thumbnails'
     timeout: 15000
 - assertNotVisible: 'Slide thumbnails'
 - scrollUntilVisible:
@@ -64,11 +68,15 @@ tags:
 - tapOn:
     id: 'presentation-exit-button'
 - extendedWaitUntil:
-    visible: 'Exiting presentation mode…'
-    timeout: 15000
-- extendedWaitUntil:
-    visible: 'Slide thumbnails'
+    visible:
+      text: 'Slide thumbnails'
+      containsDescendants:
+        - text: 'Slide 2 of 2'
+          selected: true
     timeout: 30000
+- assertNotVisible:
+    text: 'Slide thumbnails'
+    index: 1
 - scrollUntilVisible:
     element:
       id: 'search-input'

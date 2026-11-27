@@ -21,6 +21,8 @@ fi
 
 afdko_makefile="$checkout_dir/engine/external/afdko/UnpackedTarball_afdko.mk"
 boost_makefile="$checkout_dir/engine/external/boost/UnpackedTarball_boost.mk"
+fontconfig_makefile="$checkout_dir/engine/external/fontconfig/UnpackedTarball_fontconfig.mk"
+fontconfig_patch="$checkout_dir/engine/external/fontconfig/use-selected-gperf-for-type-probe.patch.1"
 nss_makefile="$checkout_dir/engine/external/nss/UnpackedTarball_nss.mk"
 pack_images_script="$checkout_dir/engine/solenv/bin/pack_images.py"
 android_distro_config="$checkout_dir/engine/distro-configs/CPAndroidCommon.conf"
@@ -31,6 +33,7 @@ uui_auth_source="$checkout_dir/engine/uui/source/iahndl-authentication.cxx"
 configure_source="$checkout_dir/engine/configure.ac"
 android_bootstrap_makefile="$checkout_dir/engine/android/Bootstrap/Makefile.shared"
 if [[ ! -f "$afdko_makefile" || ! -f "$boost_makefile" ||
+      ! -f "$fontconfig_makefile" ||
       ! -f "$nss_makefile" || ! -f "$pack_images_script" ||
       ! -f "$android_distro_config" || ! -f "$svl_makefile" ||
       ! -f "$svl_crypto_source" || ! -f "$uui_makefile" ||
@@ -110,6 +113,12 @@ rg -Fq '#include <stdint.h>' "$checkout_dir/engine/external/afdko/android-stdint
 rg -Fq 'boost.android-x86_64-ieee128-long-double.patch.0' "$boost_makefile"
 rg -Fq '#elif LDBL_MANT_DIG == 64' \
   "$checkout_dir/engine/external/boost/boost.android-x86_64-ieee128-long-double.patch.0"
+if [[ ! -f "$fontconfig_patch" ]] ||
+   ! rg -Fq 'external/fontconfig/use-selected-gperf-for-type-probe.patch.1' "$fontconfig_makefile" ||
+   ! rg -Fq '"$GPERF" -L ANSI-C' "$fontconfig_patch"; then
+  echo "Android fontconfig selected-gperf compatibility patch is missing" >&2
+  exit 65
+fi
 rg -Fq 'external/nss/nspr-source-date-epoch.patch.1' "$nss_makefile"
 rg -Fq 'SH_NOW = $(SOURCE_DATE_EPOCH)000000' \
   "$checkout_dir/engine/external/nss/nspr-source-date-epoch.patch.1"

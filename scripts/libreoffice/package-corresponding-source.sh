@@ -32,9 +32,13 @@ if [[ "$actual_revision" != "$ENGINE_REVISION" ]]; then
   echo "source revision mismatch: expected $ENGINE_REVISION, found $actual_revision" >&2
   exit 65
 fi
+node "$repository_root/tools/libreoffice/ios-simulator-build-path-map.mjs" \
+  --metadata >/dev/null
 
 patch_path="$repository_root/third_party/libreoffice/patches/0001-force-inert-viewer-loads.patch"
 curl_patch_path="$repository_root/third_party/libreoffice/patches/0004-curl-8.21.0.patch"
+import_budget_patch_path="$repository_root/third_party/libreoffice/patches/0016-document-import-budget-and-viewer-hardening.patch"
+fontconfig_gperf_patch_path="$repository_root/third_party/libreoffice/patches/0017-fontconfig-gperf-toolchain.patch"
 security_manifest_path="$repository_root/third_party/libreoffice/security-patches.sha256"
 compat_patch_path="$repository_root/third_party/libreoffice/patches/0002-afdko-use-standard-uint32.patch"
 boost_compat_patch_path="$repository_root/third_party/libreoffice/patches/0003-boost-long-double-format-dispatch.patch"
@@ -55,6 +59,8 @@ ios_compat_manifest_path="$repository_root/third_party/libreoffice/ios-compatibi
 android_patch_stack=(
   "$patch_path"
   "$curl_patch_path"
+  "$import_budget_patch_path"
+  "$fontconfig_gperf_patch_path"
   "$compat_patch_path"
   "$boost_compat_patch_path"
   "$mobile_path_patch_path"
@@ -68,33 +74,13 @@ android_patch_stack=(
   "$android_page_size_patch_path"
   "$packaging_ndk_patch_path"
 )
-patched_files=(
-  'engine/android/Bootstrap/Makefile.shared'
-  'engine/configure.ac'
-  'engine/desktop/source/lib/init.cxx'
-  'engine/download.lst'
-  'engine/external/curl/ExternalProject_curl.mk'
-  'engine/external/curl/UnpackedTarball_curl.mk'
-  'engine/external/curl/zlib.patch.0'
-  'engine/external/afdko/UnpackedTarball_afdko.mk'
-  'engine/external/afdko/android-stdint.patch.1'
-  'engine/external/boost/UnpackedTarball_boost.mk'
-  'engine/external/boost/boost.android-x86_64-ieee128-long-double.patch.0'
-  'engine/external/nss/UnpackedTarball_nss.mk'
-  'engine/external/nss/nss-android-16kb-page-size.patch.1'
-  'engine/external/nss/nspr-source-date-epoch.patch.1'
-  'engine/include/systools/curlinit.hxx'
-  'engine/vcl/source/image/ImplImageTree.cxx'
-  'engine/distro-configs/CPAndroidCommon.conf'
-  'engine/svl/Library_svl.mk'
-  'engine/svl/source/crypto/cryptosign.cxx'
-  'engine/uui/Library_uui.mk'
-  'engine/uui/source/iahndl-authentication.cxx'
-  'engine/bin/lo-all-static-libs'
-  'engine/solenv/bin/native-code.py'
-  'engine/solenv/bin/pack_images.py'
-  'android/app/build.gradle'
-  'android/lib/build.gradle'
+ios_patch_stack=(
+  "$patch_path"
+  "$curl_patch_path"
+  "$import_budget_patch_path"
+  "$fontconfig_gperf_patch_path"
+  "$ios_compat_patch_path"
+  "$zxing_determinism_patch_path"
 )
 actual_security_manifest_sha=$(shasum -a 256 "$security_manifest_path" | sed 's/[[:space:]].*$//')
 actual_compat_manifest_sha=$(shasum -a 256 "$compat_manifest_path" | sed 's/[[:space:]].*$//')
@@ -183,20 +169,6 @@ if [[ -e "$android_config_guard" ]]; then
   fi
 fi
 
-changed_files=$({
-  git -C "$checkout_dir" diff --name-only
-  git -C "$checkout_dir" ls-files --others --exclude-standard
-} | LC_ALL=C sort)
-expected_changed_files=$({
-  if [[ -e "$android_config_guard" ]]; then
-    printf '%s\n' '.nitro-file-viewer-android-config.env'
-  fi
-  printf '%s\n' "${patched_files[@]}"
-} | LC_ALL=C sort)
-if [[ "$changed_files" != "$expected_changed_files" ]]; then
-  echo "source checkout contains changes outside the approved patch: $changed_files" >&2
-  exit 65
-fi
 patch_validation_root=$(mktemp -d "${TMPDIR:-/tmp}/nfv-corresponding-source.XXXXXX")
 cleanup_patch_validation() {
   rm -rf -- "$patch_validation_root"
@@ -211,20 +183,73 @@ for android_patch in "${android_patch_stack[@]}"; do
     exit 65
   fi
 done
+patched_files=()
+GIT_INDEX_FILE="$expected_index" git -C "$checkout_dir" \
+  diff --cached --name-only --no-renames -z HEAD \
+  > "$patch_validation_root/patched-files.z"
+while IFS= read -r -d '' patched_file; do
+  patched_files+=("$patched_file")
+done < "$patch_validation_root/patched-files.z"
+if [[ ${#patched_files[@]} -eq 0 ]]; then
+  echo "approved Android patch stack changes no files" >&2
+  exit 65
+fi
+
+# Include both staged and unstaged tracked changes. Only the guarded Android
+# build configuration may appear in addition to paths changed by the stack.
+changed_files=()
+git -C "$checkout_dir" diff HEAD --name-only --no-renames -z \
+  > "$patch_validation_root/changed-files.z"
+git -C "$checkout_dir" ls-files --others --exclude-standard -z \
+  >> "$patch_validation_root/changed-files.z"
+while IFS= read -r -d '' changed_file; do
+  changed_files+=("$changed_file")
+done < "$patch_validation_root/changed-files.z"
+expected_changed_files=("${patched_files[@]}")
+if [[ -e "$android_config_guard" ]]; then
+  expected_changed_files+=('.nitro-file-viewer-android-config.env')
+fi
+if [[ ${#changed_files[@]} -ne ${#expected_changed_files[@]} ]]; then
+  echo "source checkout contains changes outside the approved patch" >&2
+  exit 65
+fi
+for changed_file in "${changed_files[@]}"; do
+  found=false
+  for expected_file in "${expected_changed_files[@]}"; do
+    if [[ "$changed_file" == "$expected_file" ]]; then
+      found=true
+      break
+    fi
+  done
+  if [[ "$found" != true ]]; then
+    echo "source checkout contains changes outside the approved patch: $changed_file" >&2
+    exit 65
+  fi
+done
 expected_tree=$(GIT_INDEX_FILE="$expected_index" git -C "$checkout_dir" write-tree)
 GIT_INDEX_FILE="$actual_index" git -C "$checkout_dir" read-tree HEAD
-GIT_INDEX_FILE="$actual_index" git -C "$checkout_dir" add -- "${patched_files[@]}"
+GIT_INDEX_FILE="$actual_index" git -C "$checkout_dir" add -A -- "${patched_files[@]}"
 actual_tree=$(GIT_INDEX_FILE="$actual_index" git -C "$checkout_dir" write-tree)
 if [[ "$actual_tree" != "$expected_tree" ]]; then
   echo "source checkout does not exactly match the approved ordered patch stack" >&2
   exit 65
 fi
-cleanup_patch_validation
-trap - EXIT
-if ! git -C "$checkout_dir" apply --check "$ios_compat_patch_path"; then
-  echo "iOS compatibility patch does not apply cleanly after the security patch set" >&2
+ios_index="$patch_validation_root/ios.index"
+GIT_INDEX_FILE="$ios_index" git -C "$checkout_dir" read-tree HEAD
+for ios_patch in "${ios_patch_stack[@]}"; do
+  if ! GIT_INDEX_FILE="$ios_index" git -C "$checkout_dir" apply --cached "$ios_patch"; then
+    echo "approved iOS patch stack does not apply to the pinned source: $(basename -- "$ios_patch")" >&2
+    exit 65
+  fi
+done
+if ! node "$repository_root/tools/libreoffice/ios-simulator-build-path-map.mjs" --patch |
+    GIT_INDEX_FILE="$ios_index" git -C "$checkout_dir" \
+      apply --cached --whitespace=error -; then
+  echo "approved Simulator path-map overlay does not apply after the iOS patch stack" >&2
   exit 65
 fi
+cleanup_patch_validation
+trap - EXIT
 
 output_parent=$(dirname -- "$output_dir")
 output_name=$(basename -- "$output_dir")
@@ -275,6 +300,10 @@ cp "$packaging_ndk_patch_path" \
   "$temporary_root/0014-collabora-android-pin-ndk-r27b.patch"
 cp "$android_page_size_patch_path" \
   "$temporary_root/0015-android-16kb-page-size-link-flags.patch"
+cp "$import_budget_patch_path" \
+  "$temporary_root/0016-document-import-budget-and-viewer-hardening.patch"
+cp "$fontconfig_gperf_patch_path" \
+  "$temporary_root/0017-fontconfig-gperf-toolchain.patch"
 cp "$security_manifest_path" "$temporary_root/security-patches.sha256"
 cp "$compat_manifest_path" "$temporary_root/android-compatibility-patches.sha256"
 cp "$packaging_manifest_path" "$temporary_root/android-packaging-patches.sha256"
@@ -286,11 +315,36 @@ support_root="$temporary_root/build-support"
 mkdir -p \
   "$support_root/scripts" \
   "$support_root/third_party" \
+  "$support_root/tools" \
   "$support_root/docs/adr"
 cp -R "$repository_root/scripts/libreoffice" "$support_root/scripts/"
 cp -R "$repository_root/third_party/libreoffice" "$support_root/third_party/"
+mkdir -p "$support_root/tools/libreoffice"
+for simulator_overlay_file in \
+  ios-runtime-resource-copy.mjs \
+  ios-simulator-build-path-map.mjs \
+  ios-simulator-build-path-map.json \
+  ios-simulator-build-path-map.patch; do
+  cp "$repository_root/tools/libreoffice/$simulator_overlay_file" \
+    "$support_root/tools/libreoffice/"
+done
 cp "$repository_root/docs/DEPENDENCY_SECURITY.md" "$support_root/docs/"
-cp "$repository_root/docs/LIBREOFFICE_ENGINE.md" "$support_root/docs/"
+cp "$repository_root/docs/dependency-audit-dispositions.json" "$support_root/docs/"
+while read -r guide_name guide_bytes guide_sha256; do
+  cp "$repository_root/docs/${guide_name}_FULL.md" "$support_root/docs/"
+  cp "$support_root/docs/${guide_name}_FULL.md" "$support_root/docs/$guide_name.md"
+  for guide_member in "$support_root/docs/${guide_name}_FULL.md" "$support_root/docs/$guide_name.md"; do
+    if [[ $(wc -c < "$guide_member") -ne "$guide_bytes" ||
+          "$(shasum -a 256 "$guide_member" | sed 's/[[:space:]].*$//')" != "$guide_sha256" ]]; then
+      echo "complete build-support guide identity mismatch: $guide_name" >&2
+      exit 65
+    fi
+  done
+done <<'NFV_COMPLETE_GUIDE_PINS'
+FUZZING 30147 bebab6a6ea6d6dbce0b2cd05452fad5222f9c147601f903338c54c58feb002d3
+PERFORMANCE 20302 35e0b705ecc426a5bd1eef102071841ce95d7fc9fc31ab0fddd3dffb67bded01
+LIBREOFFICE_ENGINE 52281 4d6856d875cbb3978c01b1658358dfacf20b6d29a275975a13adfe75f12201cd
+NFV_COMPLETE_GUIDE_PINS
 cp "$repository_root/docs/SBOM.md" "$support_root/docs/"
 cp "$repository_root/docs/adr/0004-default-libreoffice-runtime-distribution.md" \
   "$support_root/docs/adr/"
@@ -323,6 +377,8 @@ for artifact in \
   "0013-deterministic-internal-zxing-tosvg.patch" \
   "0014-collabora-android-pin-ndk-r27b.patch" \
   "0015-android-16kb-page-size-link-flags.patch" \
+  "0016-document-import-budget-and-viewer-hardening.patch" \
+  "0017-fontconfig-gperf-toolchain.patch" \
   "security-patches.sha256" \
   "android-compatibility-patches.sha256" \
   "android-packaging-patches.sha256" \

@@ -274,6 +274,58 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
     try assertWordDocument(fileName: "document.docx", format: "DOCX")
   }
 
+  func testRepeatedSourceReplacementAndClose() throws {
+    let app = XCUIApplication()
+    app.launch()
+    defer { app.terminate() }
+
+    let sourceInput = app.textFields["source-uri-input"]
+    XCTAssertTrue(sourceInput.waitForExistence(timeout: 15))
+    let fixtures = [
+      (fileName: "document.docx", readyLabel: "Ready · DOCX"),
+      (fileName: "spreadsheet.xlsx", readyLabel: "Worksheet · Summary"),
+      (fileName: "presentation.pptx", readyLabel: "Slide 1 of 2"),
+    ]
+
+    // Reuse one process so replacement and close exercise native teardown.
+    for _ in 0..<3 {
+      for fixture in fixtures {
+        try enterVerifiedFixtureURI(
+          "fixture://\(fixture.fileName)",
+          into: sourceInput,
+          file: #filePath,
+          line: #line
+        )
+        app.buttons["source-open-button"].tap()
+        XCTAssertTrue(
+          element(label: fixture.readyLabel, in: app).waitForExistence(timeout: 90),
+          "Replacement source \(fixture.fileName) did not become ready."
+        )
+        XCTAssertTrue(
+          element(label: "Rendered document viewport", in: app).waitForExistence(timeout: 90),
+          "Replacement source \(fixture.fileName) did not render."
+        )
+      }
+
+      sourceInput.tap()
+      sourceInput.typeKey("a", modifierFlags: .command)
+      sourceInput.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+      sourceInput.typeText(" ")
+      XCTAssertEqual(sourceInput.value as? String, " ")
+      app.buttons["source-open-button"].tap()
+      let viewerSurface = app.descendants(matching: .any)["viewer-surface"]
+      let closed = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "exists == false"),
+        object: viewerSurface
+      )
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [closed], timeout: 30),
+        .completed,
+        "Clearing the source did not close the native viewer session."
+      )
+    }
+  }
+
   func testPasswordProtectedDOC() throws {
     try assertWordDocument(
       fileName: "document-password.doc",
@@ -554,7 +606,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
       Fixture(fileName: "document.doc", format: "DOC", family: .writer, password: nil),
       Fixture(fileName: "document.docx", format: "DOCX", family: .writer, password: nil),
       Fixture(fileName: "document.odt", format: "ODT", family: .writer, password: nil),
-      Fixture(fileName: "document.rtf", format: "RTF", family: .nativeText, password: nil),
+      Fixture(fileName: "document.rtf", format: "RTF", family: .writer, password: nil),
     ])
   }
 
@@ -633,18 +685,64 @@ class OfficeFormatMatrixUITests: XCTestCase {
     )
     defer { app.terminate() }
 
-    XCTAssertTrue(element(label: "Summary, worksheet 1 of 1", in: app).exists)
-    XCTAssertFalse(element(label: "Data 2026, worksheet 2 of 2", in: app).exists)
-    markFixtureCompleted("spreadsheet-hidden.xlsx")
     let toolbar = app.scrollViews["viewer-toolbar"]
-    let secondSheet = app.buttons["worksheet-second-button"]
-    makeHittable(secondSheet, in: toolbar, direction: .left)
-    XCTAssertTrue(secondSheet.isHittable)
-    secondSheet.tap()
-    XCTAssertTrue(
-      element(label: "Worksheet · Data 2026", in: app).waitForExistence(timeout: 30)
-    )
-    XCTAssertFalse(element(label: "Data 2026, worksheet 2 of 2", in: app).exists)
+    let viewport = element(label: "Rendered document viewport", in: app)
+    let summaryTab = app.buttons["Summary, worksheet 1 of 1"]
+    let renderFailure = app.staticTexts.matching(
+      NSPredicate(format: "label BEGINSWITH %@", "RENDERING_FAILED:")
+    ).firstMatch
+
+    func requireLiveViewport() throws {
+      let usable = app.state == .runningForeground && viewport.exists && !renderFailure.exists
+      _ = try XCTUnwrap(usable ? viewport : nil, "Renderer unavailable; no further worksheet commands are safe.")
+    }
+
+    func tap(_ id: String, direction: SwipeDirection) throws {
+      let button = app.buttons[id]
+      for _ in 0..<8 where !button.isHittable {
+        try requireLiveViewport()
+        if direction == .left { toolbar.swipeLeft() } else { toolbar.swipeRight() }
+      }
+      try requireLiveViewport()
+      try XCTUnwrap(button.isHittable && button.isEnabled ? button : nil, id).tap()
+    }
+
+    func requireStatus(_ expected: String) throws {
+      let match = element(label: expected, in: app)
+      let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        app.state != .runningForeground || renderFailure.exists || (match.exists && viewport.exists)
+      }, object: nil)
+      let settled = XCTWaiter.wait(for: [outcome], timeout: 30)
+      try requireLiveViewport()
+      _ = try XCTUnwrap(settled == .completed && match.exists ? match : nil, expected)
+    }
+
+    func navigate(_ id: String, to sheet: String, direction: SwipeDirection) throws {
+      try tap(id, direction: direction)
+      try requireStatus("Worksheet · \(sheet)")
+    }
+
+    func verifyBody(_ value: String, visit: String) throws {
+      try requireLiveViewport()
+      XCTAssertTrue(summaryTab.waitForExistence(timeout: 15))
+      XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", worksheet ")).count, 1)
+      try tap("cell-a1-button", direction: .left)
+      try requireStatus("A1: \(value)")
+      // Cell readback and navigation are functional evidence. Keep the actual
+      // viewport for independent comparison against the source sheet.
+      let image = XCTAttachment(screenshot: viewport.screenshot())
+      image.name = "hidden-worksheet-\(visit)"
+      image.lifetime = .keepAlways
+      add(image)
+    }
+
+    try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-first")
+    try navigate("worksheet-second-button", to: "Data 2026", direction: .left)
+    try verifyBody("Date", visit: "data-hidden")
+    try navigate("worksheet-first-button", to: "Summary", direction: .right)
+    try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-return")
+    XCTAssertEqual(summaryTab.value as? String, "Selected")
+    markFixtureCompleted("spreadsheet-hidden.xlsx")
   }
 
   func testHiddenSlideFixture() throws {
@@ -794,8 +892,25 @@ class OfficeFormatMatrixUITests: XCTestCase {
         line: line
       )
     case .pdf:
-      try assertPDFNavigation(app: app, file: file, line: line)
-    case .writer, .nativeText, .delimited:
+      try assertNextPageNavigation(app: app, file: file, line: line)
+    case .writer:
+      XCTAssertTrue(
+        element(label: "Page 1 of 2", in: app).waitForExistence(timeout: 30),
+        file: file,
+        line: line
+      )
+      try assertNextPageNavigation(app: app, file: file, line: line)
+      let toolbar = app.scrollViews["viewer-toolbar"]
+      let previousPage = app.buttons["page-previous-button"]
+      makeHittable(previousPage, in: toolbar, direction: .right)
+      XCTAssertTrue(previousPage.isHittable, file: file, line: line)
+      previousPage.tap()
+      XCTAssertTrue(
+        element(label: "Page 1 of 2", in: app).waitForExistence(timeout: 30),
+        file: file,
+        line: line
+      )
+    case .nativeText, .delimited:
       break
     }
     try searchFixtureMarker(
@@ -994,7 +1109,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     XCTAssertNotEqual(viewport.value as? String, "Presentation mode", file: file, line: line)
   }
 
-  private func assertPDFNavigation(
+  private func assertNextPageNavigation(
     app: XCUIApplication,
     file: StaticString,
     line: UInt

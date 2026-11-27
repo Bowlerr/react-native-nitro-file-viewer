@@ -13,6 +13,7 @@ fi
 required_paths=(
   "include/COKit/COKit.hxx"
   "include/COKit/COKitInit.h"
+  "include/COKit/COKitImportBudget.h"
   "jniLibs/$android_abi/liblo-native-code.so"
   "assets/program/bootstraprc"
   "assets/program/services.rdb"
@@ -51,12 +52,17 @@ actual_patch=$(sed -n 's/^SECURITY_PATCH_SHA256=//p' "$runtime_dir/engine-metada
 actual_compat_patch=$(sed -n 's/^ANDROID_COMPAT_PATCH_SHA256=//p' "$runtime_dir/engine-metadata.env" | sed -n '1p')
 actual_packaging_patch_set=$(sed -n 's/^ANDROID_PACKAGING_PATCH_SET_SHA256=//p' "$runtime_dir/engine-metadata.env" | sed -n '1p')
 actual_packaging_ndk=$(sed -n 's/^ANDROID_PACKAGING_NDK_REVISION=//p' "$runtime_dir/engine-metadata.env" | sed -n '1p')
-if [[ "$actual_revision" != "$ENGINE_REVISION" ||
+actual_projection=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=//p' "$runtime_dir/engine-metadata.env" | sed -n '1p')
+actual_postimages=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=//p' "$runtime_dir/engine-metadata.env" | sed -n '1p')
+if [[ $(rg -c '^ANDROID_SOURCE_PROJECTION_(PATCH_SET|POSTIMAGES)_SHA256=' "$runtime_dir/engine-metadata.env") != 2 ||
+        "$actual_revision" != "$ENGINE_REVISION" ||
       "$actual_curl" != "$CURL_VERSION" ||
       "$actual_patch" != "$SECURITY_PATCH_SHA256" ||
       "$actual_compat_patch" != "$ANDROID_COMPAT_PATCH_SHA256" ||
       "$actual_packaging_patch_set" != "$ANDROID_PACKAGING_PATCH_SET_SHA256" ||
       "$actual_packaging_ndk" != "$ANDROID_PACKAGING_NDK_REVISION" ||
+      "$actual_projection" != "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" ||
+      "$actual_postimages" != "$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" ||
       "$actual_packaging_ndk" != "$ANDROID_NDK_REVISION" ]]; then
   echo "assembled Android runtime has untrusted engine metadata" >&2
   exit 65
@@ -77,6 +83,8 @@ abi_patch=$(sed -n 's/^SECURITY_PATCH_SHA256=//p' "$abi_metadata" | sed -n '1p')
 abi_compat_patch=$(sed -n 's/^ANDROID_COMPAT_PATCH_SHA256=//p' "$abi_metadata" | sed -n '1p')
 abi_packaging_patch_set=$(sed -n 's/^ANDROID_PACKAGING_PATCH_SET_SHA256=//p' "$abi_metadata" | sed -n '1p')
 abi_packaging_ndk=$(sed -n 's/^ANDROID_PACKAGING_NDK_REVISION=//p' "$abi_metadata" | sed -n '1p')
+abi_projection=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=//p' "$abi_metadata" | sed -n '1p')
+abi_postimages=$(sed -n 's/^ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=//p' "$abi_metadata" | sed -n '1p')
 declared_abi=$(sed -n 's/^ANDROID_ABI=//p' "$abi_metadata" | sed -n '1p')
 ndk_revision=$(sed -n 's/^ANDROID_NDK_REVISION=//p' "$abi_metadata" | sed -n '1p')
 ndk_archive_name=$(sed -n 's/^ANDROID_NDK_ARCHIVE_NAME=//p' "$abi_metadata" | sed -n '1p')
@@ -84,12 +92,15 @@ ndk_archive_url=$(sed -n 's/^ANDROID_NDK_ARCHIVE_URL=//p' "$abi_metadata" | sed 
 ndk_archive_bytes=$(sed -n 's/^ANDROID_NDK_ARCHIVE_BYTES=//p' "$abi_metadata" | sed -n '1p')
 ndk_archive_sha1=$(sed -n 's/^ANDROID_NDK_ARCHIVE_SHA1=//p' "$abi_metadata" | sed -n '1p')
 ndk_archive_sha256=$(sed -n 's/^ANDROID_NDK_ARCHIVE_SHA256=//p' "$abi_metadata" | sed -n '1p')
-if [[ "$abi_revision" != "$ENGINE_REVISION" ||
+if [[ $(rg -c '^ANDROID_SOURCE_PROJECTION_(PATCH_SET|POSTIMAGES)_SHA256=' "$abi_metadata") != 2 ||
+        "$abi_revision" != "$ENGINE_REVISION" ||
       "$abi_curl" != "$CURL_VERSION" ||
       "$abi_patch" != "$SECURITY_PATCH_SHA256" ||
       "$abi_compat_patch" != "$ANDROID_COMPAT_PATCH_SHA256" ||
       "$abi_packaging_patch_set" != "$ANDROID_PACKAGING_PATCH_SET_SHA256" ||
       "$abi_packaging_ndk" != "$ANDROID_PACKAGING_NDK_REVISION" ||
+      "$abi_projection" != "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" ||
+      "$abi_postimages" != "$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" ||
       "$abi_packaging_ndk" != "$ndk_revision" ||
       "$declared_abi" != "$android_abi" ||
       "$ndk_revision" != "$ANDROID_NDK_REVISION" ||
@@ -112,6 +123,8 @@ if ! cmp -s \
   exit 65
 fi
 
+"$script_dir/verify-android-cokit-symbols.sh" \
+  "$runtime_dir/jniLibs/$android_abi/liblo-native-code.so"
 "$script_dir/verify-android-alignment.sh" \
   "$runtime_dir/jniLibs/$android_abi" "$android_abi"
 node "$script_dir/verify-source-link-sbom.mjs" \

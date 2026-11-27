@@ -104,6 +104,7 @@ required_entries=(
   "prefab/modules/cokit/module.json"
   "prefab/modules/cokit/include/COKit/COKit.hxx"
   "prefab/modules/cokit/include/COKit/COKitInit.h"
+  "prefab/modules/cokit/include/COKit/COKitImportBudget.h"
 )
 for entry in "${required_entries[@]}"; do
   if ! rg -Fxq "$entry" "$temporary_root/entries.txt"; then
@@ -230,6 +231,8 @@ for abi in "${expected_abis[@]}"; do
     echo "Android runtime AAR has invalid provenance for $abi." >&2
     exit 65
   fi
+  "$script_dir/verify-android-cokit-symbols.sh" \
+    "$temporary_root/unpacked/jni/$abi/liblo-native-code.so" >/dev/null
   "$script_dir/verify-android-alignment.sh" \
     "$temporary_root/unpacked/jni/$abi" "$abi" >/dev/null
   node "$script_dir/verify-source-link-sbom.mjs" \

@@ -110,7 +110,7 @@
     {
       "kind": "android-instrumentation",
       "path": "example/android/unicode-password-e2e/src/main/java/nitrofileviewer/unicodeinput/UnicodePasswordInstrumentation.java",
-      "sha256": "93fa10c539dfcab18c96b3188e3657127c19ef6e07775f864e9fe512468f97f7"
+      "sha256": "09f969412496a3527079e0f7094c1d0a116f85be628c4ef2bb3bf05f8bacfc36"
     }
   ],
   "scenarios": [

@@ -1,0 +1,434 @@
+// Excluded diagnostic host source. Copy into a fresh, source-bound RN 0.87
+// consumer; never use this as an npm package example or release-acceptance app.
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  NativeModules,
+  Pressable,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  NitroFileViewer,
+  normalizeOptions,
+  normalizeSource,
+  type NativeFileViewerSource,
+  type ReadyEvent,
+  type ViewerErrorEvent,
+  type ViewerOptions,
+} from 'react-native-nitro-file-viewer';
+import { callback, type NitroViewWrappedCallback } from 'react-native-nitro-modules';
+import { NitroFileViewerView as DirectNitroFileViewer } from './node_modules/react-native-nitro-file-viewer/src/NitroFileViewerView';
+import {
+  OWNER_ATTEMPT_LIMIT_MS,
+  OWNER_CLOSED_DELAY_MS,
+  OWNER_FIXTURE,
+  OWNER_READY_TIMEOUT_MS,
+  makeHeldOwnerBoundary,
+  nextOwnerPhaseAfterAck,
+  parseOwnerRunId,
+  refreshHeldOwnerBoundary,
+} from './owner-phase-protocol.mjs';
+
+type Arm = 'public-wrapper' | 'direct-host';
+type OwnerPhase = 'baseline' | 'ready' | 'closed';
+type HeldBoundary = ReturnType<typeof makeHeldOwnerBoundary>;
+type AppProps = {
+  ownershipMode?: boolean;
+  ownershipArm?: string;
+  ownershipRunId?: string;
+  ownershipSourceUri?: string;
+  ownershipSourceBytes?: number;
+  ownershipSourceSha256?: string;
+};
+type Configuration = {
+  arm: Arm;
+  runId: string;
+  startedAtEpochMs: number;
+  source: NativeFileViewerSource;
+  options: ViewerOptions;
+};
+type ConfigurationResult =
+  | { ok: true; value: Configuration }
+  | { ok: false; code: string };
+type OwnershipControl = { ownershipCounters(): Promise<unknown> };
+
+const control = NativeModules.NFVPerformanceControl as OwnershipControl | undefined;
+
+function safeCode(value: string): string {
+  return value.toUpperCase().replaceAll(/[^A-Z0-9_]/gu, '_').slice(0, 64);
+}
+
+function monotonicNow(): number {
+  const runtime = globalThis as typeof globalThis & {
+    performance?: { now(): number };
+  };
+  const value = runtime.performance?.now();
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error('MONOTONIC_CLOCK_UNAVAILABLE');
+  }
+  return value;
+}
+
+function configure(props: AppProps): ConfigurationResult {
+  try {
+    if (props.ownershipMode !== true) throw new Error('MODE_REQUIRED');
+    if (props.ownershipArm !== 'public-wrapper' && props.ownershipArm !== 'direct-host') {
+      throw new Error('ARM_NOT_ALLOWED');
+    }
+    const runId = props.ownershipRunId;
+    if (typeof runId !== 'string') throw new Error('RUN_ID_REQUIRED');
+    const { startedAtEpochMs } = parseOwnerRunId(runId);
+    const uri = props.ownershipSourceUri;
+    if (typeof uri !== 'string' || !uri.startsWith('file://') ||
+      !uri.endsWith(`/${OWNER_FIXTURE.name}`) ||
+      props.ownershipSourceBytes !== OWNER_FIXTURE.bytes ||
+      props.ownershipSourceSha256 !== OWNER_FIXTURE.sha256) {
+      throw new Error('FIXED_SOURCE_IDENTITY_MISMATCH');
+    }
+    return {
+      ok: true,
+      value: {
+        arm: props.ownershipArm,
+        runId,
+        startedAtEpochMs,
+        source: normalizeSource({ uri }),
+        options: normalizeOptions(undefined),
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      code: safeCode(error instanceof Error ? error.message : 'INVALID_CONFIGURATION'),
+    };
+  }
+}
+
+function useWrappedEvent<T>(handler: ((event: T) => void) | undefined) {
+  const committed = useRef(handler);
+  const hasHandler = handler != null;
+  useLayoutEffect(() => { committed.current = handler; }, [handler]);
+  return useMemo(
+    () => hasHandler
+      ? callback((event: T) => committed.current?.(event)) as
+          NitroViewWrappedCallback<(event: T) => void>
+      : undefined,
+    [hasHandler]
+  );
+}
+
+const MatchedViewer = memo(function MatchedViewer({ arm, cycle, source, options, onReady, onError,
+  onUnmountCommitted }: {
+  arm: Arm;
+  cycle: number;
+  source: NativeFileViewerSource;
+  options: ViewerOptions;
+  onReady: (cycle: number, event: ReadyEvent) => void;
+  onError: (cycle: number, event: ViewerErrorEvent) => void;
+  onUnmountCommitted: (cycle: number) => void;
+}) {
+  const readyForCycle = useCallback(
+    (event: ReadyEvent) => onReady(cycle, event), [cycle, onReady]
+  );
+  const errorForCycle = useCallback(
+    (event: ViewerErrorEvent) => onError(cycle, event), [cycle, onError]
+  );
+  const nativeOnReady = useWrappedEvent(readyForCycle);
+  const nativeOnError = useWrappedEvent(errorForCycle);
+  useEffect(() => () => onUnmountCommitted(cycle), [cycle, onUnmountCommitted]);
+  const viewerKey = `${OWNER_FIXTURE.name}-${String(cycle)}`;
+  return arm === 'public-wrapper' ? (
+    <NitroFileViewer key={viewerKey} source={source} options={options}
+      onReady={readyForCycle} onError={errorForCycle} style={styles.viewer} />
+  ) : (
+    <DirectNitroFileViewer key={viewerKey} source={source} options={options}
+      onReady={nativeOnReady} onError={nativeOnError} style={styles.viewer} />
+  );
+});
+
+export default function App(props: AppProps) {
+  const [configuration] = useState<ConfigurationResult>(() => configure(props));
+  const config = configuration.ok ? configuration.value : undefined;
+  const started = useRef(false);
+  const terminal = useRef(false);
+  const phase = useRef('starting');
+  const currentCycle = useRef(0);
+  const heldRef = useRef<HeldBoundary | undefined>(undefined);
+  const refreshingRef = useRef(false);
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const attemptTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const readyDeadline = useRef<number | undefined>(undefined);
+  const [mounted, setMounted] = useState(false);
+  const [cycle, setCycle] = useState(0);
+  const [held, setHeld] = useState<HeldBoundary | undefined>(undefined);
+  const [status, setStatus] = useState<'starting' | 'running' | 'complete' | 'failed'>('starting');
+  const [failureCode, setFailureCode] = useState<string>();
+  const [terminalMarker, setTerminalMarker] = useState<object>();
+
+  const clearTimers = useCallback(() => {
+    if (readyTimer.current !== undefined) clearTimeout(readyTimer.current);
+    if (closedTimer.current !== undefined) clearTimeout(closedTimer.current);
+    if (attemptTimer.current !== undefined) clearTimeout(attemptTimer.current);
+    readyTimer.current = undefined;
+    closedTimer.current = undefined;
+    attemptTimer.current = undefined;
+    readyDeadline.current = undefined;
+  }, []);
+
+  const fail = useCallback((code: string) => {
+    if (terminal.current) return;
+    terminal.current = true;
+    phase.current = 'failed';
+    clearTimers();
+    heldRef.current = undefined;
+    setHeld(undefined);
+    setMounted(false);
+    setFailureCode(safeCode(code));
+    setStatus('failed');
+  }, [clearTimers]);
+
+  const captureAndHold = useCallback(async (
+    target: OwnerPhase, targetCycle: number, expectedPhase: string,
+    unmountedAtMonotonicMs: number | null
+  ) => {
+    if (config === undefined || control === undefined || terminal.current ||
+      phase.current !== expectedPhase) {
+      throw new Error('OWNER_PHASE_NOT_READY');
+    }
+    const readout = await control.ownershipCounters();
+    if (terminal.current || phase.current !== expectedPhase) {
+      throw new Error('OWNER_PHASE_CHANGED_DURING_READ');
+    }
+    const boundary = makeHeldOwnerBoundary({
+      runId: config.runId, arm: config.arm, cycle: targetCycle, phase: target,
+      readout, capturedAtMonotonicMs: monotonicNow(),
+      unmountedAtMonotonicMs,
+    });
+    heldRef.current = boundary;
+    phase.current = `held-${target}`;
+    setHeld(boundary);
+    setStatus('running');
+  }, [config]);
+
+  const startCycle = useCallback((nextCycle: number) => {
+    if (terminal.current) return;
+    currentCycle.current = nextCycle;
+    phase.current = 'mounted';
+    setCycle(nextCycle);
+    setMounted(true);
+    readyDeadline.current = monotonicNow() + OWNER_READY_TIMEOUT_MS;
+    readyTimer.current = setTimeout(() => fail('READY_TIMEOUT'), OWNER_READY_TIMEOUT_MS);
+  }, [fail]);
+
+  useEffect(() => {
+    if (started.current) return undefined;
+    started.current = true;
+    if (!configuration.ok) {
+      fail(configuration.code);
+      return undefined;
+    }
+    if (control === undefined || config === undefined) {
+      fail('COUNTER_CONTROL_UNAVAILABLE');
+      return undefined;
+    }
+    const remaining = config.startedAtEpochMs + OWNER_ATTEMPT_LIMIT_MS - Date.now();
+    if (remaining <= 0) {
+      fail('PAIRED_ATTEMPT_TIMEOUT');
+      return undefined;
+    }
+    attemptTimer.current = setTimeout(() => fail('PAIRED_ATTEMPT_TIMEOUT'), remaining);
+    phase.current = 'reading-baseline';
+    void captureAndHold('baseline', 0, 'reading-baseline', null).catch(error =>
+      fail(error instanceof Error ? error.message : 'BASELINE_REJECTED')
+    );
+    return clearTimers;
+  }, [captureAndHold, clearTimers, config, configuration, fail]);
+
+  const handleReady = useCallback((eventCycle: number, _event: ReadyEvent) => {
+    if (terminal.current) return;
+    if (eventCycle !== currentCycle.current) {
+      fail('STALE_READY_EVENT');
+      return;
+    }
+    if (phase.current !== 'mounted') return;
+    let observedAt: number;
+    try {
+      observedAt = monotonicNow();
+    } catch {
+      fail('MONOTONIC_CLOCK_UNAVAILABLE');
+      return;
+    }
+    if (readyDeadline.current === undefined || observedAt >= readyDeadline.current) {
+      fail('READY_TIMEOUT');
+      return;
+    }
+    phase.current = 'reading-ready';
+    if (readyTimer.current !== undefined) clearTimeout(readyTimer.current);
+    readyTimer.current = undefined;
+    readyDeadline.current = undefined;
+    void captureAndHold('ready', eventCycle, 'reading-ready', null).catch(error =>
+      fail(error instanceof Error ? error.message : 'READY_COUNTER_REJECTED')
+    );
+  }, [captureAndHold, fail]);
+
+  const handleError = useCallback((eventCycle: number, event: ViewerErrorEvent) => {
+    if (terminal.current) return;
+    fail(eventCycle === currentCycle.current ? `VIEWER_${event.code}` : 'STALE_ERROR_EVENT');
+  }, [fail]);
+
+  const handleUnmountCommitted = useCallback((unmountedCycle: number) => {
+    if (terminal.current || phase.current !== 'unmounting') return;
+    if (unmountedCycle !== currentCycle.current) {
+      fail('STALE_UNMOUNT_COMMIT');
+      return;
+    }
+    let unmountedAt: number;
+    try {
+      unmountedAt = monotonicNow();
+    } catch {
+      fail('MONOTONIC_CLOCK_UNAVAILABLE');
+      return;
+    }
+    phase.current = 'awaiting-closed';
+    closedTimer.current = setTimeout(() => {
+      closedTimer.current = undefined;
+      void captureAndHold('closed', unmountedCycle, 'awaiting-closed', unmountedAt)
+        .catch(error => fail(error instanceof Error ? error.message : 'CLOSED_COUNTER_REJECTED'));
+    }, OWNER_CLOSED_DELAY_MS);
+  }, [captureAndHold, fail]);
+
+  const handleRefresh = useCallback(() => {
+    const previous = heldRef.current;
+    if (terminal.current || previous === undefined || refreshingRef.current ||
+      control === undefined) return;
+    refreshingRef.current = true;
+    void (async () => {
+      try {
+        const readout = await control.ownershipCounters();
+        if (terminal.current || heldRef.current !== previous ||
+          phase.current !== `held-${previous.control.phase}`) {
+          throw new Error('OWNER_PHASE_CHANGED_DURING_REFRESH');
+        }
+        const next = refreshHeldOwnerBoundary(previous, readout, monotonicNow());
+        heldRef.current = next;
+        setHeld(next);
+      } catch (error) {
+        fail(error instanceof Error ? error.message : 'REFRESH_REJECTED');
+      } finally {
+        refreshingRef.current = false;
+      }
+    })();
+  }, [fail]);
+
+  const handleAck = useCallback(() => {
+    const boundary = heldRef.current;
+    if (terminal.current || refreshingRef.current || boundary === undefined) return;
+    try {
+      if (phase.current !== `held-${boundary.control.phase}`) {
+        throw new Error('UNEXPECTED_OWNER_ACK');
+      }
+      const next = nextOwnerPhaseAfterAck(boundary);
+      heldRef.current = undefined;
+      setHeld(undefined);
+      if (boundary.control.phase === 'ready') {
+        phase.current = 'unmounting';
+        setMounted(false);
+      } else if (next !== null) {
+        startCycle(next.cycle);
+      } else {
+        if (config === undefined ||
+          Date.now() - config.startedAtEpochMs >= OWNER_ATTEMPT_LIMIT_MS) {
+          throw new Error('PAIRED_ATTEMPT_TIMEOUT');
+        }
+        terminal.current = true;
+        phase.current = 'complete';
+        clearTimers();
+        setTerminalMarker({
+          schemaVersion: 1, status: 'complete', diagnosticOnly: true,
+          releaseAcceptance: false, runId: config.runId, arm: config.arm,
+          processId: boundary.control.processId,
+          processStartedAtElapsedRealtimeMs:
+            boundary.control.processStartedAtElapsedRealtimeMs,
+          completedAtMonotonicMs: monotonicNow(),
+        });
+        setStatus('complete');
+      }
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'ACK_REJECTED');
+    }
+  }, [clearTimers, config, fail, startCycle]);
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle="light-content" />
+      <View style={styles.header}>
+        <Text style={styles.title}>Native ownership memory diagnostic</Text>
+        <Text testID="owner-status" style={status === 'failed' ? styles.failure : styles.result}>
+          {status === 'failed'
+            ? `Failed: ${failureCode ?? 'UNKNOWN'}`
+            : status === 'complete'
+              ? 'Six cycles complete; process held for root capture'
+              : `${config?.arm ?? 'invalid'} cycle ${String(cycle)}: ${phase.current}`}
+        </Text>
+        {held !== undefined ? (
+          <View style={styles.controls}>
+            <Text testID="owner-held-boundary"
+              accessibilityLabel={`NFV_OWNER_PHASE ${JSON.stringify(held)}`}
+              style={styles.result}>
+              {`Held ${held.control.phase} ${String(held.control.cycle)}`}
+            </Text>
+            <Pressable testID="owner-phase-refresh" accessibilityRole="button"
+              accessibilityLabel="Refresh owner counters"
+              onPress={handleRefresh} style={styles.button}>
+              <Text style={styles.buttonText}>Refresh</Text>
+            </Pressable>
+            <Pressable testID="owner-phase-ack" accessibilityRole="button"
+              accessibilityLabel="Acknowledge owner phase"
+              onPress={handleAck} style={styles.button}>
+              <Text style={styles.buttonText}>ACK phase</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {terminalMarker !== undefined ? (
+          <Text testID="owner-terminal-marker"
+            accessibilityLabel={`NFV_OWNER_TERMINAL ${JSON.stringify(terminalMarker)}`}
+            style={styles.result}>Terminal root-capture boundary</Text>
+        ) : null}
+      </View>
+      {mounted && config !== undefined ? (
+        <MatchedViewer arm={config.arm} cycle={cycle} source={config.source}
+          options={config.options} onReady={handleReady} onError={handleError}
+          onUnmountCommitted={handleUnmountCommitted} />
+      ) : (
+        <View testID="viewer-unmounted" style={styles.unmounted}>
+          <Text style={styles.unmountedText}>Viewer unmounted</Text>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#07111f' },
+  header: { padding: 12, gap: 8, backgroundColor: '#0f1f33' },
+  title: { color: '#f8fafc', fontSize: 18, fontWeight: '700' },
+  result: { color: '#a7f3d0', fontSize: 11 },
+  failure: { color: '#fca5a5', fontSize: 11 },
+  controls: { gap: 8 },
+  button: { padding: 10, borderRadius: 8, borderCurve: 'continuous', backgroundColor: '#194a63' },
+  buttonText: { color: '#f8fafc', fontWeight: '600' },
+  viewer: { flex: 1 },
+  unmounted: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  unmountedText: { color: '#94a3b8', fontSize: 16 },
+});

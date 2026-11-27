@@ -15,6 +15,11 @@ if [[ "$target_kind" != device && "$target_kind" != simulator ]]; then
   echo "iOS app target must be device or simulator, found: $target_kind" >&2
   exit 64
 fi
+simulator_support=$(sed -n 's/^SIMULATOR_SUPPORT=//p' "$runtime_dir/engine-metadata.env" 2>/dev/null | sed -n '1p')
+if [[ -z "$simulator_support" &&
+      "$(sed -n 's/^RUNTIME_VARIANT=//p' "$runtime_dir/engine-metadata.env" 2>/dev/null | sed -n '1p')" == ios-simulator-arm64 ]]; then
+  simulator_support=arm64-real-x86_64-unavailable-stub
+fi
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "iOS app verification requires macOS and Xcode command-line tools" >&2
   exit 69
@@ -89,8 +94,10 @@ if [[ "$target_kind" == device ]]; then
     exit 65
   fi
 else
-  if [[ "$architecture" != "arm64 x86_64" && "$architecture" != "x86_64 arm64" ]]; then
-    echo "iOS Simulator executable must contain arm64 and x86_64, found: $architecture" >&2
+  if [[ "$architecture" != "arm64 x86_64" && "$architecture" != "x86_64 arm64" &&
+        !( "$architecture" == arm64 &&
+           "$simulator_support" == arm64-real-x86_64-unavailable-stub ) ]]; then
+    echo "iOS Simulator executable has an unsupported architecture/engine identity: $architecture / $simulator_support" >&2
     exit 65
   fi
 fi
@@ -160,15 +167,34 @@ for arch in $architecture; do
     fi
   done
   if [[ "$target_kind" == device ]]; then
-    for symbol in _BL_Init _SEED_InitContext; do
+    required_device_symbols=(_BL_Init _SEED_InitContext)
+    if [[ "$simulator_support" == arm64-real-x86_64-unavailable-stub ]]; then
+      required_device_symbols+=(
+        _cokit_document_load_with_import_budget_for_open
+        _cokit_current_password_request_open_id
+        _cokit_reply_current_password_request
+      )
+    fi
+    for symbol in "${required_device_symbols[@]}"; do
       if ! rg -q "[[:space:]]T[[:space:]]+$symbol$" "$symbols_file"; then
         echo "iOS device app linked images are missing the engine symbol: $symbol" >&2
         exit 65
       fi
     done
-  elif rg -q '[[:space:]]T[[:space:]]+_(BL_Init|SEED_InitContext)$' \
+  elif [[ "$arch" == arm64 &&
+          "$simulator_support" == arm64-real-x86_64-unavailable-stub ]]; then
+    for symbol in _BL_Init _SEED_InitContext \
+      _cokit_document_load_with_import_budget_for_open \
+      _cokit_current_password_request_open_id \
+      _cokit_reply_current_password_request; do
+      if ! rg -q "[[:space:]]T[[:space:]]+$symbol$" "$symbols_file"; then
+        echo "iOS arm64 Simulator app is missing real engine symbol: $symbol" >&2
+        exit 65
+      fi
+    done
+  elif rg -q '[[:space:]]T[[:space:]]+_(BL_Init|SEED_InitContext|cokit_document_load_with_import_budget|cokit_document_load_with_import_budget_for_open|cokit_current_password_request_open_id|cokit_reply_current_password_request)$' \
       "$symbols_file"; then
-    echo "iOS Simulator app unexpectedly contains the device engine in $arch" >&2
+    echo "iOS Simulator unavailable-stub app unexpectedly contains real engine code in $arch" >&2
     exit 65
   fi
 done

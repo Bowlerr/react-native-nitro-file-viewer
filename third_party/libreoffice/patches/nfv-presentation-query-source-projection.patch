@@ -1,0 +1,853 @@
+diff --git a/engine/sd/source/ui/unoidl/unomodel.cxx b/engine/sd/source/ui/unoidl/unomodel.cxx
+--- a/engine/sd/source/ui/unoidl/unomodel.cxx
++++ b/engine/sd/source/ui/unoidl/unomodel.cxx
+@@ -215,6 +215,8 @@
+ 
+ #include <app.hrc>
+ #include <slideshow.hxx>
++
++#include "nfvpresentationquery.hxx"
+ 
+ using namespace ::cppu;
+ using namespace ::com::sun::star;
+@@ -2662,7 +2664,8 @@
+ {
+     if (rCommand == u"VectorPrimitives" || rCommand == u"VectorRenderingGraphics"
+         || rCommand == u"VectorRenderingFont" || rCommand == u"ExtractDocumentStructure"
+-        || rCommand == u"GetDesignTemplates" || rCommand == u"GetDesignTemplateDesigns")
++        || rCommand == u"GetDesignTemplates" || rCommand == u"GetDesignTemplateDesigns"
++        || rCommand == u"NFVPresentationPoint" || rCommand == u"NFVPresentationNotes")
+         return true;
+     return false;
+ }
+@@ -2723,6 +2726,13 @@
+ void SdXImpressDocument::getCommandValues(::tools::JsonWriter& rJsonWriter,
+                                           std::string_view rCommand)
+ {
++    if (rCommand.starts_with(".uno:NFVPresentationPoint")
++        || rCommand.starts_with(".uno:NFVPresentationNotes"))
++    {
++        SolarMutexGuard aGuard;
++        sd::nfv::writePresentationQuery(rJsonWriter, rCommand, *this, mpDoc, GetViewShell());
++        return;
++    }
+     std::map<OUString, OUString> aMap
+         = KitHelper::parseCommandParameters(OUString::fromUtf8(rCommand));
+ 
+diff --git a/engine/sd/source/ui/unoidl/nfvpresentationquery.hxx b/engine/sd/source/ui/unoidl/nfvpresentationquery.hxx
+new file mode 100644
+--- /dev/null
++++ b/engine/sd/source/ui/unoidl/nfvpresentationquery.hxx
+@@ -0,0 +1,643 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#pragma once
++
++#include "nfvquerypolicy.hxx"
++#include <anminfo.hxx>
++#include <drawview.hxx>
++#include <svl/stritem.hxx>
++#include <svx/ImageMapInfo.hxx>
++#include <svx/svdopath.hxx>
++#include <svx/svdoashp.hxx>
++#include <svx/svdovirt.hxx>
++#include <svx/sdasitm.hxx>
++#include <svx/svdtext.hxx>
++#include <svx/svdview.hxx>
++#include <svx/sdr/contact/objectcontact.hxx>
++#include <vcl/GraphicObject.hxx>
++#include <chrono>
++#include <limits>
++
++namespace sd::nfv
++{
++struct QueryReply
++{
++    const char* status = "unknown";
++    const char* reason = "unavailable";
++    sal_Int32 target = -1;
++    sal_Int32 next = -1;
++    OUString uri;
++    std::string notes;
++    QueryReply(const char* value = "unknown", const char* why = "unavailable", sal_Int32 destination = -1)
++        : status(value), reason(why), target(destination) {}
++};
++
++// One command, one imported model, one current view, one raw slide. The caller
++// holds SolarMutex throughout. Never call selection/dispatch/part/mode setters,
++// the shared outliner, media export, URL loading or whole-deck presentationInfo.
++class PresentationQuery
++{
++    SdDrawDocument& mrDocument;
++    DrawViewShell& mrShell;
++    const QueryRequest& mrRequest;
++    const std::chrono::steady_clock::time_point mStarted = std::chrono::steady_clock::now();
++    unsigned mObjects = 0;
++    unsigned mParagraphs = 0;
++    sal_Int64 mTextUnits = 0;
++    sal_uInt64 mPathPoints = 0;
++    sal_uInt64 mBitmapPixels = 0;
++    Point mPosition;
++    sal_uInt16 mTolerance = 0;
++    const char* mFailure = "work-limit";
++
++    bool withinTime() const
++    {
++        return std::chrono::steady_clock::now() - mStarted < std::chrono::milliseconds(50);
++    }
++
++    bool boundText(const EditTextObject& text)
++    {
++        const auto paragraphs = text.GetParagraphCount();
++        if (paragraphs < 0 || paragraphs > 512 - static_cast<sal_Int32>(mParagraphs))
++            return false;
++        mParagraphs += paragraphs;
++        for (sal_Int32 i = 0; i < paragraphs; ++i)
++        {
++            const auto length = text.GetTextLen(i);
++            if (length < 0 || length > 32768 - mTextUnits)
++                return false;
++            mTextUnits += length;
++        }
++        return withinTime();
++    }
++
++    bool boundCachedGeometry(const SdrObject& object, unsigned depth)
++    {
++        if (++mObjects > 512 || depth > 16 || !withinTime())
++            return false;
++        if (const auto* children = object.GetSubList())
++        {
++            if (object.GetObjIdentifier() != SdrObjKind::Group || children->GetObjCount() > 512 - mObjects)
++                return false;
++            for (size_t i = 0; i < children->GetObjCount(); ++i)
++                if (!boundCachedGeometry(*children->GetObj(i), depth + 1)) return false;
++            return true;
++        }
++        // This is the existing rendered cache, not an invocation of a custom
++        // engine. Ordinary OOXML preset rectangles become bounded SdrPathObj/
++        // SdrRectObj render geometry. Arbitrary nested custom/3D/media caches
++        // remain unavailable, without synthesizing a different hit surface.
++        const auto kind = object.GetObjIdentifier();
++        if (kind != SdrObjKind::Rectangle && kind != SdrObjKind::CircleOrEllipse
++            && kind != SdrObjKind::Text && kind != SdrObjKind::TitleText
++            && kind != SdrObjKind::OutlineText && !dynamic_cast<const SdrPathObj*>(&object))
++            return false;
++        if (const auto* path = dynamic_cast<const SdrPathObj*>(&object))
++        {
++            const auto& polygons = path->GetPathPoly();
++            if (polygons.count() > 256) return false;
++            for (sal_uInt32 p = 0; p < polygons.count(); ++p)
++            {
++                mPathPoints += polygons.getB2DPolygon(p).count();
++                if (mPathPoints > 4096) return false;
++            }
++        }
++        if (const auto* paragraphs = object.GetOutlinerParaObject())
++            return boundText(paragraphs->GetTextObject());
++        return true;
++    }
++
++    bool boundList(const SdrObjList& list, bool master, unsigned depth,
++                   const SdrLayerIDSet& visible, const SdrLayerIDSet* masterVisible)
++    {
++        if (depth > 16 || list.GetObjCount() > 512 - mObjects)
++            return false;
++        for (size_t i = 0; i < list.GetObjCount(); ++i)
++        {
++            if (++mObjects > 512 || !withinTime())
++                return false;
++            auto* object = list.GetObj(i);
++            if (!object)
++                return false;
++            if (!object->IsVisible() || (master && object->IsNotVisibleAsMaster()))
++                continue;
++            // A nonempty last bound is the current cache in this source:
++            // SetBoundRectDirty empties it; GetCurrentBoundRect recalculates
++            // only when empty. Do not recalculate an unsupported object here.
++            const auto& bounds = object->GetLastBoundRect();
++            const auto relation = cachedEnvelope(!bounds.IsEmpty(), bounds.Left(), bounds.Top(),
++                bounds.Right(), bounds.Bottom(), mPosition.X(), mPosition.Y(), mTolerance);
++            if (relation == EnvelopeRelation::Unknown)
++            {
++                mFailure = "uncached-bounds";
++                return false;
++            }
++            if (relation == EnvelopeRelation::Disjoint)
++                continue;
++            if (object->GetUserDataCount() > 32)
++                return false;
++            if (dynamic_cast<const SdrVirtObj*>(object))
++            {
++                mFailure = "unsupported-virtual-coordinates";
++                return false;
++            }
++            if (auto* children = object->GetSubList())
++            {
++                if (object->GetObjIdentifier() != SdrObjKind::Group
++                    || !boundList(*children, master, depth + 1, visible, masterVisible))
++                    return false;
++                continue;
++            }
++            if (!visible.IsSet(object->GetLayer())
++                || (masterVisible && !masterVisible->IsSet(object->GetLayer())))
++                continue;
++            // Do not let arbitrary custom/3D/OLE/table primitives perform
++            // unbounded work inside the native picker. These stay unknown,
++            // not incorrectly blank or noninteractive.
++            switch (object->GetObjIdentifier())
++            {
++                case SdrObjKind::Text: case SdrObjKind::TitleText:
++                case SdrObjKind::OutlineText: case SdrObjKind::Rectangle:
++                case SdrObjKind::CircleOrEllipse: case SdrObjKind::CircleArc:
++                case SdrObjKind::CircleCut: case SdrObjKind::CircleSection:
++                case SdrObjKind::Line: case SdrObjKind::Polygon:
++                case SdrObjKind::PolyLine: case SdrObjKind::PathLine:
++                case SdrObjKind::PathFill: case SdrObjKind::FreehandLine:
++                case SdrObjKind::FreehandFill: case SdrObjKind::PathPoly:
++                case SdrObjKind::PathPolyLine: case SdrObjKind::Graphic:
++                    break;
++                case SdrObjKind::CustomShape:
++                {
++                    const auto* custom = dynamic_cast<SdrObjCustomShape*>(object);
++                    const auto& engine = custom->GetMergedItem(SDRATTR_CUSTOMSHAPE_ENGINE).GetValue();
++                    if ((!engine.isEmpty() && engine != "com.sun.star.drawing.EnhancedCustomShapeEngine")
++                        || !custom->mXRenderedCustomShape
++                        || !boundCachedGeometry(*custom->mXRenderedCustomShape, depth + 1))
++                    {
++                        mFailure = "unsupported-custom-geometry";
++                        return false;
++                    }
++                    break;
++                }
++                default:
++                    mFailure = "unsupported-shape";
++                    return false;
++            }
++            if (auto* path = dynamic_cast<SdrPathObj*>(object))
++            {
++                const auto& polygons = path->GetPathPoly();
++                if (polygons.count() > 256)
++                    return false;
++                for (sal_uInt32 p = 0; p < polygons.count(); ++p)
++                {
++                    mPathPoints += polygons.getB2DPolygon(p).count();
++                    if (mPathPoints > 4096)
++                        return false;
++                }
++            }
++            if (auto* graphic = dynamic_cast<SdrGrafObj*>(object))
++            {
++                // GetGraphicObject(false) does not ForceSwapIn. Refuse linked,
++                // unavailable, animated and vector graphics, rather than load
++                // a link or decompose an arbitrary metafile during a query.
++                const auto& data = graphic->GetGraphicObject(false).GetGraphic();
++                if (graphic->IsLinkedGraphic() || !data.isAvailable()
++                    || data.GetType() != GraphicType::Bitmap || data.IsAnimated())
++                {
++                    mFailure = "unsupported-graphic";
++                    return false;
++                }
++                const auto pixels = data.GetSizePixel();
++                if (pixels.Width() <= 0 || pixels.Height() <= 0
++                    || pixels.Width() > 16777216 || pixels.Height() > 16777216)
++                    return false;
++                mBitmapPixels += static_cast<sal_uInt64>(pixels.Width()) * pixels.Height();
++                if (mBitmapPixels > 16777216)
++                    return false;
++            }
++            if (auto* text = DynCastSdrTextObj(object))
++            {
++                const auto count = text->getTextCount();
++                if (count < 0 || count > 32)
++                    return false;
++                for (sal_Int32 t = 0; t < count; ++t)
++                {
++                    auto* part = text->getText(t);
++                    if (!part)
++                        return false;
++                    const auto* paragraphs = part->GetOutlinerParaObject();
++                    if (paragraphs && !boundText(paragraphs->GetTextObject()))
++                        return false;
++                }
++            }
++            if (auto* map = SvxIMapInfo::GetIMapInfo(object))
++            {
++                const auto& imageMap = map->GetImageMap();
++                if (imageMap.GetIMapObjectCount() > 128)
++                    return false;
++                for (size_t n = 0; n < imageMap.GetIMapObjectCount(); ++n)
++                {
++                    const auto* region = imageMap.GetIMapObject(n);
++                    if (!region || region->GetType() == IMapObjectType::Polygon)
++                    {
++                        // Polygon image-map complexity has no cheap bound in
++                        // this API. Do not call its hit tester speculatively.
++                        mFailure = "unsupported-image-map";
++                        return false;
++                    }
++                }
++            }
++        }
++        return withinTime();
++    }
++
++    Navigation adjacent(sal_Int32 from, int step)
++    {
++        return adjacentVisible(mrDocument.GetSdPageCount(PageKind::Standard), from, step,
++            [this](sal_Int32 index) -> std::optional<bool> {
++                auto* page = mrDocument.GetSdPage(index, PageKind::Standard);
++                if (!page || !withinTime()) return std::nullopt;
++                return page->IsExcluded();
++            });
++    }
++
++    Navigation bookmark(const OUString& name)
++    {
++        if (name.isEmpty() || name.getLength() > 2048)
++            return { false, -1 };
++        const auto count = mrDocument.GetSdPageCount(PageKind::Standard);
++        if (count > 512)
++            return { false, -1 };
++        sal_Int32 target = -1;
++        for (sal_Int32 i = 0; i < count; ++i)
++        {
++            auto* page = mrDocument.GetSdPage(i, PageKind::Standard);
++            if (!page || !withinTime())
++                return { false, -1 };
++            if (page->GetName() == name || SdDrawPage::getPageApiNameFromUiName(page->GetName()) == name)
++            {
++                if (target >= 0)
++                    return { false, -1 };
++                target = i;
++            }
++        }
++        // Object bookmarks and unresolved names are not paper.
++        return { target >= 0, target };
++    }
++
++    QueryReply uri(const OUString& value)
++    {
++        if (value.isEmpty() || value.getLength() > 2048)
++            return { "unknown", "unsupported-link" };
++        if (value.startsWith("#"))
++        {
++            const auto destination = bookmark(value.copy(1));
++            if (!destination.known)
++                return { "unknown", "unresolved-bookmark" };
++            return { "link", "navigation", destination.target };
++        }
++        // URI is returned as data to the existing host link event, never
++        // opened by this command. Document/program/macro actions are separate.
++        if (!(value.startsWithIgnoreAsciiCase("https://")
++              || value.startsWithIgnoreAsciiCase("http://")
++              || value.startsWithIgnoreAsciiCase("mailto:")
++              || value.startsWithIgnoreAsciiCase("tel:")))
++            return { "blocked", "link-policy" };
++        for (sal_Int32 i = 0; i < value.getLength(); ++i)
++            if (value[i] <= 0x20 || value[i] == 0x7f)
++                return { "blocked", "link-policy" };
++        if (value.toUtf8().getLength() > 4096)
++            return { "unknown", "link-size-limit" };
++        QueryReply result{ "link", "host-link-event-only" };
++        result.uri = value;
++        return result;
++    }
++
++    QueryReply click(const SdAnimationInfo& info)
++    {
++        Navigation destination{ false, -1 };
++        switch (info.meClickAction)
++        {
++            case css::presentation::ClickAction_BOOKMARK:
++                destination = bookmark(info.GetBookmark()); break;
++            case css::presentation::ClickAction_NEXTPAGE:
++                destination = adjacent(mrRequest.part, 1); break;
++            case css::presentation::ClickAction_PREVPAGE:
++                destination = adjacent(mrRequest.part, -1); break;
++            case css::presentation::ClickAction_FIRSTPAGE:
++            case css::presentation::ClickAction_LASTPAGE:
++            {
++                const auto count = mrDocument.GetSdPageCount(PageKind::Standard);
++                const sal_Int32 end = info.meClickAction == css::presentation::ClickAction_FIRSTPAGE
++                    ? 0 : count - 1;
++                auto* page = count ? mrDocument.GetSdPage(end, PageKind::Standard) : nullptr;
++                if (page)
++                    destination = page->IsExcluded()
++                        ? adjacent(end, end == 0 ? 1 : -1) : Navigation{ true, end };
++                break;
++            }
++            default:
++                return { "blocked", "click-action-policy" };
++        }
++        return destination.known ? QueryReply{ "link", "navigation", destination.target }
++                                 : QueryReply{ "unknown", "unresolved-navigation" };
++    }
++
++    bool notesList(SdPage& page, const SdrObjList& list, unsigned depth, NotesText& notes)
++    {
++        if (depth > 16 || list.GetObjCount() > 256 - mObjects)
++            return false;
++        for (size_t i = 0; i < list.GetObjCount(); ++i)
++        {
++            if (++mObjects > 256 || !withinTime())
++                return false;
++            auto* object = list.GetObj(i);
++            if (!object)
++                return false;
++            const auto role = page.GetPresObjKind(object);
++            if (role == PresObjKind::Page || role == PresObjKind::PagePreview
++                || role == PresObjKind::SlideNumber || role == PresObjKind::Header
++                || role == PresObjKind::Footer || role == PresObjKind::DateTime)
++                continue;
++            // Only the actual model flag suppresses the editor prompt. An
++            // authored string identical to that prompt must survive intact.
++            if (object->IsEmptyPresObj())
++                continue;
++            if (auto* children = object->GetSubList())
++            {
++                if (object->GetObjIdentifier() != SdrObjKind::Group
++                    || !notesList(page, *children, depth + 1, notes))
++                    return false;
++                continue;
++            }
++            const auto kind = object->GetObjIdentifier();
++            if (kind != SdrObjKind::Text && kind != SdrObjKind::TitleText
++                && kind != SdrObjKind::OutlineText)
++            {
++                mFailure = "meaningful-nontext";
++                return false;
++            }
++            const auto* paragraphs = object->GetOutlinerParaObject();
++            if (!paragraphs)
++            {
++                if (object->HasText()) return false;
++                continue;
++            }
++            const auto& text = paragraphs->GetTextObject();
++            if (!boundText(text))
++                return false;
++            if (text.HasField())
++            {
++                mFailure = "unsupported-notes-field";
++                return false;
++            }
++            for (sal_Int32 p = 0; p < text.GetParagraphCount(); ++p)
++            {
++                const auto paragraph = text.GetText(p).toUtf8();
++                if (!notes.append(std::string_view(paragraph.getStr(), paragraph.getLength())))
++                    return false;
++            }
++        }
++        return withinTime();
++    }
++
++    bool emptyAnimation(SdPage& page)
++    {
++        if (!page.hasAnimationNode())
++            return true;
++        // hasAnimationNode gates getAnimationNode: do not create a root.
++        // Same empty-root/empty-main-sequence test as AnimationsExporter,
++        // but without exporting, traversing or playing effects/triggers.
++        css::uno::Reference<css::container::XEnumerationAccess> root(page.getAnimationNode(), css::uno::UNO_QUERY);
++        if (!root) return false;
++        auto elements = root->createEnumeration();
++        if (!elements) return false;
++        if (!elements->hasMoreElements()) return true;
++        css::uno::Reference<css::container::XEnumerationAccess> main(elements->nextElement(), css::uno::UNO_QUERY);
++        if (!main || elements->hasMoreElements()) return false;
++        auto effects = main->createEnumeration();
++        return effects && !effects->hasMoreElements();
++    }
++
++public:
++    PresentationQuery(SdDrawDocument& document, DrawViewShell& shell, const QueryRequest& request)
++        : mrDocument(document), mrShell(shell), mrRequest(request) {}
++
++    QueryReply notes()
++    {
++        auto* page = mrDocument.GetSdPage(mrRequest.part, PageKind::Notes);
++        if (!page)
++            return { "unknown", "notes-unavailable" };
++        NotesText text;
++        if (!notesList(*page, *page, 0, text))
++            return { "unknown", mFailure };
++        QueryReply reply{ text.authored() ? "authored" : "empty", "notes-model" };
++        if (text.authored()) reply.notes = text.text();
++        return reply;
++    }
++
++    QueryReply point(SdPage& page)
++    {
++        auto* view = mrShell.GetDrawView();
++        auto* pageView = view ? view->GetSdrPageView() : nullptr;
++        if (mrRequest.mode != 0 || mrRequest.currentPart != mrRequest.part
++            || mrShell.GetActualPage() != &page || !pageView
++            || pageView->GetPage() != &page || pageView->GetObjList() != &page
++            || view->IsAction() || view->IsTextEdit()
++            || view->GetMarkedObjectList().GetMarkCount() != 0)
++            return { "unknown", "view-not-static-slide" };
++        // Match the native picker's coordinate space explicitly, rather than
++        // assuming every drawing view has no Calc-style grid displacement.
++        if (pageView->PageWindowCount() > 16)
++            return { "unknown", "view-work-limit" };
++        for (sal_uInt32 i = 0; i < pageView->PageWindowCount(); ++i)
++            if (pageView->GetPageWindow(i)->GetObjectContact().supportsGridOffsets())
++                return { "unknown", "unsupported-grid-coordinates" };
++        const auto width = o3tl::convert(static_cast<sal_Int64>(page.GetWidth()), o3tl::Length::mm100, o3tl::Length::twip);
++        const auto height = o3tl::convert(static_cast<sal_Int64>(page.GetHeight()), o3tl::Length::mm100, o3tl::Length::twip);
++        if (width <= 0 || height <= 0 || mrRequest.x >= width || mrRequest.y >= height)
++            return { "unknown", "point-outside-slide" };
++        const auto x = o3tl::convert(static_cast<sal_Int64>(mrRequest.x), o3tl::Length::twip, o3tl::Length::mm100);
++        const auto y = o3tl::convert(static_cast<sal_Int64>(mrRequest.y), o3tl::Length::twip, o3tl::Length::mm100);
++        if (x > std::numeric_limits<::tools::Long>::max() || y > std::numeric_limits<::tools::Long>::max())
++            return { "unknown", "point-range" };
++        if (x > std::numeric_limits<sal_Int32>::max() || y > std::numeric_limits<sal_Int32>::max())
++            return { "unknown", "point-range" };
++        mPosition = Point(x, y);
++        mTolerance = view->getHitTolLog();
++        if (!emptyAnimation(page))
++            return { "unknown", "animation-or-trigger" };
++        if (!boundList(page, false, 0, pageView->GetVisibleLayers(), nullptr))
++            return { "unknown", mFailure };
++        if (page.TRG_HasMasterPage())
++        {
++            auto& master = page.TRG_GetMasterPage();
++            auto* masterPage = dynamic_cast<SdPage*>(&master);
++            if (!masterPage || !emptyAnimation(*masterPage))
++                return { "unknown", "master-animation-or-trigger" };
++            if (!boundList(master, true, 0, pageView->GetVisibleLayers(), &page.TRG_GetMasterPageVisibleLayers()))
++                return { "unknown", mFailure };
++        }
++        const Point& position = mPosition;
++        SdrPageView* pickedPage = nullptr;
++        SdrObject* root = nullptr;
++        // The actual picker supplies z-order, groups, visible layers, master
++        // suppression and transformed geometry. Never infer hits from boxes.
++        auto* picked = view->PickObj(position, view->getHitTolLog(), pickedPage,
++            SdrSearchOptions::DEEP | SdrSearchOptions::ALSOONMASTER | SdrSearchOptions::WHOLEPAGE, &root);
++        SdrViewEvent event;
++        event.mbMouseDown = true;
++        event.mnMouseCode = MOUSE_LEFT;
++        event.mnMouseClicks = 1;
++        const auto hit = view->PickAnything(position, event);
++        if (!withinTime()) return { "unknown", "work-limit" };
++        if (hit == SdrHitKind::Macro) return { "blocked", "object-macro" };
++        if (hit != SdrHitKind::NONE && hit != SdrHitKind::UnmarkedObject
++            && hit != SdrHitKind::TextEditObj && hit != SdrHitKind::UrlField)
++            return { "unknown", "unsupported-hit" };
++        if ((picked == nullptr) != (hit == SdrHitKind::NONE)
++            || (picked && (pickedPage != pageView || !root)))
++            return { "unknown", "inconsistent-hit" };
++        QueryReply result{ "inert", picked ? "content" : "paper" };
++        bool hasAction = false;
++        auto accept = [&](QueryReply candidate) {
++            if (hasAction && (candidate.status != std::string_view("link")
++                || result.status != std::string_view("link") || candidate.target != result.target
++                || candidate.uri != result.uri))
++                result = { "unknown", "ambiguous-action" };
++            else result = std::move(candidate);
++            hasAction = true;
++        };
++        if (hit == SdrHitKind::UrlField)
++        {
++            if (!event.mpURLField) return { "unknown", "missing-url-field" };
++            accept(uri(event.mpURLField->GetURL()));
++        }
++        unsigned ancestors = 0;
++        for (auto* object = picked; object; object = object->getParentSdrObjectFromSdrObject())
++        {
++            if (++ancestors > 16 || !withinTime()) return { "unknown", "work-limit" };
++            if (object->HasMacro()) return { "blocked", "object-macro" };
++            if (auto* info = SdDrawDocument::GetAnimationInfo(object))
++            {
++                if (info->meClickAction != css::presentation::ClickAction_NONE)
++                {
++                    auto candidate = click(*info);
++                    if (candidate.status == std::string_view("blocked")) return candidate;
++                    accept(std::move(candidate));
++                }
++                else if (info->mbIsMovie || info->mbSoundOn || info->mbSecondSoundOn
++                         || info->meEffect != css::presentation::AnimationEffect_NONE
++                         || info->meTextEffect != css::presentation::AnimationEffect_NONE)
++                    return { "unknown", "legacy-animation" };
++            }
++            if (!object->getHyperlink().isEmpty()) accept(uri(object->getHyperlink()));
++            if (SvxIMapInfo::GetIMapInfo(object))
++            {
++                const auto* region = SvxIMapInfo::GetHitIMapObject(object, position);
++                if (region)
++                {
++                    if (!region->GetMacroTable().empty()) return { "blocked", "image-map-macro" };
++                    if (!region->GetURL().isEmpty()) accept(uri(region->GetURL()));
++                }
++            }
++            if (object == root) break;
++        }
++        if (!withinTime()) return { "unknown", "work-limit" };
++        if (!hasAction)
++        {
++            const auto next = adjacent(mrRequest.part, 1);
++            if (!next.known) return { "unknown", "navigation-work-limit" };
++            result.next = next.target;
++        }
++        return result;
++    }
++};
++
++inline void writePresentationQuery(::tools::JsonWriter& writer, std::string_view command,
++                                   SdXImpressDocument& model, SdDrawDocument* document,
++                                   DrawViewShell* shell)
++{
++    const auto request = parseQueryRequest(command);
++    QueryReply reply;
++    SdPage* page = nullptr;
++    sal_Int64 width = 0, height = 0;
++    if (!request) reply.reason = "bad-request";
++    else if (!document || !shell || document->GetDocumentType() != DocumentType::Impress)
++        reply.reason = "impress-view-unavailable";
++    else if (request->view != sal_Int32(shell->GetViewShellBase().GetViewShellId().get())
++        || request->currentPart != shell->GetViewShellBase().getPart()
++        || request->mode != shell->GetViewShellBase().getEditMode())
++        reply.reason = "stale-view-part-mode";
++    else if (request->part >= document->GetSdPageCount(PageKind::Standard))
++        reply.reason = "part-range";
++    else if (!(page = document->GetSdPage(request->part, PageKind::Standard)))
++        reply.reason = "slide-unavailable";
++    else
++    {
++        width = o3tl::convert(static_cast<sal_Int64>(page->GetWidth()), o3tl::Length::mm100, o3tl::Length::twip);
++        height = o3tl::convert(static_cast<sal_Int64>(page->GetHeight()), o3tl::Length::mm100, o3tl::Length::twip);
++        if (request->kind == QueryKind::Point && shell->GetDrawView())
++        {
++            const auto* pageView = shell->GetDrawView()->GetSdrPageView();
++            if (pageView && pageView->GetPage() == page)
++            {
++                // Match getDocumentSize's rendered extent, including the
++                // inclusive page rectangle edge. Point validity itself still
++                // uses real paper bounds in point(), not a synthetic margin.
++                const auto rendered = pageView->GetPageRect();
++                width = o3tl::convert(static_cast<sal_Int64>(rendered.GetWidth()), o3tl::Length::mm100, o3tl::Length::twip);
++                height = o3tl::convert(static_cast<sal_Int64>(rendered.GetHeight()), o3tl::Length::mm100, o3tl::Length::twip);
++            }
++        }
++        try
++        {
++            PresentationQuery query(*document, *shell, *request);
++            reply = request->kind == QueryKind::Point ? query.point(*page) : query.notes();
++        }
++        catch (const cpo::uno::Exception&)
++        {
++            // A real model/UNO boundary. Never report exception text or partial
++            // Notes as success, and never log document content.
++            reply = { "unknown", "model-error" };
++        }
++    }
++    writer.put("commandName", request && request->kind == QueryKind::Notes
++        ? ".uno:NFVPresentationNotes" : ".uno:NFVPresentationPoint");
++    auto values = writer.startNode("commandValues");
++    writer.put("schema", sal_Int32(1));
++    writer.put("status", reply.status);
++    writer.put("reason", reply.reason);
++    if (request)
++    {
++        writer.put("request", request->request);
++        writer.put("view", request->view);
++        writer.put("currentPart", request->currentPart);
++        writer.put("mode", request->mode);
++        writer.put("part", request->part);
++        if (request->kind == QueryKind::Point)
++        {
++            writer.put("x", request->x); writer.put("y", request->y);
++        }
++    }
++    if (page)
++    {
++        writer.put("slideId", static_cast<sal_Int64>(page->GetUniqueID()));
++        writer.put("version", static_cast<sal_Int64>(model.getVectorPartVersion(request->part)));
++        writer.put("widthTwips", width); writer.put("heightTwips", height);
++        writer.put("hidden", page->IsExcluded());
++    }
++    if (reply.status == std::string_view("inert")) writer.put("nextPart", reply.next);
++    if (reply.status == std::string_view("link"))
++    {
++        writer.put("targetPart", reply.target);
++        if (!reply.uri.isEmpty()) writer.put("uri", reply.uri);
++    }
++    // The byte-string JsonWriter overload reserves only2x and stops at NUL.
++    // The genuine UTF-16 value path is length-aware and reserves6x for JSON
++    // control escapes. Preserve the complete authored value without filtering.
++    if (reply.status == std::string_view("authored"))
++        writer.put("text", OUString::fromUtf8(std::string_view(reply.notes)));
++}
++}
+diff --git a/engine/sd/source/ui/unoidl/nfvquerypolicy.hxx b/engine/sd/source/ui/unoidl/nfvquerypolicy.hxx
+new file mode 100644
+--- /dev/null
++++ b/engine/sd/source/ui/unoidl/nfvquerypolicy.hxx
+@@ -0,0 +1,164 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#pragma once
++
++#include <charconv>
++#include <cstdint>
++#include <optional>
++#include <string>
++#include <string_view>
++
++namespace sd::nfv
++{
++enum class QueryKind { Point, Notes };
++
++enum class EnvelopeRelation { Unknown, Disjoint, Candidate };
++
++inline EnvelopeRelation cachedEnvelope(bool available, std::int64_t left, std::int64_t top,
++    std::int64_t right, std::int64_t bottom, std::int32_t x, std::int32_t y, std::uint16_t tolerance)
++{
++    if (!available || left > right || top > bottom)
++        return EnvelopeRelation::Unknown;
++    // Native CheckSingleSdrObjectHit doubles tolerance for text frames/OLE.
++    // Compare against the small point, without overflowing arbitrary bounds.
++    const auto padding = std::int64_t(tolerance) * 2;
++    if (std::int64_t(x) + padding < left || std::int64_t(x) - padding > right
++        || std::int64_t(y) + padding < top || std::int64_t(y) - padding > bottom)
++        return EnvelopeRelation::Disjoint;
++    return EnvelopeRelation::Candidate;
++}
++
++struct QueryRequest
++{
++    QueryKind kind;
++    std::string request;
++    std::int32_t view = 0;
++    std::int32_t currentPart = 0;
++    std::int32_t mode = 0;
++    std::int32_t part = 0;
++    std::int32_t x = 0;
++    std::int32_t y = 0;
++};
++
++// The entire untrusted command is bounded and validated here, before URL
++// parsing or any model access. No decoding, duplicate keys, sign or suffix.
++inline std::optional<QueryRequest> parseQueryRequest(std::string_view command)
++{
++    if (command.size() > 512)
++        return std::nullopt;
++    const auto separator = command.find('?');
++    if (separator == std::string_view::npos)
++        return std::nullopt;
++    QueryRequest result{};
++    if (command.substr(0, separator) == ".uno:NFVPresentationPoint")
++        result.kind = QueryKind::Point;
++    else if (command.substr(0, separator) == ".uno:NFVPresentationNotes")
++        result.kind = QueryKind::Notes;
++    else
++        return std::nullopt;
++    command.remove_prefix(separator + 1);
++    std::uint32_t seen = 0;
++    while (!command.empty())
++    {
++        const auto end = command.find('&');
++        const auto pair = command.substr(0, end);
++        const auto equals = pair.find('=');
++        if (equals == std::string_view::npos)
++            return std::nullopt;
++        const auto key = pair.substr(0, equals), value = pair.substr(equals + 1);
++        std::uint32_t bit = 0;
++        std::int32_t* number = nullptr;
++        if (key == "request") bit = 1;
++        else if (key == "view") { bit = 2; number = &result.view; }
++        else if (key == "currentPart") { bit = 4; number = &result.currentPart; }
++        else if (key == "mode") { bit = 8; number = &result.mode; }
++        else if (key == "part") { bit = 16; number = &result.part; }
++        else if (key == "x") { bit = 32; number = &result.x; }
++        else if (key == "y") { bit = 64; number = &result.y; }
++        else return std::nullopt;
++        if (seen & bit)
++            return std::nullopt;
++        seen |= bit;
++        if (number)
++        {
++            if (value.empty() || value.front() < '0' || value.front() > '9')
++                return std::nullopt;
++            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), *number);
++            if (parsed.ec != std::errc() || parsed.ptr != value.data() + value.size())
++                return std::nullopt;
++        }
++        else
++        {
++            if (value.empty() || value.size() > 64)
++                return std::nullopt;
++            for (char c : value)
++                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
++                    return std::nullopt;
++            result.request = value;
++        }
++        if (end == std::string_view::npos)
++            break;
++        command.remove_prefix(end + 1);
++        if (command.empty())
++            return std::nullopt;
++    }
++    if (seen != (result.kind == QueryKind::Point ? 127u : 31u)
++        || (result.mode != 0 && result.mode != 2)
++        || result.part > 65534 || result.currentPart > 65534)
++        return std::nullopt;
++    return result;
++}
++
++struct Navigation
++{
++    bool known;
++    std::int32_t target; // -1 means a proven boundary, never wrap.
++};
++
++template <class IsHidden>
++Navigation adjacentVisible(std::int32_t count, std::int32_t part, int step, IsHidden hidden)
++{
++    if (part < 0 || part >= count || (step != 1 && step != -1))
++        return { false, -1 };
++    unsigned inspected = 0;
++    for (auto candidate = part + step; candidate >= 0 && candidate < count; candidate += step)
++    {
++        if (++inspected > 512)
++            return { false, -1 };
++        const auto excluded = hidden(candidate);
++        if (!excluded)
++            return { false, -1 };
++        if (!*excluded)
++            return { true, candidate };
++    }
++    return { true, -1 };
++}
++
++// This bounds returned UTF-8, including separators, before JsonWriter escaping.
++// Editor prompts are never recognized by their text. The model adapter owns
++// the IsEmptyPresObj decision and feeds only genuine paragraphs here.
++class NotesText
++{
++    std::string mText;
++    unsigned mParagraphs = 0;
++    bool mAuthored = false;
++public:
++    bool append(std::string_view paragraph)
++    {
++        constexpr std::size_t limit = 16384;
++        const auto separator = mParagraphs == 0 ? 0u : 1u;
++        if (mParagraphs >= 512 || paragraph.size() > limit
++            || mText.size() + separator + paragraph.size() > limit)
++            return false;
++        if (separator)
++            mText.push_back('\n');
++        mText.append(paragraph);
++        mAuthored = mAuthored || !paragraph.empty();
++        ++mParagraphs;
++        return true;
++    }
++    bool authored() const { return mAuthored; }
++    const std::string& text() const { return mText; }
++};
++}

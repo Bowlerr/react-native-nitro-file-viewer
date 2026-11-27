@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,28 @@ import { encodeMaestroUriPathComponent } from './maestro-uri.mjs';
 import { classifyMaestroFailure } from './maestro-transport-policy.mjs';
 import { captureAndroidAttemptDiagnostics } from './android-attempt-diagnostics.mjs';
 import { writeAndroidAttemptEvidence } from './android-attempt-evidence.mjs';
+import {
+  OFFICE_PART_CAPTURE_SCOPE, OFFICE_PART_CAPTURE_CASES,
+  expectedScreenshotsForCaptureFlow, exactMaestroTextPattern, readOfficePartCaptureBinding,
+  officePartCaptureSummary,
+} from './office-part-capture-contract.mjs';
+import { reviewOfficePartCaptures, officePartReviewExitCode } from './office-part-capture-review.mjs';
+
+// Reuse this runner for offline review without entering any device/driver path.
+function worksheetReviewRequestPin() {
+  const path = process.env.NFV_MAESTRO_PART_REVIEW_REQUEST;
+  if (path === undefined) return null;
+  const sha256 = process.env.NFV_MAESTRO_PART_REVIEW_REQUEST_SHA256;
+  if (!sha256) throw new Error('NFV_MAESTRO_PART_REVIEW_REQUEST_SHA256 is required.');
+  return { path, bytes: lstatSync(path).size, sha256 };
+}
+
+if (process.env.NFV_MAESTRO_PART_REVIEW_ONLY === '1') {
+  const review = await reviewOfficePartCaptures(worksheetReviewRequestPin());
+  process.stdout.write(JSON.stringify(review, null, 2) + '\n');
+  process.exitCode = officePartReviewExitCode(review);
+} else {
+
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptDirectory, '../..');
@@ -66,11 +88,24 @@ const supportedScopes = [
   'ios-office-all',
   'android-office-all',
   'android-release-all',
+  OFFICE_PART_CAPTURE_SCOPE,
 ];
 if (!supportedScopes.includes(scope)) {
   throw new Error(
     `NFV_MAESTRO_SCOPE must be one of: ${supportedScopes.join(', ')}.`
   );
+}
+const officePartCaptureScope = scope === OFFICE_PART_CAPTURE_SCOPE;
+const configuredCount = process.env.NFV_MAESTRO_EXPECTED_FLOW_COUNT;
+const expectedFlowCount = configuredCount === undefined
+  ? (officePartCaptureScope ? 4 : undefined)
+  : Number(configuredCount);
+if (configuredCount !== undefined &&
+    (!/^\d+$/u.test(configuredCount) || !Number.isSafeInteger(expectedFlowCount))) {
+  throw new Error('NFV_MAESTRO_EXPECTED_FLOW_COUNT must be a nonnegative safe integer.');
+}
+if (officePartCaptureScope && configuredCount !== undefined && configuredCount !== '4') {
+  throw new Error('The required Office capture cohort is exactly four flows.');
 }
 const officeDocumentScope = scope.endsWith('-office-documents');
 const officeAllScope = scope.endsWith('-office-all');
@@ -95,8 +130,7 @@ if (
 }
 const prestartedAndroidDriver =
   process.env.NFV_MAESTRO_PRESTARTED_DRIVER === '1';
-const normalOwnerBridge =
-  process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE === '1';
+const normalOwnerBridge = process.env.NFV_MAESTRO_NORMAL_ADB_BRIDGE === '1';
 const expectedPhysicalSerial = normalOwnerBridge
   ? process.env.NFV_E2E_EXPECTED_PHYSICAL_SERIAL
   : deviceId;
@@ -254,8 +288,30 @@ const validatedFlowNames = new Set();
 const flowEvidenceRecords = [];
 const androidAttemptRecords = [];
 
-mkdirSync(artifactRoot, { recursive: true });
+if (!dryRun) mkdirSync(artifactRoot, { recursive: true });
 let passed = 0;
+
+const officePartCaptureBinding = officePartCaptureScope && !dryRun
+  ? readOfficePartCaptureBinding(
+      requiredEnvironment('NFV_MAESTRO_CAPTURE_BINDING'),
+      requiredEnvironment('NFV_MAESTRO_CAPTURE_BINDING_SHA256'),
+      { deviceId, fixtureUriRoot, maestroBin: requiredEnvironment('MAESTRO_BIN') }
+    )
+  : null;
+const officePartCaptureRunId = officePartCaptureScope ? randomBytes(16).toString('hex') : null;
+if (officePartCaptureScope) {
+  if (directAndroidEndpoint || normalOwnerBridge) {
+    throw new Error('The iOS capture cohort cannot use an Android endpoint/bridge override.');
+  }
+  for (const captureCase of OFFICE_PART_CAPTURE_CASES) {
+    const documentUri = fixtureUri(captureCase.file);
+    runFlow(captureCase.flow, captureCase.reportName, {
+      DOCUMENT_URI: documentUri,
+      DOCUMENT_URI_REGEX: exactMaestroTextPattern(documentUri),
+      NFV_CAPTURE_RUN_ID: officePartCaptureRunId,
+    });
+  }
+}
 
 for (const [file, format, requirement] of unencryptedMatrix) {
   if (!included(file, requirement)) continue;
@@ -320,7 +376,7 @@ for (const [file, format, password, requirement] of passwordMatrix) {
   );
 }
 
-if (!officeDocumentScope && !officeAllScope) {
+if (!officeDocumentScope && !officeAllScope && !officePartCaptureScope) {
   for (const [file, format, query, result] of [
     ['plain-text.txt', 'TXT', 'NFV-TEXT-PLAIN', 'Search result 1 of 1'],
     ['markdown.md', 'MARKDOWN', 'NFV-MARKDOWN-LOCAL', 'Search result 1 of 1'],
@@ -454,14 +510,9 @@ for (const [reportName, environment] of pendingAndroidUnicodePasswordFlows) {
   runAndroidUnicodePasswordFlow(reportName, environment);
 }
 
-const expectedFlowCount = process.env.NFV_MAESTRO_EXPECTED_FLOW_COUNT;
-if (
-  expectedFlowCount !== undefined &&
-  (!/^\d+$/u.test(expectedFlowCount) ||
-    passed !== Number.parseInt(expectedFlowCount, 10))
-) {
+if (expectedFlowCount !== undefined && passed !== expectedFlowCount) {
   throw new Error(
-    `Maestro matrix executed ${passed} flows; expected ${expectedFlowCount}.`
+    `Maestro matrix ${dryRun ? 'planned' : 'executed'} ${passed} flows; expected ${expectedFlowCount}.`
   );
 }
 
@@ -469,11 +520,43 @@ if (!dryRun) {
   if (attemptDiagnostics)
     writeAndroidAttemptEvidence(artifactRoot, scope, androidAttemptRecords);
   writeFlowEvidenceManifest();
+  if (officePartCaptureScope) {
+    const currentRun = {
+      schemaVersion: 1, kind: 'NFV_OFFICE_PART_CAPTURE_CURRENT_RUN',
+      scope, runId: officePartCaptureRunId, deviceId,
+      appId: officePartCaptureBinding.appId, artifactRoot,
+      entryBinding: officePartCaptureBinding.bindingPin,
+      sources: officePartCaptureBinding.fixtures
+        .filter(item => ['spreadsheet.xls', 'spreadsheet.xlsx', 'spreadsheet.ods'].includes(item.file))
+        .map(item => ({ file: item.file, uri: item.uri, bytes: item.sourceBytes, sha256: item.sourceSha256 })),
+      captures: flowEvidenceRecords.filter(item => item.kind === 'SCREENSHOT'),
+    };
+    writeFileSync(join(artifactRoot, 'office-part-current-run.json'),
+      JSON.stringify(currentRun, null, 2) + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    const worksheetReview = await reviewOfficePartCaptures(worksheetReviewRequestPin(), currentRun);
+    writeFileSync(
+      join(artifactRoot, 'office-part-capture-status.json'),
+      JSON.stringify({
+        ...officePartCaptureSummary(officePartCaptureBinding), worksheetReview,
+        visualVerdict: worksheetReview.visualVerdict === 'REJECTED'
+          ? 'REJECTED_WORKSHEET_VISUAL_REVIEW' : 'PENDING_INDEPENDENT_BODY_REVIEW',
+      }, null, 2) + '\n',
+      { encoding: 'utf8', flag: 'wx', mode: 0o600 }
+    );
+    process.exitCode = officePartReviewExitCode(worksheetReview);
+  }
 }
 
-process.stdout.write(
-  `Maestro matrix passed ${passed} flows on ${deviceId} with scope ${scope}.\n`
-);
+if (officePartCaptureScope && dryRun) {
+  process.stdout.write(`Planned ${passed} Office capture flows for ${deviceId}; no Simulator interaction or visual result.\n`);
+} else if (dryRun) {
+  process.stdout.write(`Planned ${passed} flows on ${deviceId} with scope ${scope}; no device actions or results.\n`);
+} else if (officePartCaptureScope) {
+  const verdict = process.exitCode === 2 ? 'rejected' : 'pending independent body review';
+  process.stdout.write(`Ran ${passed} Office capture flows on ${deviceId}; visual status: ${verdict}.\n`);
+} else {
+  process.stdout.write(`Maestro matrix passed ${passed} flows on ${deviceId} with scope ${scope}.\n`);
+}
 
 function requiredEnvironment(name) {
   const value = process.env[name]?.trim();
@@ -541,6 +624,7 @@ function searchQuery(format) {
 }
 
 function included(file, requirement) {
+  if (officePartCaptureScope) return false;
   if (officeDocumentScope) {
     return (
       requirement === 'office' &&
@@ -556,11 +640,17 @@ function included(file, requirement) {
 }
 
 function runFlow(flow, reportName, environment, countAsFlow = true) {
+  const expectedScreenshots = expectedScreenshotsForMaestroFlow(flow, reportName, environment);
+  if (dryRun) {
+    process.stdout.write(`Dry run ${reportName}: ${flow} on ${deviceId}\n`);
+    if (countAsFlow) passed += 1;
+    return;
+  }
   const output = join(artifactRoot, `${reportName}.xml`);
   const debugOutput = join(artifactRoot, 'debug', reportName);
   const testOutput = join(artifactRoot, 'screenshots', reportName);
   mkdirSync(debugOutput, { recursive: true });
-  if (!dryRun && (existsSync(output) || existsSync(testOutput))) {
+  if (existsSync(output) || existsSync(testOutput)) {
     throw new Error(`Canonical flow evidence already exists: ${reportName}`);
   }
   const arguments_ = [
@@ -592,17 +682,11 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
     arguments_.push('-e', `${key}=${value}`);
   }
   arguments_.push(join(maestroRoot, flow));
-  if (dryRun) {
-    process.stdout.write(
-      `Dry run ${reportName}: ${flow} on ${deviceId} with ${JSON.stringify(environment)}\n`
-    );
-    if (countAsFlow) passed += 1;
-    return;
-  }
-  const maximumAttempts = 5;
+  const maximumAttempts = officePartCaptureScope ? 1 : 5;
   for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
     // Allocate before refresh so recovery failures cannot overwrite earlier attempts.
     const attemptRoot = mkdtempSync(join(debugOutput, `attempt-${attempt}-`));
+    const attemptNonce = randomBytes(16).toString('hex');
     const snapshots = {};
     function captureSnapshot(phase, key, options = {}) {
       if (!attemptDiagnostics) return null;
@@ -612,6 +696,7 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
           runSelectedAdb,
           phase,
           attempt,
+          attemptNonce,
           ...options,
         });
       } catch {
@@ -720,7 +805,7 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
         reportName,
         attemptOutput,
         attemptTestOutput,
-        expectedScreenshotsForMaestroFlow(flow)
+        expectedScreenshots
       );
       // Publish only the successful attempt at the existing evidence locations.
       mkdirSync(dirname(testOutput), { recursive: true });
@@ -730,7 +815,7 @@ function runFlow(flow, reportName, environment, countAsFlow = true) {
         reportName,
         output,
         testOutput,
-        expectedScreenshotsForMaestroFlow(flow)
+        expectedScreenshots
       );
       break;
     }
@@ -783,7 +868,10 @@ function refreshPhysicalAndroidForwardWithRecovery() {
       );
     }
     assertPhysicalAndroidUserZero();
-    for (const packageName of ['dev.mobile.maestro', 'dev.mobile.maestro.test']) {
+    for (const packageName of [
+      'dev.mobile.maestro',
+      'dev.mobile.maestro.test',
+    ]) {
       const stopDriverResult = runSelectedAdb([
         'shell',
         'am',
@@ -1061,7 +1149,7 @@ function restartOwnedPhysicalAndroidAdbServer() {
 function runAndroidUnicodePasswordFlow(reportName, environment) {
   if (dryRun) {
     process.stdout.write(
-      `Dry run ${reportName}: Android Unicode accessibility E2E on ${deviceId} with ${JSON.stringify(environment)}\n`
+      `Dry run ${reportName}: Android Unicode accessibility E2E on ${deviceId}\n`
     );
     passed += 1;
     return;
@@ -1130,6 +1218,12 @@ function runAndroidUnicodePasswordFlow(reportName, environment) {
     );
     pause(2_000);
   }
+  // Retain raw current evidence in the enclosing sealed tree, including parser failures.
+  const diagnosticsPath = join(
+    artifactRoot,
+    `${reportName}-instrumentation.txt`
+  );
+  writeFileSync(diagnosticsPath, diagnostics, { encoding: 'utf8', flag: 'wx' });
   let evidence;
   try {
     evidence = parseAndroidUnicodeAccessibilityEvidence(diagnostics);
@@ -1156,6 +1250,19 @@ function runAndroidUnicodePasswordFlow(reportName, environment) {
   };
   preserveScreenshot(evidence.passwordScreenshot, 'password-rejected');
   preserveScreenshot(evidence.renderedScreenshot, 'rendered');
+  const renderedScreenshotPath = join(
+    screenshotDirectory,
+    `${caseId}-rendered.png`
+  );
+  requireRegularNonemptyFile(renderedScreenshotPath);
+  const viewportScreenshotBinding = {
+    schemaVersion: 1,
+    remotePath: evidence.viewportReadiness.renderedScreenshotPath,
+    relativePath: relative(artifactRoot, renderedScreenshotPath),
+    sha256: createHash('sha256')
+      .update(readFileSync(renderedScreenshotPath))
+      .digest('hex'),
+  };
   const escaped = (value) =>
     value
       .replaceAll('&', '&amp;')
@@ -1172,6 +1279,8 @@ function runAndroidUnicodePasswordFlow(reportName, environment) {
     `<properties>` +
     `<property name="milestones" value="${escaped(ANDROID_UNICODE_MILESTONES)}"/>` +
     `<property name="accessibility" value="${escaped(ANDROID_UNICODE_ACCESSIBILITY)}"/>` +
+    `<property name="viewport-readiness-v1" value="${escaped(JSON.stringify(evidence.viewportReadiness))}"/>` +
+    `<property name="viewport-screenshot-binding-v1" value="${escaped(JSON.stringify(viewportScreenshotBinding))}"/>` +
     `</properties>` +
     `<testcase classname="android.accessibility.UnicodePasswordInstrumentation" name="${escaped(reportName)}" time="${seconds}"/>` +
     `</testsuite>\n`;
@@ -1187,13 +1296,11 @@ function runAndroidUnicodePasswordFlow(reportName, environment) {
   pause(2_000);
 }
 
-function expectedScreenshotsForMaestroFlow(flow) {
+function expectedScreenshotsForMaestroFlow(flow, reportName, environment) {
   const yaml = readFileSync(join(maestroRoot, flow), 'utf8');
-  return [
-    ...yaml.matchAll(
-      /^\s*-\s*takeScreenshot:\s*['"]?([^'"\r\n]+?)['"]?\s*$/gmu
-    ),
-  ].map((match) => `${match[1]}.png`);
+  return expectedScreenshotsForCaptureFlow({
+    flow, reportName, yaml, required: officePartCaptureScope, environment, fixtureUriRoot,
+  });
 }
 
 function listRegularFilesRecursively(root) {
@@ -1451,3 +1558,5 @@ function cleanupPhysicalAndroidForward() {
 function pause(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
+
+} // Normal capture/matrix path; offline review never enters this block.

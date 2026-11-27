@@ -15,6 +15,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  assertSimulatorPathMapMetadata,
+  simulatorPathMapMetadata,
+} from '../../tools/libreoffice/ios-simulator-build-path-map.mjs';
+import {
   validateAndroidNdkMetadata,
   validateAndroidPackagingMetadata,
   verifySourceLinkBom,
@@ -100,8 +104,57 @@ function walkRegularFiles(root) {
 }
 
 function validateIosRuntime(runtimeRoot, metadata) {
-  if (metadata.PLATFORM !== 'ios-arm64') {
-    throw new Error('iOS runtime metadata PLATFORM must be ios-arm64');
+  const isSimulator = metadata.PLATFORM === 'ios-simulator-arm64';
+  if (metadata.PLATFORM !== 'ios-arm64' && !isSimulator) {
+    throw new Error(
+      'iOS runtime metadata PLATFORM must be ios-arm64 or ios-simulator-arm64'
+    );
+  }
+  const legacyDevice =
+    !isSimulator && !metadata.RUNTIME_VARIANT && !metadata.MACH_O_PLATFORM;
+  const expectedVariant = isSimulator
+    ? 'ios-simulator-arm64'
+    : 'ios-device-arm64';
+  const expectedMachOPlatform = isSimulator ? 'IOSSIMULATOR' : 'IOS';
+  if (
+    !legacyDevice &&
+    (metadata.RUNTIME_VARIANT !== expectedVariant ||
+      metadata.MACH_O_PLATFORM !== expectedMachOPlatform)
+  ) {
+    throw new Error(
+      'iOS runtime has an inconsistent device/Simulator identity'
+    );
+  }
+  if (metadata.MINIMUM_OS && metadata.MINIMUM_OS !== '14.5') {
+    throw new Error('iOS runtime metadata has an invalid MINIMUM_OS');
+  }
+  if (
+    isSimulator &&
+    (metadata.MINIMUM_OS !== '14.5' ||
+      metadata.SDK !== '26.0' ||
+      !/^[0-9a-f]{64}$/u.test(
+        metadata.STATIC_INPUT_PLATFORM_REPORT_SHA256 ?? ''
+      ))
+  ) {
+    throw new Error('iOS Simulator runtime lacks pinned platform provenance');
+  }
+  if (
+    !isSimulator &&
+    Object.hasOwn(metadata, 'STATIC_INPUT_PLATFORM_REPORT_SHA256')
+  ) {
+    throw new Error(
+      'device runtime must not declare Simulator report provenance'
+    );
+  }
+  if (isSimulator) assertSimulatorPathMapMetadata(metadata);
+  else if (
+    Object.keys(metadata).some((key) =>
+      key.startsWith('IOS_SIMULATOR_PATH_MAP_')
+    )
+  ) {
+    throw new Error(
+      'device runtime must not declare Simulator path-map provenance'
+    );
   }
   if (
     metadata.ENGINE_DEBUG_SYMBOLS !== 'stripped' &&
@@ -167,7 +220,37 @@ function validateIosRuntime(runtimeRoot, metadata) {
       'iOS runtime must contain exactly its ios-arm64 source-link SBOM'
     );
   }
-  return { platformIdentity: 'ios-arm64', nativeArtifacts: listed };
+  return {
+    platformIdentity: metadata.PLATFORM,
+    nativeArtifacts: listed,
+    // The existing source-link schema uses ios-arm64 for both arm64 targets.
+    // Preserve that verified evidence; identify the Simulator in this runtime BOM.
+    ...(isSimulator
+      ? {
+          platformProperties: [
+            ['runtime-variant', metadata.RUNTIME_VARIANT],
+            ['mach-o-platform', metadata.MACH_O_PLATFORM],
+            ['minimum-os', metadata.MINIMUM_OS],
+            ['sdk-version', metadata.SDK],
+            [
+              'static-input-platform-report-sha256',
+              metadata.STATIC_INPUT_PLATFORM_REPORT_SHA256,
+            ],
+            ['source-link-platform-label', 'ios-arm64'],
+            ...Object.entries(simulatorPathMapMetadata()).map(([key]) => [
+              key
+                .toLowerCase()
+                .replace('ios_simulator_', '')
+                .replaceAll('_', '-'),
+              metadata[key],
+            ]),
+          ].map(([name, value]) => ({
+            name: `nitro-file-viewer:ios-${name}`,
+            value,
+          })),
+        }
+      : {}),
+  };
 }
 
 function validateAndroidRuntime(runtimeRoot, metadata) {

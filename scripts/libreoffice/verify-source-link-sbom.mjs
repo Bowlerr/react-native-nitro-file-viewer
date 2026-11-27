@@ -27,6 +27,8 @@ const ANDROID_NDK_METADATA_KEYS = Object.freeze([
 const ANDROID_PACKAGING_METADATA_KEYS = Object.freeze([
   'ANDROID_PACKAGING_PATCH_SET_SHA256',
   'ANDROID_PACKAGING_NDK_REVISION',
+  'ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256',
+  'ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256',
 ]);
 
 function assertRegularFile(path, description = path) {
@@ -83,6 +85,11 @@ export function validateAndroidPackagingMetadata(metadata) {
       pinnedAndroidNdkMetadata.ANDROID_NDK_REVISION
   ) {
     throw new Error('tracked Android packaging metadata is invalid');
+  }
+  for (const key of ['ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256', 'ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256']) {
+    if (!SHA256_PATTERN.test(pinnedAndroidNdkMetadata[key] ?? '')) {
+      throw new Error('tracked Android source-projection metadata is invalid');
+    }
   }
   for (const key of ANDROID_PACKAGING_METADATA_KEYS) {
     if (metadata[key] !== pinnedAndroidNdkMetadata[key]) {
@@ -571,7 +578,9 @@ export async function verifySourceLinkBom({
       componentProperty(
         metadataComponent,
         'nitro-file-viewer:android-packaging-ndk-revision'
-      ) !== packagingMetadata.ANDROID_PACKAGING_NDK_REVISION
+      ) !== packagingMetadata.ANDROID_PACKAGING_NDK_REVISION ||
+      componentProperty(metadataComponent, 'nitro-file-viewer:android-source-projection-patch-set-sha256') !== packagingMetadata.ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256 ||
+      componentProperty(metadataComponent, 'nitro-file-viewer:android-source-projection-postimages-sha256') !== packagingMetadata.ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256
     ) {
       throw new Error(
         `source-link Android provenance does not match ABI metadata for ${abi}`

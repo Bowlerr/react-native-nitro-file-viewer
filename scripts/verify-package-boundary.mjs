@@ -9,10 +9,11 @@ import { spawnSync } from 'node:child_process';
 // Keep consumer documentation in the tarball while excluding the repository
 // documentation index, brand/screenshot media, and maintainer-only
 // readiness/release ledgers through package.json's explicit negated rules.
-// The 1.0 distribution contract caps the registry payload at 512 KiB while
+// The 1.0 distribution contract caps the registry payload at 576 KiB (owner
+// decision 2026-11-12, raised from 512 KiB after native product growth) while
 // keeping native engines in Maven/CocoaPods. Unpacked integration sources and
 // release documentation receive a separate 3 MiB review ceiling.
-const MAX_PACKED_BYTES = 512 * 1024;
+const MAX_PACKED_BYTES = 576 * 1024;
 const MAX_UNPACKED_BYTES = 3 * 1024 * 1024;
 // The retained pre-RC baseline was 341 files. The 358-file ceiling permits only
 // a bounded increase for reviewed release/security records, platform patch
@@ -155,6 +156,7 @@ export const REQUIRED_FILES = [
   'ios/NitroFileViewer.swift',
   'ios/NitroImperativeActionFailure.swift',
   'ios/NitroParserWatchdog.swift',
+  'ios/NitroTextDocument.swift',
   'cpp/libreoffice/NitroLegacyPptCrypto.hpp',
   'cpp/libreoffice/NitroLegacyPptCrypto.cpp',
   'cpp/libreoffice/NitroLibreOfficeKitBridge.cpp',
@@ -166,10 +168,10 @@ export const REQUIRED_FILES = [
   'scripts/libreoffice/create-vulnerability-scan-sbom.mjs',
   'scripts/libreoffice/generate-source-link-sbom.mjs',
   'scripts/libreoffice/merge-android-runtimes.sh',
+  'scripts/libreoffice/verify-android-cokit-symbols.sh',
   'scripts/libreoffice/verify-android-runtime-aar.sh',
   'scripts/libreoffice/verify-source-link-sbom.mjs',
   'scripts/libreoffice/verify-ios-runtime-xcframework.sh',
-  'scripts/libreoffice/apply-ios-compatibility-patches.sh',
   'scripts/libreoffice/stage-ios-runtime-pod.sh',
   'scripts/libreoffice/ios-runtime-stub/cokit_stub.cpp',
   'scripts/collect-dependency-audit.mjs',
@@ -227,10 +229,16 @@ const FORBIDDEN_EXACT_FILES = new Set([
   'docs/release_report.md',
   'docs/sdk_comparison.md',
   'scripts/android/build-detector-fuzz-corpus.mjs',
+  'scripts/android/collect-runtime-security-evidence.mjs',
   'scripts/android/detector-fuzz-build.gradle',
   'scripts/android/detector-fuzz-settings.gradle',
   'scripts/android/run-detector-fuzz.sh',
   'scripts/android/verify-final-cxx-runtime-compatibility.mjs',
+  'scripts/libreoffice/apply-android-compatibility-patches.sh',
+  'scripts/libreoffice/apply-ios-compatibility-patches.sh',
+  'scripts/libreoffice/apply-security-patches.sh',
+  'third_party/libreoffice/patches/0016-document-import-budget-and-viewer-hardening.patch',
+  'third_party/libreoffice/patches/0017-fontconfig-gperf-toolchain.patch',
 ]);
 
 const FORBIDDEN_SUFFIXES = [
