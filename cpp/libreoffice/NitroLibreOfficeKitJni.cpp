@@ -147,6 +147,7 @@ jlong createEngine(
     JNIEnv* env,
     jclass,
     jobject existingOfficeBuffer,
+    jstring initializedRuntimeLibraryPath,
     jstring installPath,
     jstring userProfileUrl,
     jstring temporaryDirectoryPath,
@@ -165,6 +166,7 @@ jlong createEngine(
     return 0;
   }
   const auto install = stringValue(env, installPath);
+  const auto runtimeLibraryPath = stringValue(env, initializedRuntimeLibraryPath);
   const auto profile = stringValue(env, userProfileUrl);
   const auto temporaryDirectory = stringValue(env, temporaryDirectoryPath);
   if (temporaryDirectory.empty()) {
@@ -187,7 +189,8 @@ jlong createEngine(
           static_cast<std::uint32_t>(maxDecryptionTimeMilliseconds),
   };
   NFVLOError error{};
-  auto* engine = nfv_lok_engine_create(&config, &error);
+  auto* engine = nfv_lok_engine_create_android(
+      &config, runtimeLibraryPath.c_str(), &error);
   if (engine == nullptr) {
     throwNativeError(env, error);
   }
@@ -659,7 +662,7 @@ void destroyTile(JNIEnv*, jclass, jlong handle) {
 const JNINativeMethod kMethods[] = {
     {const_cast<char*>("nativeIsCompiled"), const_cast<char*>("()Z"), reinterpret_cast<void*>(isCompiled)},
     {const_cast<char*>("nativePreflightOfficeContainer"), const_cast<char*>("(Ljava/lang/String;[J)V"), reinterpret_cast<void*>(preflightOfficeContainer)},
-    {const_cast<char*>("nativeCreateEngine"), const_cast<char*>("(Ljava/nio/ByteBuffer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJ)J"), reinterpret_cast<void*>(createEngine)},
+    {const_cast<char*>("nativeCreateEngine"), const_cast<char*>("(Ljava/nio/ByteBuffer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJ)J"), reinterpret_cast<void*>(createEngine)},
     {const_cast<char*>("nativeDestroyEngine"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(destroyEngine)},
     {const_cast<char*>("nativeTrimMemory"), const_cast<char*>("(J)V"), reinterpret_cast<void*>(trimMemory)},
     {const_cast<char*>("nativeOpenDocument"), const_cast<char*>("(JLjava/lang/String;[BZIIIIJIJ)J"), reinterpret_cast<void*>(openDocument)},

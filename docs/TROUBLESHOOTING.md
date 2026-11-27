@@ -19,7 +19,7 @@ The host must retain or grant read permission and keep it valid through loading.
 ## Password PDF behavior differs on Android
 
 The pinned built-in Pdfium password path supports Android API 24 and newer. An
-`UNSUPPORTED_ENCRYPTION` result means the PDF uses a security handler that this
+`UNSUPPORTED_ENCRYPTION_ALGORITHM` result means the PDF uses a security handler that this
 Pdfium build does not support; use a reviewed PDF provider only when that
 additional algorithm is required.
 

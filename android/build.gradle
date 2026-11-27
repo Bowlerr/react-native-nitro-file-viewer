@@ -440,6 +440,38 @@ def isNewArchitectureEnabled() {
     rootProject.getProperty("newArchEnabled") == "true"
 }
 
+def booleanGradleProperty = { String name ->
+  def value = providers.gradleProperty(name).orNull
+  if (value != null && value != "true" && value != "false") {
+    throw new GradleException("${name} must be true or false.")
+  }
+  return value == "true"
+}
+
+def libreOfficeLite = booleanGradleProperty("nitroFileViewerLite")
+def libreOfficeBinaryStaging = booleanGradleProperty("nitroFileViewerUseBinaryRuntime")
+if (libreOfficeLite && libreOfficeBinaryStaging) {
+  throw new GradleException(
+    "nitroFileViewerLite and nitroFileViewerUseBinaryRuntime cannot both be true."
+  )
+}
+def packageMetadata = new groovy.json.JsonSlurper().parse(
+  new File(projectDir, "../package.json")
+)
+def packageVersion = packageMetadata.version?.toString()
+if (packageVersion == null || packageVersion.isBlank()) {
+  throw new GradleException("Nitro File Viewer package version is missing.")
+}
+def stableDefaultRuntime = packageVersion.startsWith("1.")
+
+apply from: new File(projectDir, "private-native-inventory.gradle")
+def privateNativeDistribution = packageMetadata.nitroFileViewerNativeDistribution
+if (privateNativeDistribution != null && privateNativeDistribution != "embedded-v1") {
+  throw new GradleException("Unsupported Nitro File Viewer native distribution.")
+}
+def privateNative = privateNativeDistribution == "embedded-v1"
+if (privateNative) nitroVerifyPrivateNativeInventory(projectDir.parentFile, packageMetadata)
+
 def libreOfficeRuntimeProperty = providers.gradleProperty("nitroFileViewerLibreOfficeRuntimeDir")
 def libreOfficeRuntimePath = libreOfficeRuntimeProperty.isPresent()
   ? libreOfficeRuntimeProperty.get()
@@ -449,9 +481,11 @@ if (libreOfficeRuntimePath != null && !new File(libreOfficeRuntimePath).isAbsolu
     "nitroFileViewerLibreOfficeRuntimeDir must be an absolute path."
   )
 }
+def useEmbeddedLibreOffice = privateNative && !libreOfficeRuntimeProperty.isPresent() &&
+  !libreOfficeLite && !libreOfficeBinaryStaging
 def libreOfficeRuntimeDir = libreOfficeRuntimeProperty.isPresent()
   ? file(libreOfficeRuntimePath)
-  : null
+  : (useEmbeddedLibreOffice ? new File(projectDir, "../native/android/libreoffice") : null)
 
 def envValue = { File source, String key ->
   if (!source.isFile()) return null
@@ -462,7 +496,9 @@ def envValue = { File source, String key ->
 
 if (libreOfficeRuntimeDir != null && !libreOfficeRuntimeDir.isDirectory()) {
   throw new GradleException(
-    "nitroFileViewerLibreOfficeRuntimeDir must point to an assembled LibreOffice runtime directory: ${libreOfficeRuntimeDir}"
+    useEmbeddedLibreOffice
+      ? "Private Nitro File Viewer bundle is missing its Android LibreOffice runtime: ${libreOfficeRuntimeDir}"
+      : "nitroFileViewerLibreOfficeRuntimeDir must point to an assembled LibreOffice runtime directory: ${libreOfficeRuntimeDir}"
   )
 }
 
@@ -585,35 +621,12 @@ if (libreOfficeRuntimeDir != null) {
   }
 }
 
-def booleanGradleProperty = { String name ->
-  def value = providers.gradleProperty(name).orNull
-  if (value != null && value != "true" && value != "false") {
-    throw new GradleException("${name} must be true or false.")
-  }
-  return value == "true"
-}
-
-def libreOfficeLite = booleanGradleProperty("nitroFileViewerLite")
-def libreOfficeBinaryStaging = booleanGradleProperty("nitroFileViewerUseBinaryRuntime")
-if (libreOfficeLite && libreOfficeBinaryStaging) {
-  throw new GradleException(
-    "nitroFileViewerLite and nitroFileViewerUseBinaryRuntime cannot both be true."
-  )
-}
 if (libreOfficeRuntimeDir != null && (libreOfficeLite || libreOfficeBinaryStaging)) {
   throw new GradleException(
     "The manual LibreOffice runtime directory cannot be combined with lite or binary-runtime mode."
   )
 }
 
-def packageMetadata = new groovy.json.JsonSlurper().parse(
-  new File(projectDir, "../package.json")
-)
-def packageVersion = packageMetadata.version?.toString()
-if (packageVersion == null || packageVersion.isBlank()) {
-  throw new GradleException("Nitro File Viewer package version is missing.")
-}
-def stableDefaultRuntime = packageVersion.startsWith("1.")
 def useLibreOfficeBinaryRuntime = libreOfficeRuntimeDir == null &&
   !libreOfficeLite && (stableDefaultRuntime || libreOfficeBinaryStaging)
 
@@ -715,12 +728,14 @@ def nitroModulesMetadata = new groovy.json.JsonSlurper().parse(
   new File(nitroModulesProject.projectDir, "../package.json")
 )
 def nitroModulesVersion = nitroModulesMetadata.version?.toString()
-if (nitroModulesVersion == null ||
-    !(nitroModulesVersion ==~ /0\.36\.(?:[5-9]|[1-9][0-9]+)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/)) {
+if (!nitroPrivateVersionSupported(nitroModulesVersion, privateNative)) {
   throw new GradleException(
-    "Nitro File Viewer requires react-native-nitro-modules >=0.36.5 <0.37.0 for deterministic Android native builds; found ${nitroModulesVersion ?: 'unknown'}."
+    privateNative
+      ? "Private Nitro File Viewer requires react-native-nitro-modules exactly 0.37.1; found ${nitroModulesVersion ?: 'unknown'}."
+      : "Nitro File Viewer requires react-native-nitro-modules >=0.36.5 <0.37.0 for deterministic Android native builds; found ${nitroModulesVersion ?: 'unknown'}."
   )
 }
+
 def cmakeSafeAbsolutePath = { File candidate, String label ->
   def value = candidate.absoluteFile.toPath().normalize().toString().replace('\\', '/')
   if (value == "/" || value ==~ /[A-Za-z]:\/?/ ||
@@ -913,10 +928,20 @@ dependencies {
       "${libreOfficeRuntimeCoordinate}@aar"
     ) { transitive = false }
   }
-  add(
-    pdfiumRuntimeArchive.name,
-    "${pdfiumPin.ARTIFACT_GROUP}:${pdfiumPin.ARTIFACT_NAME}:${pdfiumPin.ARTIFACT_VERSION}@aar"
-  ) { transitive = false }
+  if (privateNative) {
+    def embeddedPdfium = new File(projectDir, "../native/android/pdfium-runtime.aar")
+    if (!embeddedPdfium.isFile()) {
+      throw new GradleException("Private Nitro File Viewer bundle is missing its pinned Pdfium AAR.")
+    }
+    // Build input only: the existing verifier/stager supplies generated JNI/assets.
+    // This is never an implementation(files(...)) local-AAR dependency.
+    add(pdfiumRuntimeArchive.name, files(embeddedPdfium))
+  } else {
+    add(
+      pdfiumRuntimeArchive.name,
+      "${pdfiumPin.ARTIFACT_GROUP}:${pdfiumPin.ARTIFACT_NAME}:${pdfiumPin.ARTIFACT_VERSION}@aar"
+    ) { transitive = false }
+  }
   testImplementation "junit:junit:4.13.2"
   testRuntimeOnly "com.code-intelligence:jazzer:0.30.0"
 }

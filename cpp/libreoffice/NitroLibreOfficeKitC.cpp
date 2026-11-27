@@ -191,23 +191,13 @@ bridge::Error invalidArgument(const char* message) {
   return {bridge::ErrorCode::invalidConfiguration, message};
 }
 
-}  // namespace
-
-extern "C" {
-
-#if defined(NFV_TEST_C_ABI_FAULT_INJECTION)
-void nfv_lok_test_inject_invalid_argument_exception(int32_t enabled) {
-  gThrowInvalidArgument.store(enabled != 0, std::memory_order_relaxed);
-}
-#endif
-
-int32_t nfv_lok_is_compiled(void) {
-  return bridge::isCompiledWithLibreOfficeKit() ? 1 : 0;
-}
-
-NFVLOEngineHandle* nfv_lok_engine_create(
+NFVLOEngineHandle* createEngine(
     const NFVLOEngineConfig* config,
-    NFVLOError* error) try {
+    NFVLOError* error
+#if defined(__ANDROID__)
+    , const char* initializedRuntimeLibraryPath = nullptr
+#endif
+    ) try {
   clearError(error);
   if (config == nullptr ||
       (config->install_path == nullptr && config->existing_office == nullptr)) {
@@ -233,6 +223,10 @@ NFVLOEngineHandle* nfv_lok_engine_create(
           config->max_decryption_time_milliseconds == 0U
           ? 120'000U
           : config->max_decryption_time_milliseconds,
+#if defined(__ANDROID__)
+      .initializedRuntimeLibraryPath = initializedRuntimeLibraryPath == nullptr
+          ? "" : initializedRuntimeLibraryPath,
+#endif
   };
   auto engine = bridge::Engine::create(std::move(bridgeConfig), bridgeError);
   if (!engine) {
@@ -250,6 +244,34 @@ NFVLOEngineHandle* nfv_lok_engine_create(
                        "LibreOfficeKit initialization failed unexpectedly.");
   return nullptr;
 }
+
+}  // namespace
+
+extern "C" {
+
+#if defined(NFV_TEST_C_ABI_FAULT_INJECTION)
+void nfv_lok_test_inject_invalid_argument_exception(int32_t enabled) {
+  gThrowInvalidArgument.store(enabled != 0, std::memory_order_relaxed);
+}
+#endif
+
+int32_t nfv_lok_is_compiled(void) {
+  return bridge::isCompiledWithLibreOfficeKit() ? 1 : 0;
+}
+
+NFVLOEngineHandle* nfv_lok_engine_create(
+    const NFVLOEngineConfig* config, NFVLOError* error) {
+  return createEngine(config, error);
+}
+
+#if defined(__ANDROID__)
+NFVLOEngineHandle* nfv_lok_engine_create_android(
+    const NFVLOEngineConfig* config,
+    const char* initialized_runtime_library_path,
+    NFVLOError* error) {
+  return createEngine(config, error, initialized_runtime_library_path);
+}
+#endif
 
 void nfv_lok_engine_destroy(NFVLOEngineHandle* engine) {
   delete engine;

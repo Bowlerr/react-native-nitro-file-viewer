@@ -22,6 +22,7 @@
 #define NFV_USE_COLLABORA_COKIT 1
 #include <COKit/COKit.hxx>
 #include <COKit/COKitImportBudget.h>
+#include "NitroCOKitImportApi.hpp"
 #if !defined(__ANDROID__)
 // Android obtains the AssetManager-aware COKit instance from the Java
 // bootstrap and passes it into Engine::create. Including COKitInit.h there is
@@ -238,7 +239,8 @@ void unregisterOfficeCallback(NativeOffice* office) {
 void destroyDocument(NativeDocument* document) { delete document; }
 char* getOfficeError(NativeOffice* office) { return office->getError(); }
 NativeDocument* loadDocument(
-    NativeOffice* office, const char* url, const char* options,
+    const COKitImportApi& importApi, NativeOffice* office,
+    const char* url, const char* options,
     const OpenRequest& request, std::uint64_t openId,
     COKitDocumentImportFailure& failure) {
   const COKitDocumentImportLimits limits{
@@ -253,7 +255,7 @@ NativeDocument* loadDocument(
       .maxStorageDirectoryEntries = request.maxRelationshipCount,
       .maxProcessingTimeMilliseconds = request.maxProcessingTimeMilliseconds,
   };
-  return cokit_document_load_with_import_budget_for_open(
+  return importApi.loadDocument(
       office, url, options, &limits, openId, &failure);
 }
 Error importFailureError(COKitDocumentImportFailure failure) {
@@ -379,6 +381,10 @@ std::atomic<std::uint64_t> gNextPasswordOpenId{1};
 #endif
 
 struct OfficeState {
+#if NFV_USE_COLLABORA_COKIT
+  explicit OfficeState(COKitImportApi api) : importApi(std::move(api)) {}
+  COKitImportApi importApi;
+#endif
   NativeOffice* office = nullptr;
   bool ownsOffice = true;
   std::mutex operationMutex;
@@ -465,7 +471,7 @@ struct OfficeState {
     try {
       lease.emplace(*state);
 #if NFV_USE_COLLABORA_COKIT
-      callbackOpenId = cokit_current_password_request_open_id(state->office);
+      callbackOpenId = state->importApi.currentPasswordOpenId(state->office);
       if (callbackOpenId == 0) {
         // A zero ID cannot identify the active tagged open. Do not let an
         // unrelated callback poison it.
@@ -478,7 +484,7 @@ struct OfficeState {
 #if NFV_USE_COLLABORA_COKIT
         const bool belongsToAttempt =
             state->isActivePasswordOpenId(callbackOpenId);
-        if (!cokit_reply_current_password_request(state->office, callbackOpenId,
+        if (!state->importApi.replyPassword(state->office, callbackOpenId,
                                                   nullptr) &&
             belongsToAttempt) {
           state->callbackFailed.store(true, std::memory_order_release);
@@ -522,7 +528,7 @@ struct OfficeState {
 #if NFV_USE_COLLABORA_COKIT
         // A retained handler from an older open must abort itself, never
         // consume the next open's password even when the URL is identical.
-        (void)cokit_reply_current_password_request(state->office, callbackOpenId,
+        (void)state->importApi.replyPassword(state->office, callbackOpenId,
                                                    nullptr);
 #else
         setDocumentPassword(state->office, callbackDocumentUrl, nullptr);
@@ -531,7 +537,7 @@ struct OfficeState {
       }
 
 #if NFV_USE_COLLABORA_COKIT
-      if (!cokit_reply_current_password_request(state->office, attempt->openId,
+      if (!state->importApi.replyPassword(state->office, attempt->openId,
                                                 passwordValue)) {
         state->callbackFailed.store(true, std::memory_order_release);
       }
@@ -566,7 +572,7 @@ struct OfficeState {
       try {
 #if NFV_USE_COLLABORA_COKIT
         if (callbackOpenId != 0) {
-          (void)cokit_reply_current_password_request(state->office, callbackOpenId,
+          (void)state->importApi.replyPassword(state->office, callbackOpenId,
                                                      nullptr);
         }
 #else
@@ -1956,7 +1962,20 @@ std::unique_ptr<Engine> Engine::create(EngineConfig config, Error& error) {
     return nullptr;
   }
 
+#if NFV_USE_COLLABORA_COKIT && defined(__ANDROID__)
+  std::string bindingError;
+  auto importApi = COKitImportApi::bindInitializedRuntime(
+      config.initializedRuntimeLibraryPath, bindingError);
+  if (!importApi) {
+    error = {ErrorCode::engineUnavailable, std::move(bindingError)};
+    return nullptr;
+  }
+  auto state = std::make_shared<OfficeState>(std::move(*importApi));
+#elif NFV_USE_COLLABORA_COKIT
+  auto state = std::make_shared<OfficeState>(COKitImportApi{});
+#else
   auto state = std::make_shared<OfficeState>();
+#endif
   if (config.existingOffice != nullptr) {
     state->office = static_cast<NativeOffice*>(config.existingOffice);
     state->ownsOffice = config.ownsExistingOffice;
@@ -2123,7 +2142,8 @@ OpenResult Engine::open(OpenRequest request) {
   COKitDocumentImportFailure importFailure =
       COKitDocumentImportFailure::InvalidConfiguration;
   NativeDocument* rawDocument = loadDocument(
-      state.office, loadUrl.c_str(), kInertLoadOptions, request, attempt.openId,
+      state.importApi, state.office, loadUrl.c_str(), kInertLoadOptions,
+      request, attempt.openId,
       importFailure);
 #else
   NativeDocument* rawDocument = loadDocument(

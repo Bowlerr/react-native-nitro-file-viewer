@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import org.json.JSONObject
+import org.libreoffice.kit.COKit
 
 internal class LibreOfficeNativeException(
   val nativeCode: Int,
@@ -23,6 +24,7 @@ internal object LibreOfficeNative {
   @JvmStatic external fun nativePreflightOfficeContainer(path: String, limits: LongArray)
   @JvmStatic external fun nativeCreateEngine(
     existingOffice: ByteBuffer?,
+    initializedRuntimeLibraryPath: String,
     installPath: String,
     userProfileUrl: String,
     temporaryDirectoryPath: String,
@@ -454,6 +456,7 @@ internal class LibreOfficeEngine private constructor(private var handle: Long) :
       LibreOfficeEngine(
         LibreOfficeNative.nativeCreateEngine(
           existingOffice,
+          COKit.initializedRuntimeLibraryPath(existingOffice),
           "",
           "",
           temporaryDirectoryPath,

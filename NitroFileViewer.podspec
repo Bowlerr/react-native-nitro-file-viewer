@@ -1,5 +1,6 @@
 require "json"
 require "pathname"
+require "digest"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 libreoffice_runtime = ENV["NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR"]
@@ -28,13 +29,27 @@ if libreoffice_runtime
   end
 end
 
+
+# Package-manager links may resolve only at the installed package root.
+private_distribution = package["nitroFileViewerNativeDistribution"]
+unless private_distribution.nil? || private_distribution == "embedded-v1"
+  raise "Unsupported Nitro File Viewer native distribution"
+end
+private_native_root = File.join(File.realpath(__dir__), "native")
+if private_distribution
+  require_relative "scripts/libreoffice/private_native_inventory"
+  NitroPrivateNativeInventory.verify(__dir__, package)
+end
+use_embedded_runtime = private_distribution == "embedded-v1" &&
+  libreoffice_runtime.nil? && lite_runtime_flag != "1" && binary_runtime_flag != "1"
+
 distribution_file = File.join(__dir__, "third_party/libreoffice/distribution.env")
 artifact_pin_file = File.join(__dir__, "third_party/libreoffice/runtime-artifacts.env")
 ios_runtime_pod = env_value.call(distribution_file, "IOS_RUNTIME_POD")
 runtime_version = env_value.call(artifact_pin_file, "RUNTIME_VERSION")
 ios_archive_sha256 = env_value.call(artifact_pin_file, "IOS_ARCHIVE_SHA256")
 stable_default_runtime = package["version"].start_with?("1.")
-use_binary_runtime = libreoffice_runtime.nil? && lite_runtime_flag != "1" &&
+use_binary_runtime = libreoffice_runtime.nil? && !use_embedded_runtime && lite_runtime_flag != "1" &&
   (stable_default_runtime || binary_runtime_flag == "1")
 if use_binary_runtime
   raise "pinned iOS runtime pod identity is missing" if ios_runtime_pod.nil? || ios_runtime_pod.empty?
@@ -136,6 +151,32 @@ Pod::Spec.new do |s|
     s.pod_target_xcconfig = {
       "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) NITRO_FILE_VIEWER_ENABLE_LIBREOFFICEKIT=1 NITRO_FILE_VIEWER_INCLUDE_LIBREOFFICE_NATIVE_CODE=1 IOS=1 DISABLE_DYNLOADING=1",
       "HEADER_SEARCH_PATHS" => "$(inherited) \"#{File.join(runtime, 'include')}\"",
+    }
+    s.frameworks = ['PDFKit', 'MobileCoreServices']
+    s.libraries = ['z', 'iconv', 'sqlite3']
+  elsif use_embedded_runtime
+    runtime = File.join(private_native_root, "ios/libreoffice")
+    framework = File.join(runtime, "NitroFileViewerLibreOfficeRuntime.xcframework")
+    resources = File.join(runtime, "NitroFileViewerLibreOfficeResources.bundle")
+    unless File.file?(File.join(framework, "Info.plist")) && File.directory?(resources)
+      raise "Private Nitro File Viewer bundle is missing its iOS runtime or resources"
+    end
+    revision_file = File.join(__dir__, "third_party/libreoffice/revision.env")
+    metadata_file = File.join(runtime, "engine-metadata.env")
+    ["ENGINE_REVISION", "SECURITY_PATCH_SHA256", "IOS_COMPAT_PATCH_SHA256", "CURL_VERSION"].each do |key|
+      expected = env_value.call(revision_file, key)
+      unless expected && env_value.call(metadata_file, key) == expected
+        raise "Private LibreOffice iOS runtime metadata mismatch: #{key}"
+      end
+    end
+    unless env_value.call(metadata_file, "RUNTIME_VERSION") == runtime_version
+      raise "Private LibreOffice iOS runtime version mismatch"
+    end
+    s.vendored_frameworks = "native/ios/libreoffice/NitroFileViewerLibreOfficeRuntime.xcframework"
+    s.resources = "native/ios/libreoffice/NitroFileViewerLibreOfficeResources.bundle"
+    s.preserve_paths = "native/**/*"
+    s.pod_target_xcconfig = {
+      "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) NITRO_FILE_VIEWER_ENABLE_LIBREOFFICEKIT=1 NITRO_FILE_VIEWER_INCLUDE_LIBREOFFICE_NATIVE_CODE=1 IOS=1 DISABLE_DYNLOADING=1",
     }
     s.frameworks = ['PDFKit', 'MobileCoreServices']
     s.libraries = ['z', 'iconv', 'sqlite3']

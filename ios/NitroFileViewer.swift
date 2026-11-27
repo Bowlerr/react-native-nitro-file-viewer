@@ -108,6 +108,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
   private var capabilities = HybridNitroFileViewer.emptyCapabilities
   private var pdfDocument: PDFDocument?
   private weak var pdfView: PDFView?
+  private var pdfViewGeneration: Int?
   private weak var pdfDocumentView: NitroPDFDocumentView?
   private var pdfLinkDelegate: NitroPDFLinkDelegate?
   private weak var textView: UITextView?
@@ -1400,16 +1401,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     pdfLinkDelegate = linkDelegate
     pdfView.enableDataDetectors = false
     pdfView.autoScales = true
-    if options.pdfDisplayMode == .singlePage {
-      pdfView.displayMode = .singlePage
-      pdfView.displayDirection = .horizontal
-      pdfView.usePageViewController(true, withViewOptions: [
-        UIPageViewController.OptionsKey.interPageSpacing: 8
-      ])
-    } else {
-      pdfView.displayMode = .singlePageContinuous
-      pdfView.displayDirection = .vertical
-    }
+    Self.configurePDFDisplayMode(self.options.pdfDisplayMode, in: pdfView)
     pdfView.displaysPageBreaks = true
     pdfView.document = document
     let documentView = NitroPDFDocumentView(
@@ -1425,6 +1417,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     }
     container.show(documentView)
     self.pdfView = pdfView
+    pdfViewGeneration = generation
     pdfZoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView,
       queue: .main) { [weak self, weak pdfView] _ in
       guard let self, let pdfView, self.isCurrent(generation), self.pdfView === pdfView else { return }
@@ -2414,6 +2407,7 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     if let pdfZoomObserver { NotificationCenter.default.removeObserver(pdfZoomObserver) }
     pdfZoomObserver = nil
     pdfView = nil
+    pdfViewGeneration = nil
     pdfDocumentView = nil
     pdfLinkDelegate = nil
     textView = nil
@@ -2493,6 +2487,20 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
     loadWatchdog.cancel(sessionId: sessionId)
   }
 
+  private static func configurePDFDisplayMode(_ mode: PdfDisplayMode, in pdfView: PDFView) {
+    if mode == .singlePage {
+      pdfView.displayMode = .singlePage
+      pdfView.displayDirection = .horizontal
+      pdfView.usePageViewController(true, withViewOptions: [
+        UIPageViewController.OptionsKey.interPageSpacing: 8
+      ])
+    } else {
+      pdfView.usePageViewController(false, withViewOptions: nil)
+      pdfView.displayMode = .singlePageContinuous
+      pdfView.displayDirection = .vertical
+    }
+  }
+
   private func applyAppearance() {
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
@@ -2503,6 +2511,26 @@ final class HybridNitroFileViewer: HybridNitroFileViewerSpec {
       case .system: style = .unspecified
       }
       self.container.overrideUserInterfaceStyle = style
+
+      guard let pdf = self.pdfView, let document = self.pdfDocument,
+            let generation = self.pdfViewGeneration, self.isCurrent(generation),
+            pdf.document === document else { return }
+      let mode = self.options.pdfDisplayMode
+      let displayMode: PDFDisplayMode = mode == .singlePage ? .singlePage : .singlePageContinuous
+      guard pdf.displayMode != displayMode else { return }
+      let page = pdf.currentPage
+      let autoScales = pdf.autoScales
+      let scaleFactor = pdf.scaleFactor
+
+      Self.configurePDFDisplayMode(mode, in: pdf)
+      pdf.autoScales = autoScales
+      pdf.layoutIfNeeded()
+      if !autoScales {
+        pdf.scaleFactor = min(pdf.maxScaleFactor, max(pdf.minScaleFactor, scaleFactor))
+      }
+      if let page { pdf.go(to: page) }
+      self.pdfDocumentView?.reportCurrentPage()
+      self.emitZoomState()
     }
   }
 

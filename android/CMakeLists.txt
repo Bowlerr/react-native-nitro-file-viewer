@@ -62,6 +62,7 @@ find_library(Z_LIB z)
 target_link_libraries(
         ${PACKAGE_NAME}
         ${LOG_LIB}
+        ${DL_LIB}
         ${Z_LIB}
         android # <-- Android core
 )

@@ -1246,7 +1246,9 @@ done
 
 bootstrap="$repository_root/android/src/main/java/org/libreoffice/kit/COKit.java"
 for bootstrap_control in \
-  'System.loadLibrary("lo-native-code")' \
+  'findLibrary("lo-native-code")' \
+  'System.load(path)' \
+  'runtimeLibraryPath = path' \
   'applicationContext.getPackageResourcePath()' \
   'copyAssetTree(assets, ASSET_ROOT, dataDirectory, dataDirectory)' \
   'CONFIGURATION_LAYERS=' \

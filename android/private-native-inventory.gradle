@@ -1,0 +1,94 @@
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+
+ext.nitroPrivateVersionSupported = { String version, boolean privateNative ->
+  privateNative ? version == "0.37.1" :
+    version != null && (version ==~ /0\.36\.(?:[5-9]|[1-9][0-9]+)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/)
+}
+ext.nitroVerifyPrivateNativeInventory = { File packageRoot, Map metadata ->
+  def root = packageRoot.canonicalFile
+  def nativeRoot = new File(root, "native")
+  def noFollow = [LinkOption.NOFOLLOW_LINKS] as LinkOption[]
+  def rootStat = Files.readAttributes(nativeRoot.toPath(), BasicFileAttributes, noFollow)
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new IllegalStateException("PRIVATE_NATIVE: native root is not ordinary")
+  def manifestFile = new File(nativeRoot, "manifest.json")
+  def manifestStat = Files.readAttributes(manifestFile.toPath(), BasicFileAttributes, noFollow)
+  if (manifestStat.isSymbolicLink() || !manifestStat.isRegularFile()) throw new IllegalStateException("PRIVATE_NATIVE: manifest is not ordinary")
+  byte[] bytes = Files.readAllBytes(manifestFile.toPath())
+  def expectedSha = metadata.nitroFileViewerNativeManifestSha256
+  if (metadata.nitroFileViewerNativeDistribution != "embedded-v1" ||
+      !(expectedSha instanceof String) || !(expectedSha ==~ /[0-9a-f]{64}/) ||
+      MessageDigest.getInstance("SHA-256").digest(bytes).encodeHex().toString() != expectedSha) {
+    throw new IllegalStateException("PRIVATE_NATIVE: manifest binding mismatch")
+  }
+  def manifest = new JsonSlurper().parse(bytes)
+  if (!(manifest instanceof Map) || manifest.schemaVersion != 1 ||
+      manifest.channel != "private-embedded" || manifest.coreVersion != metadata.version ||
+      manifest.state != "VERIFIED_NATIVE_PAYLOAD" ||
+      !(manifest.requiredTargets instanceof List) || manifest.requiredTargets.isEmpty() ||
+      !(manifest.functionalTargets instanceof List) ||
+      !(manifest.requiredTargets + manifest.functionalTargets).every { it instanceof String && !it.isEmpty() } ||
+      !(manifest.requiredTargets - manifest.functionalTargets).isEmpty() ||
+      !(manifest.files instanceof List) || manifest.files.isEmpty()) {
+    throw new IllegalStateException("PRIVATE_NATIVE: invalid header")
+  }
+  def expected = [:]
+  manifest.files.each { row ->
+    if (!(row instanceof Map) || !(row.path instanceof String) || row.path.isEmpty() ||
+        row.path.startsWith("/") || row.path.codePoints().anyMatch { it <= 31 || it == 92 || it == 127 } ||
+        row.path.split("/", -1).any { it == "" || it == "." || it == ".." } ||
+        row.path == "manifest.json" || !(row.bytes instanceof Number) || row.bytes.longValue() < 0 ||
+        row.bytes.longValue() != row.bytes || !(row.mode in [420, 493]) ||
+        !(row.sha256 instanceof String) || !(row.sha256 ==~ /[0-9a-f]{64}/)) {
+      throw new IllegalStateException("PRIVATE_NATIVE: invalid row")
+    }
+    if (expected.containsKey(row.path)) throw new IllegalStateException("PRIVATE_NATIVE: duplicate inventory")
+    expected[row.path] = row
+  }
+  def actual = [:]
+  def directories = [""] as Set
+  def pending = [[directory:nativeRoot, prefix:""]]
+  while (!pending.isEmpty()) {
+    def current = pending.remove(pending.size() - 1)
+    def children = current.directory.listFiles()
+    if (children == null) throw new IllegalStateException("PRIVATE_NATIVE: unreadable directory")
+    children.sort { it.name }.each { child ->
+      def relative = current.prefix ? current.prefix + "/" + child.name : child.name
+      def stat = Files.readAttributes(child.toPath(), BasicFileAttributes, noFollow)
+      if (stat.isSymbolicLink()) throw new IllegalStateException("PRIVATE_NATIVE: internal symlink")
+      if (stat.isDirectory()) {
+        directories.add(relative)
+        pending.add([directory:child, prefix:relative])
+      } else if (stat.isRegularFile()) {
+        if (relative != "manifest.json") actual[relative] = [file:child, stat:stat]
+      } else throw new IllegalStateException("PRIVATE_NATIVE: non-regular entry")
+    }
+  }
+  if (actual.keySet() != expected.keySet()) throw new IllegalStateException("PRIVATE_NATIVE: exact tree coverage mismatch")
+  def expectedDirectories = [""] as Set
+  expected.keySet().each { name ->
+    for (def parent = new File(name).parent; parent != null; parent = new File(parent).parent) expectedDirectories.add(parent.replace(File.separatorChar, '/' as char))
+  }
+  if (directories != expectedDirectories) throw new IllegalStateException("PRIVATE_NATIVE: unlisted directory")
+  ["android/pdfium-runtime.aar","android/libreoffice/engine-metadata.env","android/libreoffice/include/COKit/COKit.hxx","android/libreoffice/include/COKit/COKitInit.h","android/libreoffice/assets/program/bootstraprc","android/libreoffice/assets/program/services.rdb","android/libreoffice/assets/share/registry/main.xcd","android/libreoffice/assets/nitro-file-viewer/engine-metadata.env","android/libreoffice/assets/license.html","android/libreoffice/assets/notice.txt"].each { name ->
+    if (!expected.containsKey(name)) throw new IllegalStateException("PRIVATE_NATIVE: missing consumed file")
+  }
+  expected.each { name, row ->
+    def candidate = actual[name]
+    def mode = Files.getAttribute(candidate.file.toPath(), "unix:mode", noFollow) & 0x1ff
+    if (candidate.stat.size() != row.bytes || mode != row.mode) throw new IllegalStateException("PRIVATE_NATIVE: size/mode mismatch")
+    if (name.startsWith("android/")) {
+      def digest = MessageDigest.getInstance("SHA-256")
+      candidate.file.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int count
+        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+      }
+      if (digest.digest().encodeHex().toString() != row.sha256) throw new IllegalStateException("PRIVATE_NATIVE: hash mismatch")
+    }
+  }
+  manifest
+}

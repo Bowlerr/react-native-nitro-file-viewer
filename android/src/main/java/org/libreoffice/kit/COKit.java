@@ -2,6 +2,7 @@ package org.libreoffice.kit;
 
 import android.content.Context;
 import android.content.res.AssetManager;
+import dalvik.system.BaseDexClassLoader;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -29,12 +30,31 @@ public final class COKit {
   private static final String FONT_CACHE_CLOSE_TAG = "</cachedir>";
 
   private static ByteBuffer officeHandle;
+  private static final String runtimeLibraryPath;
 
   static {
-    System.loadLibrary("lo-native-code");
+    ClassLoader loader = COKit.class.getClassLoader();
+    if (!(loader instanceof BaseDexClassLoader)) {
+      throw new UnsatisfiedLinkError("COKit requires its Android native library loader.");
+    }
+    String path = ((BaseDexClassLoader) loader).findLibrary("lo-native-code");
+    if (path == null || !new File(path).isAbsolute()) {
+      throw new UnsatisfiedLinkError("COKit could not locate its native runtime.");
+    }
+    System.load(path);
+    runtimeLibraryPath = path;
   }
 
   private COKit() {}
+
+  /** Returns the DSO loaded by this bootstrap only for its initialized office. */
+  public static synchronized String initializedRuntimeLibraryPath(
+      ByteBuffer expectedOffice) throws IOException {
+    if (officeHandle == null || expectedOffice != officeHandle) {
+      throw new IOException("The supplied office does not belong to the initialized COKit runtime.");
+    }
+    return runtimeLibraryPath;
+  }
 
   public static synchronized ByteBuffer initialize(Context context) throws IOException {
     if (officeHandle != null) {

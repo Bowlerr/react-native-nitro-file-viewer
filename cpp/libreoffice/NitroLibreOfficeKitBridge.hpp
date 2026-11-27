@@ -68,6 +68,10 @@ struct EngineConfig {
   std::string temporaryDirectoryPath;
   std::uint64_t maxSourceBytes = 250U * 1024U * 1024U;
   std::uint32_t maxDecryptionTimeMilliseconds = 120'000U;
+#if defined(__ANDROID__)
+  /** Exact DSO path retained by the Java bootstrap; never an office pointer. */
+  std::string initializedRuntimeLibraryPath;
+#endif
 };
 
 /**

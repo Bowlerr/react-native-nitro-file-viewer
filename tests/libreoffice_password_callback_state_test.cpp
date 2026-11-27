@@ -101,13 +101,23 @@ extern "C" bool cokit_reply_current_password_request(
   return !rejectReply.load(std::memory_order_relaxed);
 }
 
+// The import table takes the address of every tagged-import export when it
+// is built, so this one must exist. No path in this test loads a document.
+extern "C" COKitDocument* cokit_document_load_with_import_budget_for_open(
+    COKit*, const char*, const char*, const COKitDocumentImportLimits*,
+    std::uint64_t, COKitDocumentImportFailure*) {
+  std::abort();
+}
+
 int main() {
   using namespace margelo::nitro::fileviewer::libreoffice;
   std::signal(SIGALRM, [](int) { std::_Exit(124); });
   alarm(15);
   try {
     std::byte officeToken{};
-    OfficeState state;
+    // Off Android the import table binds the typed fake symbols above through
+    // the static link, exactly as the iOS engine link does.
+    OfficeState state{COKitImportApi{}};
     // The fake typed symbols above never dereference this token. Null it
     // before OfficeState destruction so no COKit method is invoked.
     state.office = reinterpret_cast<COKit*>(&officeToken);

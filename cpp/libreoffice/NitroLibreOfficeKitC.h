@@ -137,6 +137,14 @@ NFVLOEngineHandle* nfv_lok_engine_create(
     const NFVLOEngineConfig* config,
     NFVLOError* error);
 
+#if defined(__ANDROID__)
+/** Private bootstrap entry point. The runtime path is separate from the office. */
+NFVLOEngineHandle* nfv_lok_engine_create_android(
+    const NFVLOEngineConfig* config,
+    const char* initialized_runtime_library_path,
+    NFVLOError* error);
+#endif
+
 void nfv_lok_engine_destroy(NFVLOEngineHandle* engine);
 
 /**

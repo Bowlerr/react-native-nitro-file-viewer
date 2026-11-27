@@ -350,7 +350,22 @@ test('COKit bounds every decrypted Calc sheet before exposing a handle', () => {
   assert.match(cBridge, /\.maxDecompressedSizeBytes = limits->max_decompressed_size_bytes/u);
   assert.match(cBridge, /\.maxRelationshipCount = limits->max_relationship_count/u);
   assert.match(cBridge, /\.maxProcessingTimeMilliseconds = limits->max_processing_time_milliseconds/u);
-  assert.match(bridge, /cokit_document_load_with_import_budget_for_open\(/u);
+  // The bridge reaches the tagged, budgeted load only through the import
+  // table; the table is the one place that names the engine export.
+  const importApi = source('cpp/libreoffice/NitroCOKitImportApi.hpp');
+  assert.match(
+    bridge,
+    /return importApi\.loadDocument\(\s*office, url, options, &limits, openId, &failure\);/u
+  );
+  assert.match(
+    importApi,
+    /loadDocument\(&cokit_document_load_with_import_budget_for_open\)/u
+  );
+  assert.match(
+    importApi,
+    /dlsym\(\s*runtime\.get\(\), "cokit_document_load_with_import_budget_for_open"\)/u
+  );
+  assert.doesNotMatch(bridge, /cokit_document_load_with_import_budget(?:_for_open)?\(/u);
   assert.match(bridge, /importFailure != COKitDocumentImportFailure::None/u);
   assert.ok(
     bridge.indexOf('importFailure != COKitDocumentImportFailure::None') <
@@ -378,7 +393,26 @@ test('viewer password callbacks are scoped to their own open and handler', () =>
   assert.match(handler, /m_openId != nExpectedOpenId/u);
   assert.match(engine, /if \(nOpenId == 0\)\s+g\.dismiss\(\);/u);
   assert.match(bridge, /attempt->openId != callbackOpenId/u);
-  assert.match(bridge, /cokit_reply_current_password_request\(state->office, attempt->openId/u);
+  const importApi = source('cpp/libreoffice/NitroCOKitImportApi.hpp');
+  assert.match(
+    bridge,
+    /state->importApi\.replyPassword\(state->office, attempt->openId/u
+  );
+  assert.match(
+    bridge,
+    /callbackOpenId = state->importApi\.currentPasswordOpenId\(state->office\)/u
+  );
+  assert.match(importApi, /replyPassword\(&cokit_reply_current_password_request\)/u);
+  assert.match(
+    importApi,
+    /currentPasswordOpenId\(&cokit_current_password_request_open_id\)/u
+  );
+  assert.match(importApi, /dlsym\(runtime\.get\(\), "cokit_reply_current_password_request"\)/u);
+  assert.match(importApi, /dlsym\(runtime\.get\(\), "cokit_current_password_request_open_id"\)/u);
+  assert.doesNotMatch(
+    bridge,
+    /cokit_(?:reply_current_password_request|current_password_request_open_id)\(/u
+  );
   assert.match(linkedRegression, /requirePasswordAttemptIsolation\(/u);
   assert.match(linkedRegression, /same-URL replacement/u);
   assert.match(linkedRegression, /different-URL document/u);
@@ -600,8 +634,9 @@ test('legacy encrypted PPT preprocessing is bounded and uses private temporary s
   assert.match(crypto, /renameStreamPreservingOrder\(/u);
   assert.match(
     jni,
-    /\(Ljava\/nio\/ByteBuffer;Ljava\/lang\/String;Ljava\/lang\/String;Ljava\/lang\/String;JJJ\)J/u
+    /"nativeCreateEngine"\), const_cast<char\*>\("\(Ljava\/nio\/ByteBuffer;Ljava\/lang\/String;Ljava\/lang\/String;Ljava\/lang\/String;Ljava\/lang\/String;JJJ\)J"\)/u
   );
+  assert.match(androidNative, /initializedRuntimeLibraryPath: String,\s+installPath: String,/u);
   assert.match(androidNative, /temporaryDirectoryPath: String/u);
   assert.match(androidWorker, /DECRYPTED_SOURCE_DIRECTORY_NAME/u);
   assert.match(androidWorker, /temporaryDirectory\.deleteRecursively\(\)/u);
