@@ -124,3 +124,7 @@ android/generated
 
 # React Native Nitro Modules
 nitrogen/
+
+# Agent scratch (local only)
+.codex/
+.nfv-ssd-guard.*/

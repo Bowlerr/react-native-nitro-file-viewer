@@ -39,7 +39,13 @@ Use the versions pinned by the repository where available:
 - Yarn through Corepack (`packageManager` in `package.json`)
 - React Native New Architecture enabled
 - Xcode and CocoaPods/Bundler for iOS work
-- JDK 17 and the configured Android SDK/NDK for Android work
+- JDK 17 for core `test:unit` and `verify` checks, with `JAVA_HOME` pointing
+  to the JDK and `javac`/`java` available under its `bin` directory
+- Configured Android SDK/NDK for Android work
+
+Pure-Java helper regressions compile and run on the host JDK; they do not
+require the Android SDK/NDK. Missing or invalid Java tooling fails these
+required checks rather than skipping them.
 
 Install dependencies from the repository root:
 
@@ -72,9 +78,8 @@ corepack yarn example ios
 corepack yarn example android
 ```
 
-Open [`example/ios/NitroFileViewerExample.xcworkspace`](example/ios/NitroFileViewerExample.xcworkspace)
-in Xcode after installing pods. Open `example/android` in Android Studio for
-Android native work.
+Open `example/ios/NitroFileViewerExample.xcworkspace` in Xcode after installing
+pods. Open `example/android` in Android Studio for Android native work.
 
 The example intentionally has no downloader or picker. Supply a local path,
 `file://` URL, or Android `content://` URI. Never add network fetching to make a
