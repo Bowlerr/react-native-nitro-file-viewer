@@ -260,6 +260,7 @@ for source_package_contract in \
   '0016-document-import-budget-and-viewer-hardening.patch' \
   '0017-fontconfig-gperf-toolchain.patch' \
   '0018-ios-arial-narrow-open-sans-condensed-substitution.patch' \
+  '0019-android-arial-narrow-open-sans-condensed-substitution.patch' \
   'nfv-presentation-query-source-projection.patch' \
   'security-patches.sha256' \
   'android-packaging-patches.sha256' \
@@ -267,6 +268,7 @@ for source_package_contract in \
   'android-source-projection-patches.sha256' \
   'android-source-projection-postimages.sha256' \
   'ios-resource-patches.sha256' \
+  'android-resource-patches.sha256' \
   'ios-simulator-joined-source/approved-transforms.sha256' \
   'patches/04-corrected-sd-engine-root.patch' \
   'patches/05-cjk-b-engine-root.patch' \

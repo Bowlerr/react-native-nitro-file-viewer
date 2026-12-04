@@ -248,6 +248,7 @@ bash "$script_dir/write-relocatable-ios-bootstrap.sh" "$output_dir/resources"
 
 library_index=0
 nss_freebl_loader_count=0
+cppunit_library_count=0
 while IFS= read -r library || [[ -n "$library" ]]; do
   if [[ -z "$library" ]]; then
     continue
@@ -269,6 +270,12 @@ while IFS= read -r library || [[ -n "$library" ]]; do
     # causing unbounded recursion as soon as an OOXML ZIP needs crypto.
     # iOS cannot load the freebl DSO, so retain only the direct static objects.
     nss_freebl_loader_count=$((nss_freebl_loader_count + 1))
+    continue
+  fi
+  if [[ "$(basename -- "$library")" == libcppunit.a ]]; then
+    # CppUnit (LGPL-2.1) is LibreOffice's unit-test framework. No runtime
+    # member references it, so keep it out of the shipped engine archive.
+    cppunit_library_count=$((cppunit_library_count + 1))
     continue
   fi
   library_index=$((library_index + 1))
@@ -305,6 +312,10 @@ if (( library_index == 0 )); then
 fi
 if (( nss_freebl_loader_count != 1 )); then
   echo "expected exactly one NSS dynamic freebl facade in the upstream iOS manifest" >&2
+  exit 65
+fi
+if (( cppunit_library_count > 1 )); then
+  echo "expected at most one CppUnit library in the upstream iOS manifest" >&2
   exit 65
 fi
 

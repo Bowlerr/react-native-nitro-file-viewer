@@ -1,0 +1,107 @@
+Android: substitute Open Sans Condensed for Arial Narrow and Liberation Sans Narrow
+
+Liberation Sans Narrow 1.07.6 (GPL-2.0-only with font exception) is no longer
+shipped in the Android engine assets (assets/unpack/user/fonts). The four
+OpenSans_Condensed-{Regular,Bold,Italic,BoldItalic}.ttf faces (OFL-1.1, from the
+font_opensans source archive) are shipped in its place.
+
+This patch adds opensanscondensed to the arialnarrow, helveticanarrow and
+swissnarrow font substitution entries and adds a liberationsansnarrow entry, so
+documents that name any of these fonts resolve to Open Sans Condensed. The hunks
+are identical to 0018-ios-arial-narrow-open-sans-condensed-substitution.patch;
+the Android main.xcd generated from the patched VCL.xcu is byte-identical to the
+iOS one.
+
+It also adds aliases to the Android fontconfig configuration
+(engine/android/source/fonts.conf, shipped as assets/unpack/etc/fonts/fonts.conf)
+mapping Arial Narrow, Helvetica Narrow, Swiss Narrow and Liberation Sans Narrow to
+Open Sans Condensed. On Android the engine asks fontconfig before it consults the
+VCL.xcu table, so without these aliases fontconfig answered with a full-width sans
+face. The build replaces @@APPLICATION_ID@@ in the cache directory line as before.
+
+diff --git a/engine/officecfg/registry/data/org/openoffice/VCL.xcu b/engine/officecfg/registry/data/org/openoffice/VCL.xcu
+index 3e3e348..14d78fc 100644
+--- a/engine/officecfg/registry/data/org/openoffice/VCL.xcu
++++ b/engine/officecfg/registry/data/org/openoffice/VCL.xcu
+@@ -1044,7 +1044,21 @@
+       </node>
+       <node oor:name="arialnarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>arialnarrowmt;liberationsansnarrow;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>arialnarrowmt;liberationsansnarrow;opensanscondensed;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++        </prop>
++        <prop oor:name="FontWeight">
++          <value>Normal</value>
++        </prop>
++        <prop oor:name="FontWidth">
++          <value>Condensed</value>
++        </prop>
++        <prop oor:name="FontType">
++          <value>Normal,SansSerif</value>
++        </prop>
++      </node>
++      <node oor:name="liberationsansnarrow" oor:op="replace">
++        <prop oor:name="SubstFonts">
++          <value>arialnarrow;opensanscondensed;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="FontWeight">
+           <value>Normal</value>
+@@ -2735,7 +2749,7 @@
+       </node>
+       <node oor:name="helveticanarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>liberationsansnarrow;arialnarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>liberationsansnarrow;arialnarrow;opensanscondensed;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="SubstFontsMS">
+           <value/>
+@@ -4928,7 +4942,7 @@
+       </node>
+       <node oor:name="swissnarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>dejavuserifcondensed;liberationsansnarrow;arialnarrow;helveticanarrow;helmetcondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>dejavuserifcondensed;liberationsansnarrow;arialnarrow;opensanscondensed;helveticanarrow;helmetcondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="SubstFontsMS">
+           <value/>
+diff --git a/engine/android/source/fonts.conf b/engine/android/source/fonts.conf
+index 51355b7..64a2b9d 100644
+--- a/engine/android/source/fonts.conf
++++ b/engine/android/source/fonts.conf
+@@ -63,6 +63,36 @@
+ 		</edit>
+ 	</match>
+ 
++<!--
++  Nitro File Viewer: Arial Narrow, Helvetica Narrow, Swiss Narrow and Liberation
++  Sans Narrow resolve to the bundled Open Sans Condensed. Liberation Sans Narrow
++  is not shipped; fontconfig answers before the VCL.xcu substitution table does.
++-->
++	<alias binding="same">
++		<family>Arial Narrow</family>
++		<prefer>
++			<family>Open Sans Condensed</family>
++		</prefer>
++	</alias>
++	<alias binding="same">
++		<family>Helvetica Narrow</family>
++		<prefer>
++			<family>Open Sans Condensed</family>
++		</prefer>
++	</alias>
++	<alias binding="same">
++		<family>Swiss Narrow</family>
++		<prefer>
++			<family>Open Sans Condensed</family>
++		</prefer>
++	</alias>
++	<alias binding="same">
++		<family>Liberation Sans Narrow</family>
++		<prefer>
++			<family>Open Sans Condensed</family>
++		</prefer>
++	</alias>
++
+ <!--
+   Load local system customization file
+ -->

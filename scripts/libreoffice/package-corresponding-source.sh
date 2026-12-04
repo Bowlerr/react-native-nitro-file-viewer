@@ -64,6 +64,11 @@ ios_resource_manifest_path="$repository_root/third_party/libreoffice/ios-resourc
 # revision.env has no iOS resource field; must equal apply-ios-resource-patches.sh
 # and the identity recorded in SOURCE_CORRESPONDENCE.md.
 ios_resource_manifest_sha256=1b5465ea0eaea3ff35df94025a52ac97f96ea275860fe8a62772abea061e272d
+android_resource_patch_path="$repository_root/third_party/libreoffice/patches/0019-android-arial-narrow-open-sans-condensed-substitution.patch"
+android_resource_manifest_path="$repository_root/third_party/libreoffice/android-resource-patches.sha256"
+# revision.env has no Android resource field either; must equal the identity
+# recorded in SOURCE_CORRESPONDENCE.md.
+android_resource_manifest_sha256=82d03ffccb763b2a4307dd2c8879777a5f722c3e157a64c117b9646cefa7c8ee
 joined_source_root="$repository_root/third_party/libreoffice/ios-simulator-joined-source"
 # Same identity write-security-build-metadata.sh admits.
 joined_transform_manifest_sha256=4655eded7836095687a690ad8e3f418a7df37459b22b23004c0c2fc6466a0589
@@ -150,6 +155,7 @@ fi
 actual_projection_manifest_sha=$(shasum -a 256 "$projection_manifest_path" | sed 's/[[:space:]].*$//')
 actual_projection_postimages_sha=$(shasum -a 256 "$projection_postimages_path" | sed 's/[[:space:]].*$//')
 actual_ios_resource_manifest_sha=$(shasum -a 256 "$ios_resource_manifest_path" | sed 's/[[:space:]].*$//')
+actual_android_resource_manifest_sha=$(shasum -a 256 "$android_resource_manifest_path" | sed 's/[[:space:]].*$//')
 actual_joined_manifest_sha=$(shasum -a 256 "$joined_source_root/approved-transforms.sha256" | sed 's/[[:space:]].*$//')
 if [[ ! "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" =~ ^[0-9a-f]{64}$ ||
       "$actual_projection_manifest_sha" != "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" ||
@@ -159,14 +165,16 @@ if [[ ! "$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" =~ ^[0-9a-f]{64}$ ||
   exit 65
 fi
 if [[ "$actual_ios_resource_manifest_sha" != "$ios_resource_manifest_sha256" ||
+      "$actual_android_resource_manifest_sha" != "$android_resource_manifest_sha256" ||
       "$actual_joined_manifest_sha" != "$joined_transform_manifest_sha256" ]]; then
-  echo "iOS resource or Simulator joined-source manifest does not match its pinned identity" >&2
+  echo "iOS or Android resource, or Simulator joined-source, manifest does not match its pinned identity" >&2
   exit 65
 fi
 if ! (cd "$repository_root/third_party/libreoffice" &&
-      shasum -a 256 -c android-source-projection-patches.sha256 ios-resource-patches.sha256 >/dev/null) ||
+      shasum -a 256 -c android-source-projection-patches.sha256 ios-resource-patches.sha256 \
+        android-resource-patches.sha256 >/dev/null) ||
    ! (cd "$joined_source_root" && shasum -a 256 -c approved-transforms.sha256 >/dev/null); then
-  echo "projection, iOS resource or joined-source patch does not match its manifest" >&2
+  echo "projection, iOS or Android resource, or joined-source patch does not match its manifest" >&2
   exit 65
 fi
 for joined_source_member in "${joined_source_members[@]}"; do
@@ -383,6 +391,8 @@ cp "$fontconfig_gperf_patch_path" \
   "$temporary_root/0017-fontconfig-gperf-toolchain.patch"
 cp "$ios_resource_patch_path" \
   "$temporary_root/0018-ios-arial-narrow-open-sans-condensed-substitution.patch"
+cp "$android_resource_patch_path" \
+  "$temporary_root/0019-android-arial-narrow-open-sans-condensed-substitution.patch"
 cp "$projection_patch_path" \
   "$temporary_root/nfv-presentation-query-source-projection.patch"
 cp "$security_manifest_path" "$temporary_root/security-patches.sha256"
@@ -392,6 +402,7 @@ cp "$ios_compat_manifest_path" "$temporary_root/ios-compatibility-patches.sha256
 cp "$projection_manifest_path" "$temporary_root/android-source-projection-patches.sha256"
 cp "$projection_postimages_path" "$temporary_root/android-source-projection-postimages.sha256"
 cp "$ios_resource_manifest_path" "$temporary_root/ios-resource-patches.sha256"
+cp "$android_resource_manifest_path" "$temporary_root/android-resource-patches.sha256"
 for joined_source_member in "${joined_source_members[@]}"; do
   mkdir -p "$(dirname -- "$temporary_root/ios-simulator-joined-source/$joined_source_member")"
   cp "$joined_source_root/$joined_source_member" "$temporary_root/ios-simulator-joined-source/$joined_source_member"
@@ -408,7 +419,8 @@ for carried_patch in "$repository_root/third_party/libreoffice/patches/"*.patch;
 done
 for patch_manifest in security-patches.sha256 android-compatibility-patches.sha256 \
     android-packaging-patches.sha256 android-source-projection-patches.sha256 \
-    ios-compatibility-patches.sha256 ios-resource-patches.sha256; do
+    ios-compatibility-patches.sha256 ios-resource-patches.sha256 \
+    android-resource-patches.sha256; do
   while read -r _ listed_patch trailing; do
     if [[ "$listed_patch" != patches/* || -n "${trailing:-}" || ! -f "$temporary_root/${listed_patch#patches/}" ]]; then
       echo "corresponding-source packet is missing a manifest-listed patch: $listed_patch" >&2
@@ -487,6 +499,7 @@ for artifact in \
   "0016-document-import-budget-and-viewer-hardening.patch" \
   "0017-fontconfig-gperf-toolchain.patch" \
   "0018-ios-arial-narrow-open-sans-condensed-substitution.patch" \
+  "0019-android-arial-narrow-open-sans-condensed-substitution.patch" \
   "nfv-presentation-query-source-projection.patch" \
   "security-patches.sha256" \
   "android-compatibility-patches.sha256" \
@@ -495,6 +508,7 @@ for artifact in \
   "android-source-projection-patches.sha256" \
   "android-source-projection-postimages.sha256" \
   "ios-resource-patches.sha256" \
+  "android-resource-patches.sha256" \
   "ios-simulator-joined-source/approved-transforms.sha256" \
   "ios-simulator-joined-source/ios-simulator-build-path-map.json" \
   "ios-simulator-joined-source/ios-simulator-build-path-map.patch" \
