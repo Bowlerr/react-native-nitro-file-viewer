@@ -103,12 +103,12 @@ ships.
 >
 > Download: SOURCE-DOWNLOAD-URL-NOT-SET
 >
-> Contact: SOURCE-OFFER-CONTACT-NOT-SET
+> Contact: https://github.com/Bowlerr/react-native-nitro-file-viewer/issues
 
-**The download location and the contact are not filled in.** Replace the two
-markers above, and in the text for the licences screen below, with the
-address where the source set is published and a mailbox that will be
-monitored for the whole period. `scripts/verify-package-boundary.mjs` refuses
+**The download location is not filled in yet.** Replace the marker above,
+and in the text for the licences screen below, with the address where the
+source set is published. The contact mailbox must be monitored for the
+whole period. `scripts/verify-package-boundary.mjs` refuses
 the package while either marker is present anywhere in it. The download
 location is required, not optional: the Mozilla Public License 1.1 (section
 3.2) asks for the source to be available by electronic distribution, so a
@@ -125,7 +125,7 @@ Text for the app's open-source licences screen:
 > under the Mozilla Public License, the Common Public License and the Eclipse
 > Public License is available under the terms of those licences from
 > Chris Bowler at SOURCE-DOWNLOAD-URL-NOT-SET, or on request from
-> SOURCE-OFFER-CONTACT-NOT-SET, for at least three years after this version
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/issues, for at least three years after this version
 > was last distributed.
 
 ## Acknowledgements that specific licences ask for
