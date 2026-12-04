@@ -257,9 +257,24 @@ for source_package_contract in \
   '0013-deterministic-internal-zxing-tosvg.patch' \
   '0014-collabora-android-pin-ndk-r27b.patch' \
   '0015-android-16kb-page-size-link-flags.patch' \
+  '0016-document-import-budget-and-viewer-hardening.patch' \
+  '0017-fontconfig-gperf-toolchain.patch' \
+  '0018-ios-arial-narrow-open-sans-condensed-substitution.patch' \
+  'nfv-presentation-query-source-projection.patch' \
   'security-patches.sha256' \
   'android-packaging-patches.sha256' \
   'ios-compatibility-patches.sha256' \
+  'android-source-projection-patches.sha256' \
+  'android-source-projection-postimages.sha256' \
+  'ios-resource-patches.sha256' \
+  'ios-simulator-joined-source/approved-transforms.sha256' \
+  'patches/04-corrected-sd-engine-root.patch' \
+  'patches/05-cjk-b-engine-root.patch' \
+  'SOURCE_CORRESPONDENCE.md' \
+  'ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256' \
+  'source-projection postimage is missing or unsafe' \
+  'corresponding-source packet is missing a carried patch' \
+  'corresponding-source packet is missing a manifest-listed patch' \
   'docs/DEPENDENCY_SECURITY.md' \
   'NitroFileViewerLibreOfficeRuntime-$runtime_version-build-support.zip' \
   'checksums.sha256'; do
@@ -269,6 +284,22 @@ for source_package_contract in \
     exit 1
   fi
 done
+packager="$repository_root/scripts/libreoffice/package-corresponding-source.sh"
+for carried_patch in "$repository_root/third_party/libreoffice/patches/"*.patch; do
+  if ! rg -Fxq -- "  \"$(basename -- "$carried_patch")\" \\" "$packager"; then
+    echo "Corresponding-source checksum list omits: $(basename -- "$carried_patch")" >&2
+    exit 1
+  fi
+done
+while IFS= read -r listed_member; do
+  listed_base=${listed_member##*/}
+  if ! rg -Fq -- "$listed_base\" \\" "$packager"; then
+    echo "Corresponding-source checksum list omits SOURCE_CORRESPONDENCE member: $listed_member" >&2
+    exit 1
+  fi
+done < <(sed -n '/^## The patch sets/,/^## Where each binary/p' \
+    "$repository_root/third_party/libreoffice/SOURCE_CORRESPONDENCE.md" |
+  rg -o '`[^`]+[.](sha256|patch|json)`' | tr -d '`' | LC_ALL=C sort -u)
 
 missing_android="$temporary_root/missing-android"
 mkdir -p "$missing_android"

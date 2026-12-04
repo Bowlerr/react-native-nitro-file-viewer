@@ -84,6 +84,7 @@ fi
 
 "$script_dir/apply-security-patches.sh" "$checkout_dir"
 "$script_dir/apply-ios-compatibility-patches.sh" "$checkout_dir"
+"$script_dir/apply-ios-resource-patches.sh" "$checkout_dir"
 
 autogen_input="$engine_dir/autogen.input"
 expected_autogen_input=$(printf '%s\n' \

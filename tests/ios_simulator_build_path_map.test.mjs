@@ -253,6 +253,7 @@ test('complete source attestation allows the extra overlay only on ios-simulator
   const iosManifest = `${sha(ios)}  patches/ios.patch\n`;
   write(join(pin, 'security-patches.sha256'), securityManifest);
   write(join(pin, 'ios-compatibility-patches.sha256'), iosManifest);
+  write(join(pin, 'ios-resource-patches.sha256'), '');
   write(
     join(pin, 'revision.env'),
     `ENGINE_REVISION=${revision}\nCURL_VERSION=8.21.0\nSECURITY_PATCH_SHA256=${sha(securityManifest)}\nIOS_COMPAT_PATCH_SHA256=${sha(iosManifest)}\n`
@@ -270,6 +271,7 @@ test('complete source attestation allows the extra overlay only on ios-simulator
   for (const name of [
     'apply-security-patches.sh',
     'apply-ios-compatibility-patches.sh',
+    'apply-ios-resource-patches.sh',
   ]) {
     write(
       join(scripts, name),

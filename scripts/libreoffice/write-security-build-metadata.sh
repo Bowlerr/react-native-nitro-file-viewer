@@ -122,6 +122,13 @@ if [[ "$platform" == ios-* ]]; then
     exit 65
   fi
   "$script_dir/apply-ios-compatibility-patches.sh" --verify-only "$checkout_dir"
+  # The iOS resource set (0018) belongs to the two iOS engine builds only; the
+  # macOS filter host (ios-filter-host-darwin-arm64) does not carry it.
+  ios_resource_manifest=
+  if [[ "$platform" == ios-arm64 || "$platform" == ios-simulator-arm64 ]]; then
+    "$script_dir/apply-ios-resource-patches.sh" --verify-only "$checkout_dir"
+    ios_resource_manifest="$repository_root/third_party/libreoffice/ios-resource-patches.sha256"
+  fi
   ios_compat_metadata+=("IOS_COMPAT_PATCH_SHA256=$IOS_COMPAT_PATCH_SHA256")
 fi
 
@@ -174,6 +181,7 @@ if [[ "$platform" == android-* ]]; then
     "$repository_root/third_party/libreoffice/android-packaging-patches.sha256"
 elif [[ "$platform" == ios-* ]]; then
   apply_manifest_to_expected_index "$ios_manifest"
+  [[ -z "$ios_resource_manifest" ]] || apply_manifest_to_expected_index "$ios_resource_manifest"
 fi
 if [[ "$platform" == ios-simulator-arm64 ]]; then
   if ! node "$simulator_path_map_tool" --patch |

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Looper
 import android.text.SpannableStringBuilder
@@ -60,6 +61,57 @@ internal fun libreOfficeThumbnailSize(
 }
 
 /**
+ * Office strip colours: the iOS system colours the same strips use
+ * (systemBackground, secondarySystemBackground, separator, label,
+ * secondaryLabel, tertiaryLabel, systemBlue), in light and dark.
+ */
+internal data class OfficeChromeColors(
+  val background: Int,
+  val strip: Int,
+  val hairline: Int,
+  val label: Int,
+  val secondaryLabel: Int,
+  val disabledLabel: Int,
+  val accent: Int
+) {
+  companion object {
+    private const val SELECTION_RADIUS_DP = 6f
+
+    val LIGHT = OfficeChromeColors(
+      background = 0xFFFFFFFF.toInt(),
+      strip = 0xFFF2F2F7.toInt(),
+      hairline = 0x4A3C3C43,
+      label = 0xFF000000.toInt(),
+      secondaryLabel = 0x993C3C43.toInt(),
+      disabledLabel = 0x4D3C3C43,
+      accent = 0xFF007AFF.toInt()
+    )
+    val DARK = OfficeChromeColors(
+      background = 0xFF000000.toInt(),
+      strip = 0xFF1C1C1E.toInt(),
+      hairline = 0x99545458.toInt(),
+      label = 0xFFFFFFFF.toInt(),
+      secondaryLabel = 0x99EBEBF5.toInt(),
+      disabledLabel = 0x4DEBEBF5,
+      accent = 0xFF0A84FF.toInt()
+    )
+
+    /** Same theme source as the PDF bar: the palette NitroFileViewer resolved. */
+    fun forPalette(palette: ViewerPalette): OfficeChromeColors =
+      if (palette == ViewerPalette.DARK) DARK else LIGHT
+
+    /** The shared rounded selection shape, filled with this theme's accent. */
+    fun selection(density: Float, color: Int): Drawable =
+      ViewerChromeStyle.rounded(color, SELECTION_RADIUS_DP * density)
+  }
+}
+
+/** Provider sessions whose native chrome follows the viewer palette. */
+internal interface NitroAppearanceAwareSession {
+  fun applyPalette(palette: ViewerPalette)
+}
+
+/**
  * Native presentation chrome around the tiled viewport. RecyclerView creates
  * only visible slide cells, while one low-priority worker and a byte-bounded
  * cache keep thumbnail rendering away from the UI thread.
@@ -78,6 +130,8 @@ internal class LibreOfficePresentationView(
 ) : LinearLayout(context) {
   private val thumbnails: RecyclerView
   private val bottomStrip: LinearLayout
+  private val stripSeparator: View
+  private var colors = OfficeChromeColors.LIGHT
   private val thumbnailLayoutParams: LayoutParams
   private val adapter: LibreOfficeSlideThumbnailAdapter
   private val notesButton: NotesToggle
@@ -92,14 +146,14 @@ internal class LibreOfficePresentationView(
 
   init {
     orientation = VERTICAL
-    setBackgroundColor(Color.WHITE)
+    setBackgroundColor(colors.background)
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     contentDescription = "Slide presentation"
 
     val density = resources.displayMetrics.density
     notesPreviewLabel = TextView(context).apply {
       text = context.getString(R.string.nitro_file_viewer_notes_preview)
-      setTextColor(0xFF4B5563.toInt())
+      setTextColor(colors.secondaryLabel)
       setPadding((12 * density).roundToInt(), (8 * density).roundToInt(),
         (12 * density).roundToInt(), (8 * density).roundToInt())
       visibility = View.GONE
@@ -126,14 +180,14 @@ internal class LibreOfficePresentationView(
       textSize = 16f
       setTextIsSelectable(false)
       autoLinkMask = 0
-      setTextColor(0xFF111827.toInt())
+      setTextColor(colors.label)
       setPadding((12 * density).roundToInt(), (12 * density).roundToInt(),
         (12 * density).roundToInt(), (12 * density).roundToInt())
     }
     notesScroll = ScrollView(context).apply {
       addView(notesReader, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
       visibility = View.GONE
-      setBackgroundColor(0xFFF3F4F6.toInt())
+      setBackgroundColor(colors.strip)
       // Long notes scroll; keep the scrollbar showing so that is evident.
       isScrollbarFadingEnabled = false
     }
@@ -165,16 +219,17 @@ internal class LibreOfficePresentationView(
     // Chrome shares the thumbnail strip, never the zoomable slide. As on iOS it
     // is one continuous band: thumbnails, a hairline, then the Notes toggle as
     // a tile the height of a thumbnail.
+    stripSeparator = View(context).apply { setBackgroundColor(colors.hairline) }
     bottomStrip = LinearLayout(context).apply {
       orientation = HORIZONTAL
       background = StripBandDrawable(
-        ViewerChromeStyle.STRIP_BACKGROUND,
-        ViewerChromeStyle.HAIRLINE,
+        colors.strip,
+        colors.hairline,
         max(1f, density / 2)
       )
       addView(thumbnails, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
       addView(
-        View(context).apply { setBackgroundColor(ViewerChromeStyle.HAIRLINE) },
+        stripSeparator,
         LayoutParams(max(1, (density / 2).roundToInt()), LayoutParams.MATCH_PARENT).apply {
           val inset = (12 * density).roundToInt()
           setMargins(0, inset, 0, inset)
@@ -247,6 +302,26 @@ internal class LibreOfficePresentationView(
 
   fun setParts(parts: List<LibreOfficePartDescriptor>) = adapter.setParts(parts)
 
+  fun applyColors(next: OfficeChromeColors) {
+    if (next == colors) return
+    colors = next
+    if (!presentationMode) setBackgroundColor(next.background)
+    notesPreviewLabel.setTextColor(next.secondaryLabel)
+    notesReader.setTextColor(next.label)
+    notesScroll.setBackgroundColor(next.strip)
+    bottomStrip.background = StripBandDrawable(
+      next.strip, next.hairline, max(1f, resources.displayMetrics.density / 2)
+    )
+    stripSeparator.setBackgroundColor(next.hairline)
+    notesButton.applyColors(next)
+    adapter.colors = next
+    // No host layout pass: restyle the attached thumbnail holders directly,
+    // as updateThumbnailAttachment does.
+    adapter.refreshVisibleState(thumbnails)
+    thumbnails.post { adapter.refreshVisibleState(thumbnails) }
+    invalidate()
+  }
+
   fun setSpeakerNotesVisible(enabled: Boolean) {
     modeVerified = true
     speakerNotesVisible = enabled
@@ -313,7 +388,7 @@ internal class LibreOfficePresentationView(
     notesScroll.visibility = if (!enabled && speakerNotesVisible && resolvedSpeakerNotes != null) View.VISIBLE else View.GONE
     adapter.setRenderingSuspended(enabled || (speakerNotesVisible && resolvedSpeakerNotes == null) || !modeVerified)
     updateThumbnailAttachment()
-    setBackgroundColor(if (enabled) Color.BLACK else Color.WHITE)
+    setBackgroundColor(if (enabled) Color.BLACK else colors.background)
     tiledView.setPresentationMode(enabled)
     ViewCompat.setStateDescription(
       tiledView,
@@ -370,6 +445,7 @@ private fun spacedParagraphs(text: String): CharSequence {
 @SuppressLint("ViewConstructor")
 private class NotesToggle(context: android.content.Context) : LinearLayout(context) {
   private val label: TextView
+  private val icon: ImageView
 
   init {
     val density = resources.displayMetrics.density
@@ -380,35 +456,16 @@ private class NotesToggle(context: android.content.Context) : LinearLayout(conte
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     minimumWidth = (64 * density).roundToInt()
     setPadding((6 * density).roundToInt(), 0, (6 * density).roundToInt(), 0)
-    val content = ColorStateList(
-      arrayOf(
-        intArrayOf(-android.R.attr.state_enabled),
-        intArrayOf(android.R.attr.state_selected),
-        intArrayOf()
-      ),
-      intArrayOf(0xFF9CA3AF.toInt(), Color.WHITE, ViewerChromeStyle.ACCENT)
-    )
-    background = StateListDrawable().apply {
-      addState(
-        intArrayOf(android.R.attr.state_selected),
-        ViewerChromeStyle.selection(density)
-      )
-      addState(intArrayOf(), ViewerChromeStyle.unboundedPress())
+    icon = ImageView(context).apply {
+      setImageResource(R.drawable.nitro_file_viewer_notes)
+      isDuplicateParentStateEnabled = true
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    addView(
-      ImageView(context).apply {
-        setImageResource(R.drawable.nitro_file_viewer_notes)
-        imageTintList = content
-        isDuplicateParentStateEnabled = true
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-      },
-      LayoutParams((24 * density).roundToInt(), (24 * density).roundToInt())
-    )
+    addView(icon, LayoutParams((24 * density).roundToInt(), (24 * density).roundToInt()))
     label = TextView(context).apply {
       text = context.getString(R.string.nitro_file_viewer_notes)
       textSize = 12f
       maxLines = 1
-      setTextColor(content)
       isDuplicateParentStateEnabled = true
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -418,6 +475,31 @@ private class NotesToggle(context: android.content.Context) : LinearLayout(conte
         topMargin = (4 * density).roundToInt()
       }
     )
+    applyColors(OfficeChromeColors.LIGHT)
+  }
+
+  /** iOS: plain button tinted systemBlue; filled (white on systemBlue) when selected. */
+  fun applyColors(colors: OfficeChromeColors) {
+    val density = resources.displayMetrics.density
+    val content = ColorStateList(
+      arrayOf(
+        intArrayOf(-android.R.attr.state_enabled),
+        intArrayOf(android.R.attr.state_selected),
+        intArrayOf()
+      ),
+      intArrayOf(colors.disabledLabel, Color.WHITE, colors.accent)
+    )
+    icon.imageTintList = content
+    label.setTextColor(content)
+    background = StateListDrawable().apply {
+      addState(
+        intArrayOf(android.R.attr.state_selected),
+        OfficeChromeColors.selection(density, colors.accent)
+      )
+      addState(intArrayOf(), ViewerChromeStyle.unboundedPress())
+    }
+    refreshDrawableState()
+    invalidate()
   }
 
   fun setLabelVisible(visible: Boolean) {
@@ -450,6 +532,7 @@ private class LibreOfficeSlideThumbnailAdapter(
   }
   private var parts = initialParts
   private var selectedPart = info.currentPart
+  var colors = OfficeChromeColors.LIGHT
 
   init {
     setHasStableIds(true)
@@ -482,7 +565,7 @@ private class LibreOfficeSlideThumbnailAdapter(
     val number = TextView(parent.context).apply {
       gravity = Gravity.CENTER
       textSize = 22f
-      setTextColor(0xFF6B7280.toInt())
+      setTextColor(colors.secondaryLabel)
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     val frame = FrameLayout(parent.context).apply {
@@ -582,8 +665,9 @@ private class LibreOfficeSlideThumbnailAdapter(
       append("Slide ${part + 1} of ${info.partCount}")
       if (!descriptor.visible) append(", hidden")
     }
+    holder.number.setTextColor(colors.secondaryLabel)
     holder.itemView.background = if (selected) {
-      ViewerChromeStyle.selection(holder.itemView.resources.displayMetrics.density)
+      OfficeChromeColors.selection(holder.itemView.resources.displayMetrics.density, colors.accent)
     } else {
       null
     }

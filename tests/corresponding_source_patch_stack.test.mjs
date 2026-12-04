@@ -89,6 +89,11 @@ test('Android and iOS source stacks put both new patches after shared security p
     'compat_patch_path',
   ]);
   assert.equal(stack('android_patch_stack').at(-1), 'packaging_ndk_patch_path');
+  assert.deepEqual(stack('android_patch_stack').slice(-3), [
+    'android_page_size_patch_path',
+    'projection_patch_path',
+    'packaging_ndk_patch_path',
+  ]);
   assert.deepEqual(stack('ios_patch_stack'), [
     'patch_path',
     'curl_patch_path',
@@ -124,6 +129,14 @@ test('patches are checksum-pinned and present in source output and checksum list
         'android-compatibility-patches.sha256',
         'ios-compatibility-patches.sha256',
       ],
+    ],
+    [
+      '0018-ios-arial-narrow-open-sans-condensed-substitution.patch',
+      ['ios-resource-patches.sha256'],
+    ],
+    [
+      'nfv-presentation-query-source-projection.patch',
+      ['android-source-projection-patches.sha256'],
     ],
   ]) {
     const digest = patchDigest(name);
@@ -193,4 +206,22 @@ test('approved checkout paths come from the patched Git index, not a fixed inven
   );
   assert.match(packager, /"\$actual_tree" != "\$expected_tree"/);
   assert.doesNotMatch(packager, /patched_files=\(\s*'engine\//);
+});
+
+test('iOS validation index takes joined-source then resource patches after the path map', () => {
+  const overlay = packager.indexOf('ios-simulator-build-path-map.mjs" --patch');
+  const joined = packager.indexOf('apply --cached "$joined_source_root/patches/$joined_patch"');
+  const resource = packager.indexOf('apply --cached "$ios_resource_patch_path"');
+  assert.ok(overlay > 0 && joined > overlay && resource > joined);
+  assert.ok(resource < packager.indexOf('\ncleanup_patch_validation\n'));
+  assert.match(packager, /actual_projection_manifest_sha.*ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256/s);
+  assert.match(packager, /ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=\$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256"\)/);
+});
+
+test('projection postimages must be regular non-symlink engine files before checksum', () => {
+  const guard = packager.indexOf('source-projection postimage is missing or unsafe');
+  const check = packager.indexOf('shasum -a 256 -c "$projection_postimages_path"');
+  assert.ok(guard > 0 && check > guard);
+  assert.match(packager, /"\$postimage_path" != engine\/\*/);
+  assert.match(packager, /-L "\$checkout_dir\/\$postimage_path"/);
 });

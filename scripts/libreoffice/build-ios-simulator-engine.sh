@@ -270,6 +270,13 @@ if [[ "$(git -C "$checkout_dir" rev-parse HEAD)" != "$ENGINE_REVISION" ]]; then
   exit 65
 fi
 nfv_simulator_source_policy
+# iOS resource set (0018) feeds main.xcd. Kept outside the hash-pinned
+# NFV_SIMULATOR_POLICY block (tests/ios_simulator_cache_epoch.test.mjs).
+if [[ "$simulator_source_mode" == verify-only ]]; then
+  "$script_dir/apply-ios-resource-patches.sh" --verify-only "$checkout_dir"
+else
+  "$script_dir/apply-ios-resource-patches.sh" "$checkout_dir"
+fi
 
 guard_minimum=$minimum_free_gib
 if [[ "$simulator_resource_policy" == observed-both-1gb-v1 ]]; then guard_minimum=$minimum_free_bytes; fi

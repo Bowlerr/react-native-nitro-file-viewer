@@ -1,5 +1,10 @@
 package com.margelo.nitro.nitrofileviewer;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+
 /** Standalone JDK host checks; no Android/LOK runtime or synthetic rendering claim. */
 public final class LibreOfficeCanvasGeometryHostTest {
   private static int assertions, failures;
@@ -16,7 +21,53 @@ public final class LibreOfficeCanvasGeometryHostTest {
   private static LibreOfficeViewportReadiness readiness() {
     return new LibreOfficeViewportReadiness("12345678-1234-4234-8234-123456789abc");
   }
-  public static void main(String[] arguments) {
+  /**
+   * part-startup drives ExtractedPartView, which tests/android_canvas_geometry.test.mjs
+   * generates from the actual LibreOfficeTiledView.setPart body together with a
+   * one-field LibreOfficeDocumentInfo stand-in. It is reached reflectively so this
+   * file also compiles in Gradle's unit-test source set (real 7-field Kotlin
+   * LibreOfficeDocumentInfo, no generated class). Gradle never runs main().
+   */
+  private static final class PartView {
+    private final Object target;
+    PartView() throws ReflectiveOperationException {
+      Constructor<?> c = Class.forName("com.margelo.nitro.nitrofileviewer.ExtractedPartView").getDeclaredConstructor();
+      c.setAccessible(true);
+      target = c.newInstance();
+    }
+    private Field field(String name) throws ReflectiveOperationException {
+      Field f = target.getClass().getDeclaredField(name);
+      f.setAccessible(true);
+      return f;
+    }
+    float zoom() throws ReflectiveOperationException { return field("zoom").getFloat(target); }
+    void zoom(float value) throws ReflectiveOperationException { field("zoom").setFloat(target, value); }
+    double real(String name) throws ReflectiveOperationException { return field(name).getDouble(target); }
+    void real(String name, double value) throws ReflectiveOperationException { field(name).setDouble(target, value); }
+    int integer(String name) throws ReflectiveOperationException { return field(name).getInt(target); }
+    void setPart(int part, LibreOfficeDocumentKind kind) throws ReflectiveOperationException {
+      Method m = target.getClass().getDeclaredMethod("setPart", int.class, LibreOfficeDocumentInfo.class);
+      m.setAccessible(true);
+      try {
+        m.invoke(target, part, info(kind));
+      } catch (InvocationTargetException e) {
+        Throwable cause = e.getCause();
+        if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+        if (cause instanceof Error) throw (Error) cause;
+        throw e;
+      }
+    }
+  }
+  private static LibreOfficeDocumentInfo info(LibreOfficeDocumentKind kind) throws ReflectiveOperationException {
+    for (Constructor<?> c : LibreOfficeDocumentInfo.class.getDeclaredConstructors()) {
+      if (c.getParameterCount() == 1 && c.getParameterTypes()[0] == LibreOfficeDocumentKind.class) {
+        c.setAccessible(true);
+        return (LibreOfficeDocumentInfo) c.newInstance(kind);
+      }
+    }
+    throw new AssertionError("part-startup requires the generated ExtractedPartView fixture");
+  }
+  public static void main(String[] arguments) throws Exception {
     String scenario = arguments[0];
     switch (scenario) {
       case "reading-scale": {
@@ -45,19 +96,20 @@ public final class LibreOfficeCanvasGeometryHostTest {
         break;
       }
       case "part-startup": {
-        ExtractedPartView view = new ExtractedPartView();
-        view.zoom = 2; view.offsetX = 1000; view.offsetY = 200;
-        view.setPart(2, new LibreOfficeDocumentInfo(LibreOfficeDocumentKind.SPREADSHEET));
-        check(view.currentPart == 2 && view.zoom == 2, "non-first startup keeps explicit2x");
-        check(view.offsetX == 0 && view.offsetY == 0 && view.resets == 1 && view.invalidations == 1,
+        PartView view = new PartView();
+        view.zoom(2); view.real("offsetX", 1000); view.real("offsetY", 200);
+        view.setPart(2, LibreOfficeDocumentKind.SPREADSHEET);
+        check(view.integer("currentPart") == 2 && view.zoom() == 2, "non-first startup keeps explicit2x");
+        check(view.real("offsetX") == 0 && view.real("offsetY") == 0 && view.integer("resets") == 1
+            && view.integer("invalidations") == 1,
             "part change resets position and invalidates tiles");
-        view.setPart(1, new LibreOfficeDocumentInfo(LibreOfficeDocumentKind.SPREADSHEET));
-        check(view.zoom == 2 && view.resets == 2, "subsequent tab preserves2x");
-        view.setPart(0, new LibreOfficeDocumentInfo(LibreOfficeDocumentKind.TEXT));
-        check(view.zoom == 1, "Writer page change retains old zoom reset");
-        view.zoom = 2;
-        view.setPart(1, new LibreOfficeDocumentInfo(LibreOfficeDocumentKind.PRESENTATION));
-        check(view.zoom == 1, "Impress slide change retains old zoom reset");
+        view.setPart(1, LibreOfficeDocumentKind.SPREADSHEET);
+        check(view.zoom() == 2 && view.integer("resets") == 2, "subsequent tab preserves2x");
+        view.setPart(0, LibreOfficeDocumentKind.TEXT);
+        check(view.zoom() == 1, "Writer page change retains old zoom reset");
+        view.zoom(2);
+        view.setPart(1, LibreOfficeDocumentKind.PRESENTATION);
+        check(view.zoom() == 1, "Impress slide change retains old zoom reset");
         break;
       }
       case "large-overflow": {

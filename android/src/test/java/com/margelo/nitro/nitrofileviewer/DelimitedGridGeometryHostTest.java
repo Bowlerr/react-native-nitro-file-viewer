@@ -1,7 +1,9 @@
 package com.margelo.nitro.nitrofileviewer;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public final class DelimitedGridGeometryHostTest {
   private static int assertions, failures;
@@ -57,7 +59,9 @@ public final class DelimitedGridGeometryHostTest {
     DelimitedGridGeometry.Window visible=large.visibleWindow(1048576,4,0,end);
     check(visible!=null && visible.lastRow-visible.firstRow<=1, "million-row draw remains viewport bounded");
     for (String name : new String[] {"csv","tsv"}) {
-      String raw = Files.readString(Path.of(args[0],"delimited."+name));
+      // Files.readString/Path.of are absent from android.jar on older compileSdk levels; this is
+      // the same strict UTF-8 decode (malformed input still throws, as readString does).
+      String raw = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(Files.readAllBytes(Paths.get(args[0],"delimited."+name)))).toString();
       check(raw.contains("51.00") && raw.contains("=1+1") && raw.contains("@external"), "exact fixture literals retained:"+name);
     }
     System.out.println("Android delimited assertions="+assertions+" failures="+failures);

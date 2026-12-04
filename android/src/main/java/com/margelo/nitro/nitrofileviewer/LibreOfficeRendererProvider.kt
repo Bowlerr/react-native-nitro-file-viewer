@@ -455,7 +455,7 @@ private class LibreOfficeRendererSession(
   private val allowExternalLinks: Boolean,
   maxCacheBytes: Long,
   initialPartDescriptors: List<LibreOfficePartDescriptor>?
-) : NitroZoomableRendererSession {
+) : NitroZoomableRendererSession, NitroAppearanceAwareSession {
   private val tiledView = LibreOfficeTiledView(context)
   private val thumbnailCacheBytes = if (info.kind == LibreOfficeDocumentKind.PRESENTATION) {
     libreOfficeThumbnailCacheBytes(maxCacheBytes)
@@ -863,6 +863,13 @@ private class LibreOfficeRendererSession(
   override fun zoomIn() = tiledView.setZoom(adjacentNativeZoom(tiledView.zoomState, 1).toFloat())
   override fun zoomOut() = tiledView.setZoom(adjacentNativeZoom(tiledView.zoomState, -1).toFloat())
   override fun resetZoom() = tiledView.setZoom(1f)
+
+  override fun applyPalette(palette: ViewerPalette) {
+    if (closed) return
+    val colors = OfficeChromeColors.forPalette(palette)
+    presentationView?.applyColors(colors)
+    spreadsheetView?.applyColors(colors)
+  }
 
   override fun clearTemporaryData() {
     tiledView.purgeTiles()

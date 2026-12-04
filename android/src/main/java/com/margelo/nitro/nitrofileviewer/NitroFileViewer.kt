@@ -44,6 +44,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 @DoNotStrip
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -1008,6 +1009,7 @@ class HybridNitroFileViewer(
         providerPasswordContext = null
         providerSession?.close()
         providerSession = result.session
+        (result.session as? NitroAppearanceAwareSession)?.applyPalette(palette)
         result.session.setEventHandlers(
           NitroRendererSessionEvents(
             onPageChange = { page, pageCount ->
@@ -1586,7 +1588,12 @@ class HybridNitroFileViewer(
         textSize = (BASE_TEXT_SIZE_SP * renderOptions.textScale).toFloat()
         setTextColor(palette.text)
         setBackgroundColor(palette.surface)
-        setPadding(32, 32, 32, 32)
+        // Match the iOS UITextView defaults: 5 pt line-fragment padding at the
+        // sides, 8 pt container inset above and below; dp, not raw pixels.
+        val density = resources.displayMetrics.density
+        val horizontal = (5 * density).roundToInt()
+        val vertical = (8 * density).roundToInt()
+        setPadding(horizontal, vertical, horizontal, vertical)
         setTextIsSelectable(renderOptions.allowCopy)
         setHorizontallyScrolling(!renderOptions.wrapText)
         if (format == ResolvedFormat.MARKDOWN && renderOptions.allowExternalLinks) {
@@ -2345,6 +2352,7 @@ class HybridNitroFileViewer(
     pdfOutlinePanel?.applyPalette(palette)
     delimitedGrid?.setPalette(palette)
     pagedTextView?.setPalette(palette)
+    (providerSession as? NitroAppearanceAwareSession)?.applyPalette(palette)
     textView?.apply {
       setTextColor(palette.text)
       setBackgroundColor(palette.surface)

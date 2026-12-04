@@ -5,7 +5,12 @@ project_dir="$(cd "$(dirname "$0")/../.." && pwd -P)"
 evidence_tool="$project_dir/scripts/verify-fuzz-evidence.mjs"
 artifact_root="$project_dir/.artifacts/fuzz/android-detector"
 temporary_parent="$project_dir/.artifacts/fuzz/tmp"
-gradle_user_home="$project_dir/.artifacts/android-gradle-home"
+gradle_user_home="${NITRO_FILE_VIEWER_FUZZ_GRADLE_USER_HOME:-$project_dir/.artifacts/android-gradle-home}"
+if [[ -n "${NITRO_FILE_VIEWER_FUZZ_GRADLE_USER_HOME:-}" ]]; then
+  gradle_user_home_kind=user-override
+else
+  gradle_user_home_kind=project-isolated-external-ssd
+fi
 mkdir -p "$artifact_root" "$temporary_parent" "$gradle_user_home"
 workspace="$(mktemp -d "$temporary_parent/android-detector.XXXXXX")"
 cleanup_workspace=0
@@ -119,7 +124,7 @@ verify_gradle_definition_copies
   printf '%s\n' \
     "NODE_VERSION=$(node --version)" \
     "JAVA_COMMAND=$(command -v java)" \
-    "GRADLE_USER_HOME_KIND=project-isolated-external-ssd" \
+    "GRADLE_USER_HOME_KIND=$gradle_user_home_kind" \
     "GRADLE_SETTINGS_SHA256=$snapshot_settings_sha256" \
     "GRADLE_BUILD_SHA256=$snapshot_build_sha256" \
     "KOTLIN_VERSION=2.2.0" \

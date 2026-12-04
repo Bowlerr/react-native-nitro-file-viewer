@@ -44,6 +44,7 @@
     "!scripts/libreoffice/apply-android-compatibility-patches.sh",
     "!scripts/libreoffice/apply-android-packaging-patches.sh",
     "!scripts/libreoffice/apply-ios-compatibility-patches.sh",
+    "!scripts/libreoffice/apply-ios-resource-patches.sh",
     "!scripts/libreoffice/apply-security-patches.sh",
     "!scripts/libreoffice/assemble-android-runtime.sh",
     "!scripts/libreoffice/assemble-ios-runtime.sh",

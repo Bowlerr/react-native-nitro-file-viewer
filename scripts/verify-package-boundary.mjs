@@ -236,6 +236,7 @@ const FORBIDDEN_EXACT_FILES = new Set([
   'scripts/android/verify-final-cxx-runtime-compatibility.mjs',
   'scripts/libreoffice/apply-android-compatibility-patches.sh',
   'scripts/libreoffice/apply-ios-compatibility-patches.sh',
+  'scripts/libreoffice/apply-ios-resource-patches.sh',
   'scripts/libreoffice/apply-security-patches.sh',
   'third_party/libreoffice/patches/0016-document-import-budget-and-viewer-hardening.patch',
   'third_party/libreoffice/patches/0017-fontconfig-gperf-toolchain.patch',

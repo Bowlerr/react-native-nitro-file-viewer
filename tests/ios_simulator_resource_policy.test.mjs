@@ -303,7 +303,7 @@ function bootstrapOrderHarness(text, options = {}) {
   fs.writeFileSync(script, text, { mode: 0o755 });
   fs.writeFileSync(source + '/engine/autogen.sh', '#!/bin/sh\nexit 99\n', { mode: 0o755 });
   fs.writeFileSync(repo + '/third_party/libreoffice/revision.env', 'ENGINE_REVISION=4fc9205507bc015076ef729ea33bde5fefff8c22\n');
-  for (const name of ['apply-security-patches.sh', 'apply-ios-compatibility-patches.sh',
+  for (const name of ['apply-security-patches.sh', 'apply-ios-compatibility-patches.sh', 'apply-ios-resource-patches.sh',
     'verify-ios-simulator-static-inputs.sh', 'write-security-build-metadata.sh']) {
     const body = '#!/bin/bash\nset -eu\nprintf "%s\\n" "helper:' + name + '" >> "$NFV_TEST_EVENTS"\n' +
       (name === 'apply-security-patches.sh' ? 'if [[ "$NFV_TEST_SOURCE_FAIL" == yes ]]; then exit 65; fi\n' : '');
@@ -430,7 +430,7 @@ function privateTempBuilderHarness(options = {}) {
   fs.writeFileSync(script, builder, { mode: 0o755 });
   fs.writeFileSync(source + '/engine/autogen.sh', '#!/bin/sh\nexit 99\n', { mode: 0o755 });
   fs.writeFileSync(repo + '/third_party/libreoffice/revision.env', 'ENGINE_REVISION=4fc9205507bc015076ef729ea33bde5fefff8c22\n');
-  for (const name of ['apply-security-patches.sh', 'apply-ios-compatibility-patches.sh',
+  for (const name of ['apply-security-patches.sh', 'apply-ios-compatibility-patches.sh', 'apply-ios-resource-patches.sh',
     'verify-ios-simulator-static-inputs.sh', 'write-security-build-metadata.sh']) {
     fs.writeFileSync(scripts + '/' + name, '#!/bin/bash\nset -eu\nprintf "%s\\n" "helper:' + name + '" >> "$NFV_TEST_EVENTS"\n' +
       (name === 'apply-security-patches.sh' ? 'if [[ "$NFV_TEST_SOURCE_FAIL" == yes ]]; then exit 65; fi\n' : ''), { mode: 0o755 });

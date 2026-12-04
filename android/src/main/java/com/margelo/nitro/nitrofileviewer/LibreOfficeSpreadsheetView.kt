@@ -34,10 +34,11 @@ internal class LibreOfficeSpreadsheetView(
     selectedPart,
     onWorksheetSelected
   )
+  private var colors = OfficeChromeColors.LIGHT
 
   init {
     orientation = VERTICAL
-    setBackgroundColor(Color.WHITE)
+    setBackgroundColor(colors.background)
     addView(tiledView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
     val density = resources.displayMetrics.density
@@ -47,7 +48,7 @@ internal class LibreOfficeSpreadsheetView(
       layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
       itemAnimator = null
       adapter = tabAdapter
-      setBackgroundColor(ViewerChromeStyle.STRIP_BACKGROUND)
+      setBackgroundColor(colors.strip)
       setPadding(inset, inset, inset, inset)
       clipToPadding = false
       addItemDecoration(StripGapDecoration(max(1, (2 * density).roundToInt())))
@@ -62,6 +63,18 @@ internal class LibreOfficeSpreadsheetView(
   }
 
   fun setParts(parts: List<LibreOfficePartDescriptor>) = tabAdapter.setParts(parts)
+
+  fun applyColors(next: OfficeChromeColors) {
+    if (next == colors) return
+    colors = next
+    setBackgroundColor(next.background)
+    tabs.setBackgroundColor(next.strip)
+    tabAdapter.colors = next
+    // As with selection: no host layout pass, so restyle attached tabs now and
+    // once more after the frame in case RecyclerView attached more.
+    refreshTabs()
+    tabs.post { refreshTabs() }
+  }
 
   fun setSelectedPart(part: Int) {
     tabAdapter.setSelectedPart(part)
@@ -100,6 +113,7 @@ private class LibreOfficeWorksheetTabAdapter(
 ) : RecyclerView.Adapter<LibreOfficeWorksheetTabAdapter.TabHolder>() {
   private var parts = parts.filter(LibreOfficePartDescriptor::visible)
   private var selectedPart = selectedPart
+  var colors = OfficeChromeColors.LIGHT
 
   init {
     setHasStableIds(true)
@@ -148,9 +162,9 @@ private class LibreOfficeWorksheetTabAdapter(
   private fun applySelection(tab: TextView, selected: Boolean) {
     tab.isSelected = selected
     tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-    tab.setTextColor(if (selected) Color.WHITE else 0xFF1F2937.toInt())
+    tab.setTextColor(if (selected) Color.WHITE else colors.label)
     tab.background = if (selected) {
-      ViewerChromeStyle.selection(tab.resources.displayMetrics.density)
+      OfficeChromeColors.selection(tab.resources.displayMetrics.density, colors.accent)
     } else {
       null
     }

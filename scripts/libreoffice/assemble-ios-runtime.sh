@@ -197,6 +197,18 @@ cp "$build_dir/config_host/config_locales.h" "$output_dir/include/config_locales
 cp "$engine_dir/include/osl/detail/component-mapping.h" \
   "$output_dir/include/osl/detail/component-mapping.h"
 cp -R "$resource_dir/." "$output_dir/resources/"
+# main.xcd is compiled from VCL.xcu; refuse build output that predates 0018.
+main_registry="$output_dir/resources/share/registry/main.xcd"
+for ios_font_substitution in \
+  '<node oor:name="arialnarrow" oor:op="replace"><prop oor:name="SubstFonts"><value>arialnarrowmt;liberationsansnarrow;opensanscondensed;helveticanarrow;' \
+  '<node oor:name="liberationsansnarrow" oor:op="replace"><prop oor:name="SubstFonts"><value>arialnarrow;opensanscondensed;helveticanarrow;' \
+  '<node oor:name="helveticanarrow" oor:op="replace"><prop oor:name="SubstFonts"><value>liberationsansnarrow;arialnarrow;opensanscondensed;' \
+  '<node oor:name="swissnarrow" oor:op="replace"><prop oor:name="SubstFonts"><value>dejavuserifcondensed;liberationsansnarrow;arialnarrow;opensanscondensed;'; do
+  if [[ ! -s "$main_registry" ]] || ! rg -Fq -- "$ios_font_substitution" "$main_registry"; then
+    echo "assembled main.xcd lacks the iOS resource patch (0018) font substitution" >&2
+    exit 65
+  fi
+done
 
 # LibreOffice's generated chart UI contains one stale Glade author-machine
 # path in an XML comment. It is nonfunctional metadata, but shipping it would
