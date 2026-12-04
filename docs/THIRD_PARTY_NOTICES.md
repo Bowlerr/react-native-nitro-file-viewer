@@ -29,7 +29,9 @@ exactly four `LibreOffice-*` notices in the resource bundle.
 The iOS runtime bills of materials under `native/ios/libreoffice/sbom/` were
 generated on 19 November 2026 and are unchanged. They do not list the six
 supplement files, and they still list the four Liberation Sans Narrow font
-files that were removed from the iOS bundle on 27 November 2026.
+files that were removed from the iOS bundle on 27 November 2026, and the iOS
+`share/registry/main.xcd` as it was before its font substitution table was
+changed on 4 December 2026.
 `native/manifest.json` is the inventory of what ships.
 
 ## What an application that embeds this package must do
@@ -242,10 +244,13 @@ is one static library per slice (device arm64 and Simulator arm64).
 Liberation Sans Narrow 1.07.6 is the one font under the GNU GPL version 2 with
 the Liberation font exceptions. It ships in the Android engine only: its four
 files were removed from the iOS resource bundle on 27 November 2026, so
-nothing that is available only under the GPL ships on iOS. On iOS, text set in
-Arial Narrow is expected to fall back to the next condensed font in the
-engine's substitution list that is present, DejaVu Sans Condensed, whose
-character widths differ a little. Its full
+nothing that is available only under the GPL ships on iOS. On iOS, the
+engine's font substitution table maps Arial Narrow, Helvetica Narrow, Swiss
+Narrow and Liberation Sans Narrow to the bundled Open Sans Condensed (OFL-1.1),
+in all four styles. It is about 6 % narrower than Arial Narrow, so lines can
+break slightly differently than on Android. That table change is this
+project's patch `0018` to an MPL-2.0 LibreOffice file; see
+`third_party/libreoffice/SOURCE_CORRESPONDENCE.md`. Its full
 licence text, including the GPL, is in the Liberation Sans Narrow supplement.
 Its editable source is part of the separate corresponding-source set.
 

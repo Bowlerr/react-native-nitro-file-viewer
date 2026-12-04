@@ -1,0 +1,45 @@
+diff --git a/engine/officecfg/registry/data/org/openoffice/VCL.xcu b/engine/officecfg/registry/data/org/openoffice/VCL.xcu
+index 3e3e348..14d78fc 100644
+--- a/engine/officecfg/registry/data/org/openoffice/VCL.xcu
++++ b/engine/officecfg/registry/data/org/openoffice/VCL.xcu
+@@ -1044,7 +1044,21 @@
+       </node>
+       <node oor:name="arialnarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>arialnarrowmt;liberationsansnarrow;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>arialnarrowmt;liberationsansnarrow;opensanscondensed;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++        </prop>
++        <prop oor:name="FontWeight">
++          <value>Normal</value>
++        </prop>
++        <prop oor:name="FontWidth">
++          <value>Condensed</value>
++        </prop>
++        <prop oor:name="FontType">
++          <value>Normal,SansSerif</value>
++        </prop>
++      </node>
++      <node oor:name="liberationsansnarrow" oor:op="replace">
++        <prop oor:name="SubstFonts">
++          <value>arialnarrow;opensanscondensed;helveticanarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="FontWeight">
+           <value>Normal</value>
+@@ -2735,7 +2749,7 @@
+       </node>
+       <node oor:name="helveticanarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>liberationsansnarrow;arialnarrow;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>liberationsansnarrow;arialnarrow;opensanscondensed;helmetcondensed;dejavusanscondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="SubstFontsMS">
+           <value/>
+@@ -4928,7 +4942,7 @@
+       </node>
+       <node oor:name="swissnarrow" oor:op="replace">
+         <prop oor:name="SubstFonts">
+-          <value>dejavuserifcondensed;liberationsansnarrow;arialnarrow;helveticanarrow;helmetcondensed;nimbussanslcondensed;nimbussanscondensed</value>
++          <value>dejavuserifcondensed;liberationsansnarrow;arialnarrow;opensanscondensed;helveticanarrow;helmetcondensed;nimbussanslcondensed;nimbussanscondensed</value>
+         </prop>
+         <prop oor:name="SubstFontsMS">
+           <value/>

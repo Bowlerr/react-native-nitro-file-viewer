@@ -10,6 +10,8 @@ All three engines are built from Collabora Online commit
 (`https://gerrit.collaboraoffice.com/online`, mirror
 `https://github.com/CollaboraOnline/online.mirror.git`), LibreOffice core
 version 26.4.4.0. The patches are this project's only changes to that source.
+One of them, `0018`, changes a configuration file in the iOS resource bundle
+rather than an engine binary; see "The iOS resource bundle" below.
 Each patch file names the upstream files it changes. Most change
 LibreOffice/Collabora files. `0002`, `0003`, `0004`, `0005`, `0013` and `0017`
 change how the bundled AFDKO, Boost, curl, ZXing and fontconfig sources are
@@ -22,6 +24,7 @@ fetched, patched or configured.
 | Android, four ABIs: `native/android/libreoffice/jniLibs/<abi>/liblo-native-code.so` and the NSS libraries beside it | security, Android compatibility, Android packaging, Android source projection |
 | iOS device, arm64: `native/ios/libreoffice/NitroFileViewerLibreOfficeRuntime.xcframework/ios-arm64/libNitroFileViewerLibreOfficeRuntime.a` | security, iOS compatibility |
 | iOS Simulator, arm64: `…/ios-arm64-simulator/libNitroFileViewerLibreOfficeRuntime.a` | security, iOS compatibility, Simulator path map, presentation queries, CJK font fallback |
+| iOS resource bundle, both slices: `native/ios/libreoffice/NitroFileViewerLibreOfficeResources.bundle/share/registry/main.xcd` | iOS resources |
 
 The iOS device library was built in October 2026 and does not contain the
 presentation-query or CJK font-fallback changes. The Simulator library and the
@@ -41,6 +44,7 @@ its own SHA-256 is the identity recorded in the engine metadata.
 | iOS compatibility | `ios-compatibility-patches.sha256` (`325bf46c4f85b51c40133fa1811d266ab29868480d15edc9fc60a574767c50e1`) | `patches/0017`, `0005`, `0013` |
 | Simulator path map | `ios-simulator-joined-source/ios-simulator-build-path-map.json` | `ios-simulator-joined-source/ios-simulator-build-path-map.patch` |
 | Presentation queries and CJK font fallback (Simulator) | `ios-simulator-joined-source/approved-transforms.sha256` | `ios-simulator-joined-source/patches/04-corrected-sd-engine-root.patch`, `05-cjk-b-engine-root.patch` |
+| iOS resources | `ios-resource-patches.sha256` (`1b5465ea0eaea3ff35df94025a52ac97f96ea275860fe8a62772abea061e272d`) | `patches/0018` |
 
 `04-corrected-sd-engine-root.patch` and
 `patches/nfv-presentation-query-source-projection.patch` are two renderings of
@@ -53,7 +57,7 @@ To check that every patch named by a manifest is present and unaltered:
 cd third_party/libreoffice
 shasum -a 256 -c security-patches.sha256 android-compatibility-patches.sha256 \
   android-packaging-patches.sha256 android-source-projection-patches.sha256 \
-  ios-compatibility-patches.sha256
+  ios-compatibility-patches.sha256 ios-resource-patches.sha256
 (cd ios-simulator-joined-source && shasum -a 256 -c approved-transforms.sha256)
 ```
 
@@ -63,9 +67,29 @@ shasum -a 256 -c security-patches.sha256 android-compatibility-patches.sha256 \
   `native/android/libreoffice/abis/<abi>.env`.
 - iOS: `native/ios/libreoffice/engine-metadata.env` records the security and
   iOS compatibility identities for both slices. It has no field for the three
-  Simulator-only patch sets; this file is their record.
+  Simulator-only patch sets or for the iOS resources set; this file is their
+  record.
 - `revision.env` in this directory is the pin the package's build checks
   compare against.
+
+## The iOS resource bundle
+
+`main.xcd` is LibreOffice's compiled configuration. Its font substitution
+table comes from `engine/officecfg/registry/data/org/openoffice/VCL.xcu`.
+On 4 December 2026 the iOS copy was changed so that Arial Narrow, Helvetica
+Narrow, Swiss Narrow and Liberation Sans Narrow resolve to the bundled Open
+Sans Condensed: Liberation Sans Narrow was removed from the iOS bundle on
+27 November 2026, and without it Arial Narrow text fell back to a serif face.
+`patches/0018-ios-arial-narrow-open-sans-condensed-substitution.patch` is that
+change to `VCL.xcu`; the iOS `main.xcd` was edited to match it after the
+runtime was assembled (SHA-256
+`cf2d99493b57eeeb5b66b51336075ac37e3f8911d1444071356801995a00d548`
+before, `a814f6174ed5502f6ade8f1dd374a3a916419958df5418e3a40f47a1dbc86449` after).
+The substitution table of the shipped file and of `VCL.xcu` with `0018`
+applied are identical, entry for entry. The Android `main.xcd` is unchanged,
+so the two platforms' copies now differ on purpose. The iOS build scripts do
+not apply `0018` yet: the next iOS runtime assembly must apply it, or the
+regenerated `main.xcd` loses the change.
 
 ## What is not in this package
 
@@ -84,7 +108,8 @@ before the Android engine was rebuilt on 26 November. It contains the
 presentation-query change as `04-corrected-sd-engine-root.patch` and as the
 three resulting source files, not under the name
 `nfv-presentation-query-source-projection.patch`; that file and its two
-manifests are supplied here.
+manifests are supplied here. The set also predates `0018` and its manifest,
+which are likewise supplied here.
 
 `sourceBindings.availability` records that this set exists locally only and
 that no hosted or public location is asserted. Whoever distributes an
