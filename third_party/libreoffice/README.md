@@ -1,7 +1,8 @@
 # Optional LibreOffice/Collabora engine
 
-This directory records the source pin for the free Office/OpenDocument engine.
-It intentionally contains no engine source or binary artifacts.
+This directory records the source pin and this project's patches for the free
+Office/OpenDocument engine. It contains no engine source or binary artifacts.
+In the private embedded archive the engine binaries are under `native/`.
 
 The React Native package is MIT licensed. LibreOffice/Collabora engine source,
 modified engine files, binary artifacts, fonts, dictionaries, and transitive
@@ -9,6 +10,10 @@ dependencies retain their own licences and notice/source-availability
 obligations. Do not describe an application containing the engine as
 "MIT-only". Produce an SBOM and a complete notice bundle for every release and
 obtain legal review before public binary distribution.
+
+The patches in `patches/` are modifications of MPL-2.0 files and are licensed
+under the Mozilla Public License 2.0. The components, their licences and what
+an application must carry are listed in `docs/THIRD_PARTY_NOTICES.md`.
 
 The commit in `revision.env` is an integration pin, not a claim of long-term
 support. Upgrade it only through a reviewed pull request after rebuilding all
@@ -44,3 +49,9 @@ introduces that linker propagation. Android binaries built under the prior
 identity are historical evidence only; a clean current-identity build is
 required before packaging or release evidence can be accepted. The iOS
 compatibility identity is unchanged.
+
+The Android libraries in the 1.0.0 private archive record compatibility
+identity `9e8954bf47987d2cd7dd821420dcb288d19debab98bd45574116e3195412aa6b`
+(`native/android/libreoffice/abis/*.env`), the manifest with patch `0017`
+added. They come from the incremental rebuild of 26 November 2026 on the
+October build trees, not from a clean build; see `SOURCE_CORRESPONDENCE.md`.

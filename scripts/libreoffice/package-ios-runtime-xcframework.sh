@@ -227,11 +227,27 @@ printf '%s\n' \
   "  <key>CFBundleShortVersionString</key><string>$runtime_version</string>" \
   "  <key>CFBundleVersion</key><string>$runtime_version</string>" \
   '</dict></plist>' > "$resources/Info.plist"
+# Required-reason API categories that the engine static library calls
+# (stat/fstat/lstat/fstatat, mach_absolute_time, statfs). Keep in step with
+# docs/SECURITY.md, "Cryptography, export questions and the iOS privacy manifest".
 printf '%s\n' \
   '<?xml version="1.0" encoding="UTF-8"?>' \
   '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
   '<plist version="1.0"><dict>' \
-  '  <key>NSPrivacyAccessedAPITypes</key><array/>' \
+  '  <key>NSPrivacyAccessedAPITypes</key><array>' \
+  '    <dict>' \
+  '      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryFileTimestamp</string>' \
+  '      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>C617.1</string><string>3B52.1</string></array>' \
+  '    </dict>' \
+  '    <dict>' \
+  '      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategorySystemBootTime</string>' \
+  '      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>35F9.1</string></array>' \
+  '    </dict>' \
+  '    <dict>' \
+  '      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryDiskSpace</string>' \
+  '      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>E174.1</string></array>' \
+  '    </dict>' \
+  '  </array>' \
   '  <key>NSPrivacyCollectedDataTypes</key><array/>' \
   '  <key>NSPrivacyTracking</key><false/>' \
   '  <key>NSPrivacyTrackingDomains</key><array/>' \

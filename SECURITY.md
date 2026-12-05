@@ -5,9 +5,9 @@ formats. Responsible vulnerability reports are important to the project.
 
 ## Supported versions
 
-The repository is currently pre-1.0 and has no tagged stable release. Security
-fixes are developed against the current `main` branch and will be included in
-the next published version. Older snapshots and locally modified optional
+Version 1.0.0 is a private delivery; there is no public stable release.
+Security fixes are developed against the current `main` branch and will be
+included in the next version. Older snapshots and locally modified optional
 engine builds are not maintained as separate security branches.
 
 | Version                           | Security support         |

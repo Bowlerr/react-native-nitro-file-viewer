@@ -1,0 +1,796 @@
+Additional third-party notices for the LibreOffice/Collabora engine in Nitro File Viewer
+
+The components below are compiled into, or embedded in, the engine libraries
+that ship in this package. Their notices are not in the licence file that the
+LibreOffice build generated, so they are carried here. Each notice was copied
+from the source file named above it. Each heading says whether the component
+is in the Android engine, the iOS engine or both.
+
+==============================================================================
+1. ANTLR 4 C++ runtime 4.13.2
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      compiled into the engine through the Adobe Font Development Kit for
+             OpenType (AFDKO 5.0.1). Source pin in the engine's download.lst:
+             ANTLR4CPPRUNTIME_TARBALL := antlr4-cpp-runtime-4.13.2-source.zip
+             ANTLR4CPPRUNTIME_SHA256SUM :=
+               0ed13668906e86dbc0dcddf30fdee68c10203dea4e83852b4edb810821bee3c4
+Licence:     BSD-3-Clause
+Source file: collabora-online-4fc9205507bc015076ef729ea33bde5fefff8c22/engine/readlicense_oo/license/license.xml  (ANTLR section, XML tags removed)
+
+ANTLR (ANother Tool for Language Recognition)
+
+Copyright (c) 2012-2022 The ANTLR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither name of copyright holders nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+==============================================================================
+2. PCRE2 10.47 (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      bundled inside POCO 1.15.3 (dependencies/pcre2)
+Licence:     BSD-3-Clause
+Source file: poco-1.15.3-all/dependencies/pcre2/src/pcre2_compile.c
+
+PCRE is a library of functions to support regular expressions whose syntax
+and semantics are as close as possible to those of the Perl 5 language.
+
+                       Written by Philip Hazel
+     Original API code Copyright (c) 1997-2012 University of Cambridge
+          New API code Copyright (c) 2016-2024 University of Cambridge
+
+-----------------------------------------------------------------------------
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+
+    * Neither the name of the University of Cambridge nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+-----------------------------------------------------------------------------
+
+
+==============================================================================
+3. utf8proc 2.11.3 (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      bundled inside POCO 1.15.3 (dependencies/utf8proc)
+Licence:     MIT
+Source file: poco-1.15.3-all/dependencies/utf8proc/src/utf8proc.c
+
+Copyright (c) 2014-2021 Steven G. Johnson, Jiahao Chen, Peter Colberg, Tony Kelman, Scott P. Jones, and other contributors.
+Copyright (c) 2009 Public Software Group e. V., Berlin, Germany
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+This library contains derived data from a modified version of the
+Unicode data files.
+
+The original data files are available at
+https://www.unicode.org/Public/UNIDATA/
+
+Please notice the copyright statement in the file "utf8proc_data.c".
+
+Note: the copy of utf8proc_data.c in this archive holds data tables only and
+carries no copyright statement.
+
+
+==============================================================================
+4. Tessil ordered-map 1.2.0 (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      bundled inside POCO 1.15.3 (dependencies/tessil)
+Licence:     MIT
+Source file: poco-1.15.3-all/dependencies/tessil/include/Poco/ordered_hash.h
+
+MIT License
+
+Copyright (c) 2017 Thibaut Goetghebuer-Planchon <tessil@gmx.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+==============================================================================
+5. double-conversion 3.4.0 (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      bundled inside POCO 1.15.3 (dependencies/v8_double_conversion)
+Licence:     BSD-3-Clause
+Source file: poco-1.15.3-all/dependencies/v8_double_conversion/src/bignum-dtoa.cc
+
+Copyright 2010 the V8 project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Other source files of this component carry the same notice with one of these
+copyright lines instead (cached-powers.cc; double-conversion.h and others):
+
+Copyright 2006-2008 the V8 project authors. All rights reserved.
+Copyright 2012 the V8 project authors. All rights reserved.
+
+
+==============================================================================
+6. RSA Data Security, Inc. MD4 and MD5 Message-Digest Algorithms (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      part of POCO 1.15.3 (Foundation library)
+Licence:     RSA Data Security, Inc. MD4/MD5 licence (SPDX: RSA-MD)
+Source file: poco-1.15.3-all/Foundation/src/MD5Engine.cpp
+             poco-1.15.3-all/Foundation/src/MD4Engine.cpp
+
+MD5 (RFC 1321) algorithm:
+Copyright (C) 1991-2, RSA Data Security, Inc. Created 1991. All
+rights reserved.
+
+License to copy and use this software is granted provided that it
+is identified as the "RSA Data Security, Inc. MD5 Message-Digest
+Algorithm" in all material mentioning or referencing this software
+or this function.
+
+License is also granted to make and use derivative works provided
+that such works are identified as "derived from the RSA Data
+Security, Inc. MD5 Message-Digest Algorithm" in all material
+mentioning or referencing the derived work.
+
+RSA Data Security, Inc. makes no representations concerning either
+the merchantability of this software or the suitability of this
+software for any particular purpose. It is provided "as is"
+without express or implied warranty of any kind.
+
+These notices must be retained in any copies of any part of this
+documentation and/or software.
+
+MD4 (RFC 1320) algorithm:
+Copyright (C) 1991-2, RSA Data Security, Inc. Created 1991. All
+rights reserved.
+
+License to copy and use this software is granted provided that it
+is identified as the "RSA Data Security, Inc. MD4 Message-Digest
+Algorithm" in all material mentioning or referencing this software
+or this function.
+
+License is also granted to make and use derivative works provided
+that such works are identified as "derived from the RSA Data
+Security, Inc. MD4 Message-Digest Algorithm" in all material
+mentioning or referencing the derived work.
+
+RSA Data Security, Inc. makes no representations concerning either
+the merchantability of this software or the suitability of this
+software for any particular purpose. It is provided "as is"
+without express or implied warranty of any kind.
+
+These notices must be retained in any copies of any part of this
+documentation and/or software.
+
+
+==============================================================================
+7. pdjson (in POCO 1.15.3)
+==============================================================================
+In:          iOS engine only
+Origin:      bundled inside POCO 1.15.3 (dependencies/pdjson)
+Licence:     Public domain (as stated by POCO; see the note below)
+Source file: poco-1.15.3-all/dependencies/pdjson/CMakeLists.txt
+             poco-1.15.3-all/dependencies/README.md
+
+Note: pdjson.c and pdjson.h in this archive carry no copyright or licence
+header. The statements about pdjson in the archive are these.
+
+From dependencies/pdjson/CMakeLists.txt:
+
+pdjson - public domain JSON parser
+Source: https://github.com/skeeto/pdjson
+
+From dependencies/README.md (table heading and the pdjson row):
+
+| Library | Version | License | Used by | Unbundleable | Source |
+| [pdjson](pdjson/) | n/a | Public Domain | JSON (streaming parser) | No | https://github.com/skeeto/pdjson |
+
+
+==============================================================================
+8. libzueci 1.0.1 (in zxing-cpp 2.3.0)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside zxing-cpp 2.3.0 (core/src/libzueci)
+Licence:     BSD-3-Clause
+Source file: zxing-cpp-2.3.0/core/src/libzueci/zueci.c
+
+zueci.c - UTF-8 to/from Extended Channel Interpretations
+libzueci - an open source UTF-8 ECI library adapted from libzint
+Copyright (C) 2022 gitlost
+SPDX-License-Identifier: BSD-3-Clause
+
+Standard licence text: (BSD-3-Clause)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The same file also contains this notice, on the UTF-8 decoding function
+zueci_decode_utf8:
+
+Copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without
+limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions
+of the Software.
+
+See https://bjoern.hoehrmann.de/utf-8/decoder/dfa/ for details.
+
+
+==============================================================================
+9a. NSS 3.126: Berkeley DB 1.85 hash code (dbm)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSS 3.126 (nss/lib/dbm)
+Licence:     BSD-3-Clause (The Regents of the University of California)
+Source file: nss-3.126/nss/lib/dbm/src/hash.c
+
+Copyright (c) 1990, 1993, 1994
+ The Regents of the University of California.  All rights reserved.
+
+This code is derived from software contributed to Berkeley by
+Margo Seltzer.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. ***REMOVED*** - see
+   ftp://ftp.cs.berkeley.edu/pub/4bsd/README.Impt.License.Change
+4. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+
+==============================================================================
+9b. NSS 3.126: HACL* verified cryptography
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSS 3.126 (nss/lib/freebl/verified)
+Licence:     MIT
+Source file: nss-3.126/nss/lib/freebl/verified/Hacl_Chacha20.c
+             nss-3.126/nss/lib/freebl/verified/karamel/include/krml/internal/target.h
+
+MIT License
+
+Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
+Copyright (c) 2022-2023 HACL* Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The KaRaMeL support headers in the same directory (karamel/) carry this
+notice:
+
+Copyright (c) INRIA and Microsoft Corporation. All rights reserved.
+Licensed under the Apache 2.0 and MIT Licenses.
+
+Standard licence text: (MIT) as reproduced above in this section, from
+"Permission is hereby granted" to the end. The other licence named is the
+Apache License 2.0.
+
+
+==============================================================================
+9c. NSS 3.126: libcrux (Cryspen) ML-KEM and SHA-3 code
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSS 3.126 (nss/lib/freebl/verified)
+Licence:     MIT or Apache-2.0
+Source file: nss-3.126/nss/lib/freebl/verified/libcrux_core.c
+
+SPDX-FileCopyrightText: 2025 Cryspen Sarl <info@cryspen.com>
+
+SPDX-License-Identifier: MIT or Apache-2.0
+
+This code was generated with the following revisions:
+Charon: 667d2fc98984ff7f3df989c2367e6c1fa4a000e7
+Eurydice: 2381cbc416ef2ad0b561c362c500bc84f36b6785
+Karamel: 80f5435f2fc505973c469a4afcc8d875cddd0d8b
+F*: 71d8221589d4d438af3706d89cb653cf53e18aab
+Libcrux: 68dfed5a4a9e40277f62828471c029afed1ecdcc
+
+Standard licence text: (MIT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The alternative named in the header is the Apache License 2.0.
+
+
+==============================================================================
+9d. NSS 3.126: Kyber reference implementation (pq-crystals)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSS 3.126 (nss/lib/freebl)
+Licence:     Apache-2.0 or CC0
+Source file: nss-3.126/nss/lib/freebl/kyber-pqcrystals-ref.c
+
+SPDX-License-Identifier: Apache-2.0
+
+This file was generated from
+  https://github.com/pq-crystals/kyber/commit/e0d1c6ff
+
+Files from that repository are listed here surrounded by
+"* begin: [file] *" and "* end: [file] *" comments.
+
+The following changes have been made:
+ - include guards have been removed,
+ - include directives have been removed,
+ - "#ifdef KYBER90S" blocks have been evaluated with "KYBER90S" undefined,
+ - functions outside of kem.c have been made static.
+
+** begin: ref/LICENSE **
+Public Domain (https://creativecommons.org/share-your-work/public-domain/cc0/);
+or Apache 2.0 License (https://www.apache.org/licenses/LICENSE-2.0.html).
+
+For Keccak and AES we are using public-domain
+code from sources and by authors listed in
+comments on top of the respective files.
+** end: ref/LICENSE **
+
+** begin: ref/AUTHORS **
+Joppe Bos,
+Léo Ducas,
+Eike Kiltz,
+Tancrède Lepoint,
+Vadim Lyubashevsky,
+John Schanck,
+Peter Schwabe,
+Gregor Seiler,
+Damien Stehlé
+** end: ref/AUTHORS **
+
+The licences named are the Apache License 2.0 (SPDX: Apache-2.0) and the
+Creative Commons CC0 public domain dedication.
+
+
+==============================================================================
+10a. NSPR 4.39: dtoa floating-point conversion code
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSPR 4.39 (nspr/pr/src/misc)
+Licence:     dtoa licence (Lucent Technologies; SPDX: dtoa)
+Source file: nss-3.126/nspr/pr/src/misc/prdtoa.c
+
+The author of this software is David M. Gay.
+
+Copyright (c) 1991, 2000, 2001 by Lucent Technologies.
+
+Permission to use, copy, modify, and distribute this software for any
+purpose without fee is hereby granted, provided that this entire notice
+is included in all copies of any software which is or includes a copy
+or modification of this software and in all copies of the supporting
+documentation for such software.
+
+THIS SOFTWARE IS BEING PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED
+WARRANTY.  IN PARTICULAR, NEITHER THE AUTHOR NOR LUCENT MAKES ANY
+REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY
+OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
+
+
+==============================================================================
+10b. NSPR 4.39: inet_aton code (pr_inet_aton)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      bundled inside NSPR 4.39 (nspr/pr/src/misc)
+Licence:     BSD-3-Clause (The Regents of the University of California), a Digital
+             Equipment Corporation permission notice, and ISC
+Source file: nss-3.126/nspr/pr/src/misc/praton.c
+
+The following function pr_inet_aton is based on the BSD function inet_aton
+with some modifications. The license and copyright notices applying to this
+function appear below. Modifications are also according to the license below.
+
+Copyright (c) 1983, 1990, 1993
+   The Regents of the University of California.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+4. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+Portions Copyright (c) 1993 by Digital Equipment Corporation.
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies, and that
+the name of Digital Equipment Corporation not be used in advertising or
+publicity pertaining to distribution of the document or software without
+specific, written prior permission.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND DIGITAL EQUIPMENT CORP. DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS.   IN NO EVENT SHALL DIGITAL EQUIPMENT
+CORPORATION BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL
+DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
+PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
+ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS
+SOFTWARE.
+
+Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
+Portions Copyright (c) 1996-1999 by Internet Software Consortium.
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND ISC DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS.  IN NO EVENT SHALL ISC BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+==============================================================================
+11a. SVG presentation engine: Hammer.JS 2.0.7
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      embedded in the engine: SVG export presentation engine script
+Licence:     MIT
+Source file: collabora-online-4fc9205507bc015076ef729ea33bde5fefff8c22/engine/filter/source/svg/presentation_engine.js
+
+Hammer.JS - v2.0.7 - 2016-04-22
+http://hammerjs.github.io/
+
+Copyright (c) 2016 Jorik Tangelder;
+Licensed under the MIT license
+
+Standard licence text: (MIT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+==============================================================================
+11b. SVG presentation engine: JessyInk (parts)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      embedded in the engine: SVG export presentation engine script
+Licence:     MPL-2.0 or GPL-3.0-or-later; the MPL-2.0 option is the one relied on
+Source file: collabora-online-4fc9205507bc015076ef729ea33bde5fefff8c22/engine/filter/source/svg/presentation_engine.js
+
+@licstart
+
+The following is the license notice for the part of JavaScript code of this
+page included between the '@jessyinkstart' and the '@jessyinkend' notes.
+
+Copyright 2008-2013 Hannes Hochreiner
+
+The JavaScript code included between the start note '@jessyinkstart'
+and the end note '@jessyinkend' is subject to the terms of the Mozilla
+Public License, v. 2.0. If a copy of the MPL was not distributed with
+this file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+Alternatively, you can redistribute and/or that part of this file
+under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see http://www.gnu.org/licenses/.
+
+You can find the complete source code of the JessyInk project at:
+@source http://code.google.com/p/jessyink/
+
+@licend
+
+The above is the license notice for the part of JavaScript code of this
+page included between the '@jessyinkstart' and the '@jessyinkend' notes.
+
+
+==============================================================================
+11c. SVG presentation engine: Dojo (part of the dojox.gfx library)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      embedded in the engine: SVG export presentation engine script
+Licence:     BSD-3-Clause ("New" BSD License)
+Source file: collabora-online-4fc9205507bc015076ef729ea33bde5fefff8c22/engine/filter/source/svg/presentation_engine.js
+
+@licstart
+
+The following is the license notice for the part of JavaScript code of this
+page included between the '@dojostart' and the '@dojoend' notes.
+
+The 'New' BSD License:
+**********************
+Copyright (c) 2005-2012, The Dojo Foundation
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+  * Neither the name of the Dojo Foundation nor the names of its contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 'AS IS' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+@licend
+
+The above is the license notice for the part of JavaScript code of this
+page included between the '@dojostart' and the '@dojoend' notes.
+
+
+==============================================================================
+11d. SVG presentation engine: SVGPathSeg polyfill (The Chromium Authors)
+==============================================================================
+In:          Android engine and iOS engine
+Origin:      embedded in the engine: SVG export presentation engine script
+Licence:     BSD-3-Clause
+Source file: collabora-online-4fc9205507bc015076ef729ea33bde5fefff8c22/engine/filter/source/svg/presentation_engine.js
+
+@licstart
+
+The following is the license notice for the part of JavaScript code of this
+file included between the '@svgpathstart' and the '@svgpathend' notes.
+
+Copyright 2015 The Chromium Authors. All rights reserved.
+
+The Chromium Authors can be found at
+http://src.chromium.org/svn/trunk/src/AUTHORS
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+* Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+* Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+'AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+@licend
+
+The above is the license notice for the part of JavaScript code of this
+file included between the '@svgpathstart' and the '@svgpathend' notes.
+
+@svgpathstart
+
+ The following code is a derivative work of some part of the SVGPathSeg API.
+
+ This API is a drop-in replacement for the SVGPathSeg and SVGPathSegList APIs that were removed from
+ SVG2 (https://lists.w3.org/Archives/Public/www-svg/2015Jun/0044.html), including the latest spec
+ changes which were implemented in Firefox 43 and Chrome 46.
+
+ @source https://github.com/progers/pathseg

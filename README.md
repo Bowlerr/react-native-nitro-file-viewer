@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Version 1.0.0 release candidate 1" src="https://img.shields.io/badge/version-1.0.0--rc.1-22d3ee" />
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-34d399" /></a>
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-22d3ee" />
+  <a href="docs/THIRD_PARTY_NOTICES.md"><img alt="MIT core; bundled native engines under their own licences" src="https://img.shields.io/badge/license-MIT_core_%2B_engine_licences-34d399" /></a>
   <img alt="iOS 15.1 or newer" src="https://img.shields.io/badge/iOS-15.1%2B-0b1020" />
   <img alt="Android API 24 or newer" src="https://img.shields.io/badge/Android-API_24%2B-0b1020" />
   <img alt="React Native New Architecture" src="https://img.shields.io/badge/React_Native-New_Architecture-61dafb" />
@@ -20,15 +20,17 @@ The host app supplies a local file. The package does not pick, download,
 upload, edit, save, or redirect documents to another app.
 
 > [!IMPORTANT]
-> **Release-candidate status:** built-in PDF, text, Markdown, CSV, and TSV paths
-> are implemented on iOS and Android. Normal 1.x native integration selects the
-> pinned LibreOfficeKit runtime for Office, OpenDocument, and presentations.
-> The staged Package F binaries are historical. Matching successor runtimes,
-> a frozen RC, and exact consumer/device acceptance remain pending. Release
-> remains **HOLD** pending security, accessibility, performance, leak,
-> hostile-content, legal, and publication gates. Review
+> **Status (1.0.0):** PDF, text, Markdown, CSV, TSV, Office, OpenDocument and
+> presentation rendering are implemented on iOS and Android. Version 1.0.0 has
+> been delivered privately as an embedded package that carries the
+> LibreOffice-based engines; the engine runtimes are not published to Maven
+> Central or CocoaPods. It is **not cleared for public distribution**: the
+> public download location of the engine source is not set, no qualified
+> legal review has been recorded, and the physical-device, accessibility,
+> performance and hostile-content gates are not complete. Read the
+> [third-party notices and what an app must carry](docs/THIRD_PARTY_NOTICES.md),
 > [format support](docs/FORMAT_SUPPORT.md) and
-> [release readiness](docs/RELEASE_READINESS.md) before production adoption.
+> [release readiness](docs/RELEASE_READINESS.md) before adoption.
 
 ## Why Nitro File Viewer?
 
@@ -42,7 +44,8 @@ upload, edit, save, or redirect documents to another app.
   navigation, zoom, lifecycle events, and typed errors.
 - **New Architecture first** — implemented as a Nitro View for iOS and Android.
 - **Free and open source** — the package core is MIT licensed; native engine
-  components retain their own open-source licence obligations.
+  components retain their own open-source licence obligations, listed in
+  [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
 
 ## Screenshots
 
@@ -116,10 +119,11 @@ cd ios && pod install
 Then rebuild the iOS or Android application.
 
 > [!NOTE]
-> The last public pre-1.0 package build is engine-free. This `1.0.0-rc.1`
-> source candidate selects exact LibreOffice runtime dependencies by default;
-> they remain unpublished pending security, legal, publication, and exact-RC
-> gates. If a required native dependency cannot resolve, `pod install` or the
+> The last public pre-1.0 package build is engine-free. The `1.0.0` source
+> selects exact LibreOffice runtime dependencies by default; they remain
+> unpublished pending security, legal and publication gates. The private
+> 1.0.0 delivery carries the engines inside the package instead. If a
+> required native dependency cannot resolve, `pod install` or the
 > native build fails. `UNSUPPORTED_FORMAT` applies to an installed app without
 > an available renderer, including explicit Lite mode. See the
 > [LibreOffice engine guide](docs/LIBREOFFICE_ENGINE.md); the viewer never falls
@@ -427,15 +431,18 @@ fixture rules, and pull-request expectations.
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Migration guide](docs/MIGRATION.md)
 - [Software bill of materials](docs/SBOM.md)
+- [Third-party notices and what an app must carry](docs/THIRD_PARTY_NOTICES.md)
+- [Source that corresponds to the embedded engines](third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
 - [Native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md)
 
 ## Project status and roadmap
 
-This repository is working toward its first stable production release. The
-current priorities are publishing the staged reproducible default engine artifacts,
-closing hostile-content and network-capture evidence, completing physical
-accessibility/performance/leak matrices, and proving every release ABI and
-signed artifact. The source of truth is the
+Version 1.0.0 is a private delivery, not a public release. Still open before
+public distribution: the public source download location and the legal
+sign-off decision (see
+[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)), hostile-content
+and network-capture evidence, the physical accessibility, performance and
+leak matrices, and signed public artifacts. The source of truth is the
 [release-readiness audit](docs/RELEASE_READINESS.md), not the version badge.
 
 ## Community and support
@@ -455,8 +462,15 @@ pinned CommonMark parser is BSD-2-Clause. The Android PDF runtime is assembled
 from the MIT-licensed `bblanchon/pdfium-binaries` distribution and retains
 PDFium's BSD-3-Clause, Apache-2.0, and other permissive third-party notices
 inside the resolved AAR and Android assets. The LibreOffice/Collabora engine
-packages and their dependencies retain separate MPL/LGPL and third-party
-licence, notice, and source-availability obligations. Review the
-[licensing notes](docs/LIBREOFFICE_ENGINE.md) before distributing an engine
-build. The exact candidate evidence and unresolved sign-off fields are tracked
-in the [native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+and the libraries, fonts and data built into it keep their own licences:
+mainly the Mozilla Public License 2.0, with Mozilla Public License 1.1,
+Apache-2.0, BSD, MIT, SIL Open Font License and other permissive terms.
+Nothing that is only under the GNU GPL or LGPL ships (one open point about
+ten iOS font files is described in the notices). An app that contains the
+engines is therefore not "MIT-only": it must carry the notices and tell its
+users where the engine source can be obtained.
+[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every
+component and what an app must do. That document is an engineering record;
+no qualified legal review of this package has been recorded. The earlier
+candidate evidence and sign-off fields are in the
+[native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).

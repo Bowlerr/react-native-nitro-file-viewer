@@ -18,3 +18,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Scope of this licence: the MIT License above covers the Nitro File Viewer
+package's own code. Where a copy of this package includes the native document
+engines (the files under native/) or the files under third_party/, those are
+third-party software under their own licences, which are listed with the
+obligations of an application that contains them in
+docs/THIRD_PARTY_NOTICES.md.

@@ -66,7 +66,9 @@ Pod::Spec.new do |s|
   s.version      = package["version"]
   s.summary      = package["description"]
   s.homepage     = package["homepage"]
-  s.license      = package["license"]
+  # The package core is MIT. The embedded engines keep their own licences;
+  # LICENSE ends with a note that points to docs/THIRD_PARTY_NOTICES.md.
+  s.license      = { :type => "MIT (package core); bundled native engines under MPL-2.0 and other licences, see docs/THIRD_PARTY_NOTICES.md", :file => "LICENSE" }
   s.authors      = package["author"]
 
   s.platforms    = { :ios => min_ios_version_supported }

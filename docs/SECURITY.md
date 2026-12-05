@@ -89,7 +89,11 @@ Every source file, filename, MIME hint, embedded object, relationship, formula, 
   inert-load patch and physical offline verification remain essential
 - Explicit cancellation and native resource teardown
 - Native password prompts by default
-- No analytics, telemetry, or network dependency in the package
+- No analytics, telemetry, or network dependency in the package's own code,
+  and no network feature is enabled or reachable through the viewer API. The
+  engine libraries do contain network code that the pinned configuration
+  never starts; see
+  [Cryptography, export questions and the iOS privacy manifest](#cryptography-export-questions-and-the-ios-privacy-manifest)
 - The Android library manifest declares no Internet or network-state
   permission. The example retains Internet only in Debug for Metro; its Release
   overlay removes it, and CI inspects the final merged Release manifest
@@ -331,6 +335,64 @@ cleanup proof remains a release gate. Large-TXT and CSV/TSV parser caches contai
 plaintext, so they use application-private storage, are excluded from iOS
 backup, are deleted on close/source replacement, and have startup/explicit
 abandoned-artifact cleanup.
+
+## Cryptography, export questions and the iOS privacy manifest
+
+This section lists facts about the shipped binaries so that an app publisher
+can answer the store questions. It does not classify any app and is not
+advice that an exemption applies; each publisher answers App Store Connect's
+encryption questions and Google Play's export declarations for their own app.
+
+**Cryptography in the package.** Found in the shipped binaries on
+5 December 2026:
+
+- NSS 3.126 and NSPR 4.39 on both platforms (Android: `libnss3`, `libssl3`,
+  `libsmime3`, `libfreebl3`, `libsoftokn3`, `libnssckbi` and related
+  libraries; iOS: linked statically). NSS includes symmetric ciphers, hashes,
+  public-key algorithms and a TLS implementation. The viewer uses it to
+  decrypt password-protected documents; it makes no TLS connections.
+  `libssl3.so` cannot simply be deleted: `liblo-native-code.so` lists it as
+  a required library.
+- xmlsec with its NSS back end, and Argon2 (key derivation for encrypted
+  OpenDocument files).
+- LibreOffice's own code for encrypted Office and OpenDocument files.
+- PDFium's AES and RC4 for encrypted PDFs (in the engine on both platforms
+  and in `libpdfium.so` on Android).
+- The package's own SHA-1 and RC4 code for legacy PowerPoint decryption
+  (`cpp/`), compiled into every app that uses the package.
+
+OpenSSL is a build input of the Android engine, but no OpenSSL code was
+found in the shipped Android libraries. All of the above is used to open
+documents the user supplies with a password; the package does not encrypt
+user data or communications.
+
+**Network code in the engine.** No network feature is enabled or reachable
+through the viewer API, and remote sources are rejected before the engine is
+involved. The engine libraries nevertheless contain network code that the
+pinned configuration never starts. On iOS: libcurl, POCO Net (HTTP, FTP and
+SMTP clients and an HTTP server), the LanguageTool and translation clients,
+an OAuth2 loopback listener and the Impress remote-control service. On
+Android the engine was built without curl, POCO and the Impress remote, but
+still imports the system socket calls, and the Office worker runs with the
+host app's permissions, including `INTERNET` if the app has it. The
+device network-capture check listed under "Required before 1.0" is still
+open.
+
+**iOS privacy manifest.** Apple requires an SDK to declare the "required
+reason" API categories its code calls. The engine's static library calls
+`stat`, `fstat`, `lstat` and `fstatat` (file timestamps),
+`mach_absolute_time` (system boot time) and `statfs` (disk space). Since
+5 December 2026 the resource bundle's `PrivacyInfo.xcprivacy` declares:
+
+| Category | Reasons declared |
+| --- | --- |
+| `NSPrivacyAccessedAPICategoryFileTimestamp` | `C617.1` (files inside the app's container), `3B52.1` (files the user granted access to) |
+| `NSPrivacyAccessedAPICategorySystemBootTime` | `35F9.1` (measuring elapsed time inside the app) |
+| `NSPrivacyAccessedAPICategoryDiskSpace` | `E174.1` (checking for enough space to write files) |
+
+The package collects no data and does no tracking. Apple reports a missing
+declaration against the app, so check the privacy report Xcode generates
+for your archive. An earlier build of this package declared no categories.
 
 ## Required before 1.0
 

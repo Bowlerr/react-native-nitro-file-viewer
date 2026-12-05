@@ -45,6 +45,8 @@ recommended starting point.
 - [Fuzzing](FUZZING.md) — detector mutation/fuzz scopes and remaining engine
   coverage.
 - [SBOM](SBOM.md) — package and optional-runtime software bills of materials.
+- [Third-party notices](THIRD_PARTY_NOTICES.md) — every bundled component, its
+  licence, and what an app that contains the engines must carry and show.
 - [Native runtime legal review](LEGAL_REVIEW.md) — exact source/binary evidence,
   unresolved obligations, sign-off fields, and publication hold.
 - [Android runtime security evidence](ANDROID_RUNTIME_SECURITY_EVIDENCE.md) —

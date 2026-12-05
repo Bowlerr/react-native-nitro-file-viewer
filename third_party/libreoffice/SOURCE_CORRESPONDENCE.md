@@ -120,9 +120,9 @@ runtime was assembled (SHA-256
 `cf2d99493b57eeeb5b66b51336075ac37e3f8911d1444071356801995a00d548`
 before, `a814f6174ed5502f6ade8f1dd374a3a916419958df5418e3a40f47a1dbc86449` after).
 The substitution table of the shipped file and of `VCL.xcu` with `0018`
-applied are identical, entry for entry. The iOS build scripts do not apply
-`0018` yet: the next iOS runtime assembly must apply it, or the regenerated
-`main.xcd` loses the change.
+applied are identical, entry for entry. The shipped bundle was edited in
+place; the repository's iOS build scripts apply `0018` through
+`apply-ios-resource-patches.sh`, so a rebuilt bundle keeps the change.
 
 On 4 December 2026 Liberation Sans Narrow was also removed from the Android
 runtime and replaced by the same four Open Sans Condensed files, and the
@@ -165,17 +165,46 @@ three resulting source files, not under the name
 manifests are supplied here. The set also predates `0018`, `0019` and their
 manifests, which are likewise supplied here.
 
-A separate copy for publication was prepared on 4 December 2026,
-`nitro-file-viewer-1.0.0-corresponding-source/` (288 files). It holds the
-same pristine engine archive and the dependency archives of the components
-that ship, without Liberation Sans Narrow and CppUnit; every patch and
-manifest in this directory, including `0018`, `0019` and
+A separate set for distribution was prepared on 4 December 2026 and revised
+on 5 December 2026: `nitro-file-viewer-1.0.0-corresponding-source/`, supplied
+as one archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`. It holds
+the same pristine engine archive and the dependency archives of the
+components that ship, without Liberation Sans Narrow and CppUnit; every
+patch and manifest in this directory, including `0018`, `0019` and
 `nfv-presentation-query-source-projection.patch`; the 14 complete Simulator
 files and `ios-simulator-modified-files.patch`; the build scripts; the
-notices; and a `SHA256SUMS` file covering every other file. It is not
-recorded in `native/manifest.json` and has not been published.
+notices; and a `SHA256SUMS` file covering every other file. It does not hold
+six build inputs that the engine build downloads itself, among them the
+ANTLR 4 C++ runtime that is compiled into the engine; `BUILDING.md` in the
+set lists them with their checksums. It is not recorded in
+`native/manifest.json`.
 
-`sourceBindings.availability` records that this set exists locally only and
-that no hosted or public location is asserted. Whoever distributes an
-application built with this package must make that set obtainable and say
-where; see `docs/THIRD_PARTY_NOTICES.md`.
+`sourceBindings.availability` in `native/manifest.json` describes the older
+sealed set and asserts no hosted or public location. The download location
+of the set for distribution, and the contact for it, are stated in
+`docs/THIRD_PARTY_NOTICES.md`; that file is the one place to look. Whoever
+distributes an application built with this package must make the set
+obtainable and say where.
+
+## How the shipped libraries were produced
+
+The libraries were not all produced by one clean build, and nothing in this
+package claims they were.
+
+- iOS device library: built in October 2026 from the pinned revision with
+  the device patch series.
+- iOS Simulator library: a later build with the Simulator series and the 14
+  complete files described above.
+- Both iOS libraries were merged again on 4 December 2026 without the
+  CppUnit objects (`native/manifest.json` →
+  `sourceBindings.iosRuntimeLibraryChanges20261204`).
+- Android libraries: rebuilt on 26 November 2026 by patching two source
+  files in the October build trees and relinking, not by a clean build
+  (`sourceBindings.androidEngineRebuild`). No file-by-file comparison of
+  those build trees against the pristine archive plus patches was recorded.
+  The patch series applies cleanly to the pristine archive and reproduces
+  the four recorded post-images.
+
+The libjpeg-turbo objects report "libjpeg-turbo version 3.1.0 (build
+20230315)": the engine's build files hard-code that banner. The source used
+is libjpeg-turbo 3.1.3, as listed in `docs/THIRD_PARTY_NOTICES.md`.

@@ -2,6 +2,13 @@
 
 Last reviewed: 2026-08-23
 
+The vulnerability review in this section has not been repeated since that
+date, and the engine was rebuilt after it. Treat the findings below as a
+record of that review, not as the current state. The NSS libraries in both
+engines are debug builds (they report `NSS 3.126 (debug)`; assertions and
+the `SSLKEYLOGFILE`/`SSLTRACE` debugging switches are compiled in); an
+optimised NSS build is planned for the next engine rebuild.
+
 ## Published package boundary
 
 The core package has no npm runtime `dependencies`. React, React Native, and
@@ -14,10 +21,14 @@ from the commonmark-java project and are BSD-2-Clause licensed. Because Android 
 dependency `META-INF` resources, the exact licence from the pinned JAR is also
 shipped as
 `assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` and the
-npm package-boundary test requires that asset. The published tarball contains
+npm package-boundary test requires that asset. The public tarball contains
 the TypeScript/JavaScript wrapper, native source, engine integration tooling,
-and documentation; it does not contain the LibreOffice build tree or prebuilt
-engine artifacts.
+and documentation. The private embedded 1.0.0 archive also contains the
+prebuilt engine libraries and resources under `native/`, with the notices
+and obligations in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Neither
+contains the LibreOffice build tree. Gradle also resolves
+`androidx.recyclerview:recyclerview:1.4.0` (with its AndroidX dependencies)
+and the Kotlin standard library, both Apache-2.0.
 
 Android also pins the free
 `io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` AAR. It is

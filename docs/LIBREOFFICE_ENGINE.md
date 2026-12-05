@@ -4,6 +4,8 @@
 
 The selected Office/OpenDocument engine is Collabora Office's native tiled kit, named `COKit` at the pinned revision. Package/provider names retain LibreOffice terminology. It renders local documents without a browser UI, WebView, server or cloud conversion. The MIT viewer/adapter and the separately licensed native engine are different distribution inputs.
 
+The private embedded 1.0.0 archive carries the engine binaries and resources under `native/` and resolves nothing from Maven or CocoaPods for the engine. The paragraphs below about public Maven and CocoaPods artifacts describe the planned public route, which is not published.
+
 Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Security, legal, accessibility, lifecycle, performance, corresponding-source and publication gates remain open wherever the release register says so.
 
 ## 1.0 binary distribution staging
@@ -60,13 +62,13 @@ The runtime must retain complete filters, registries, bootstrap files, fonts, di
 
 ## Packaging boundary
 
-- Keep the viewer API, lifecycle/security policy and adapters under MIT; do not put engine source or generated engine binaries in the core npm tarball.
+- Keep the viewer API, lifecycle/security policy and adapters under MIT; do not put engine source or generated engine binaries in the core npm tarball. The private embedded archive is the exception: it carries the engine binaries under `native/`, and with them the obligations in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Match engine revision, exact COKit headers, security/compatibility/packaging patch manifests and binary attestations from `third_party/libreoffice/revision.env`. Reject ABI, revision or patch mismatch.
-- Distribute applicable MPL-2.0/LGPL and third-party licence/notice material, the exact corresponding-source access/offer, complete patches/build support, SBOMs and vulnerability report with the engine.
-- Before publication, obtain legal review of static linkage, applicable relinking/object-file or alternative licence requirements, reverse-engineering notices and any installation-information obligations. This engineering guide grants no legal or release clearance.
+- Distribute the applicable MPL-2.0, MPL-1.1 and third-party licence/notice material, the exact corresponding-source access/offer, complete patches/build support, SBOMs and vulnerability report with the engine. Nothing that is only under the LGPL or GPL ships; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) is the list.
+- Before publication, obtain legal review. Two engineering reviews of the licences (27 November and 5 December 2026) are not a legal sign-off. Relinking and object-file requirements came from LGPL-only code, which no longer ships (CppUnit was removed from the iOS libraries on 4 December 2026). This engineering guide grants no legal or release clearance.
 - Use immutable tested source/notice URLs when publishing. Until approved publication, local source packets and candidate artifacts remain private inputs, not a public availability claim.
 
-The npm installation is not a native engine source checkout. Corresponding source must include the exact pristine engine revision, all applied patches and manifests, complete build instructions/support and licence material; its build-support ZIP must retain the full historical guides at the paths below. Verify the source archive's embedded revision and the packet checksums. Missing source, notices, required relinking material or a working access mechanism is a distribution gap, not something the MIT licence of this wrapper cures. See [SBOM coverage](SBOM.md) and [dependency security](DEPENDENCY_SECURITY.md).
+The npm installation is not a native engine source checkout. The corresponding source for this version is one separate archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`: the pristine engine archive at the pinned revision, the source archives of the linked dependencies and packaged fonts, this project's patches and manifests, the build scripts under `build/`, `BUILDING.md` and the licence material. Where to get it and whom to contact are stated in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Check it against its own `SHA256SUMS`. Missing source, notices or a working way to obtain them is a distribution gap, not something the MIT licence of this wrapper cures. See [SBOM coverage](SBOM.md) and [dependency security](DEPENDENCY_SECURITY.md).
 
 ## Native architecture
 
@@ -164,4 +166,4 @@ Cover `.doc`, `.docx`, `.rtf`, `.odt`, `.xls`, `.xlsx`, `.ods`, `.ppt`, `.pptx`,
 
 ## Offline full text and source delivery
 
-The matching corresponding-source packet must include `NitroFileViewerLibreOfficeRuntime-<version>-build-support.zip`. Inside that ZIP, preserve the complete historical `docs/LIBREOFFICE_ENGINE.md` at its original path: **52,281 bytes**, SHA-256 `4d6856d875cbb3978c01b1658358dfacf20b6d29a275975a13adfe75f12201cd`. It retains full build/recovery/packaging commands, tool/storage guards, exact artifact histories and obligations condensed here. The same ZIP must make full `docs/FUZZING.md` and `docs/PERFORMANCE.md` available as described in their guides. Verify those offline files and the complete source/patch/support packet before relying on archival material; no private online link is a substitute. This draft does not assert that the companion packet has already been delivered, published or legally approved.
+The complete historical engine guide (`docs/LIBREOFFICE_ENGINE.md`, 52,281 bytes, SHA-256 `4d6856d875cbb3978c01b1658358dfacf20b6d29a275975a13adfe75f12201cd`) is a maintainer document in the repository. Earlier drafts of this guide said the corresponding-source set must contain it inside a build-support ZIP; the set prepared for 1.0.0 does not, and the licences do not require it. The build instructions that accompany the source are `BUILDING.md` and the scripts under `build/` in the corresponding-source set described under [Packaging boundary](#packaging-boundary). The same applies to the full `docs/FUZZING.md` and `docs/PERFORMANCE.md` mentioned in their guides: they are in the repository, not in the source set. This guide does not assert that the source set has been published or legally approved.
