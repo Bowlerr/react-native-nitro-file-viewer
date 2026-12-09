@@ -186,14 +186,15 @@ ships.
 
 ## Source code availability
 
-> This software includes the Nitro File Viewer document engines, which contain
-> open-source software. The source code of the components that are licensed
-> under the Mozilla Public License 2.0, the Mozilla Public License 1.1, the
-> Common Public License 1.0 or the Eclipse Public License 1.0, including the
-> modifications made to LibreOffice/Collabora Online for Nitro File Viewer, is
-> available under the terms of those licences for at least three years after
-> version 1.0.0 of Nitro File Viewer was last distributed by its publisher, at
-> no charge beyond the cost of supplying it.
+> This software includes the document engines of the
+> react-native-nitro-file-viewer package, which contain open-source software.
+> The source code of the components that are licensed under the Mozilla Public
+> License 2.0, the Mozilla Public License 1.1, the Common Public License 1.0 or
+> the Eclipse Public License 1.0, including the modifications made to
+> LibreOffice/Collabora Online for this package, is available under the terms
+> of those licences for at least three years after version 1.0.0 of
+> react-native-nitro-file-viewer was last distributed by its publisher, at no
+> charge beyond the cost of supplying it.
 >
 > Offeror: Chris Bowler
 >
@@ -207,7 +208,7 @@ ships.
 That is the text of `SOURCE-AVAILABILITY.txt`, without its heading.
 
 The source set is one file, `nitro-file-viewer-1.0.0-corresponding-source.tar`,
-1,193,496,064 bytes, SHA-256 `d3033545126511cdffef24b72165ee250d5a2d50ece534d277001cd1210f1d1a`. It is attached
+1,193,619,456 bytes, SHA-256 `76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48`. It is attached
 to the `v1.0.0` release of the repository
 `Bowlerr/react-native-nitro-file-viewer`. That repository was private when
 this package was packed: the download address works without signing in once

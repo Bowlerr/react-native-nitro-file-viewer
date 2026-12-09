@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible defect or regression in Nitro File Viewer.
+description: Report a reproducible defect or regression in react-native-nitro-file-viewer.
 labels: [bug]
 body:
   - type: markdown

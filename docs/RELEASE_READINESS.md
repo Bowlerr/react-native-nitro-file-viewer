@@ -1,4 +1,4 @@
-# Nitro File Viewer 1.0 release readiness
+# react-native-nitro-file-viewer 1.0 release readiness
 
 Status: **HOLD**
 

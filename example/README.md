@@ -1,4 +1,5 @@
-This example demonstrates passing an existing local URI to Nitro File Viewer.
+This example demonstrates passing an existing local URI to
+react-native-nitro-file-viewer.
 It deliberately contains no downloader or document picker.
 
 ## Maintainer-only Android Release benchmarks

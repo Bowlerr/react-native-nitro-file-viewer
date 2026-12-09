@@ -1,6 +1,6 @@
 # Support
 
-Nitro File Viewer is a pre-release, volunteer-maintained open-source project.
+This package is a volunteer-maintained open-source project.
 Use the channel below that best matches your request.
 
 ## Usage questions and ideas

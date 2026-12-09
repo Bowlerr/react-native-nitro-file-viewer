@@ -1,7 +1,9 @@
-# Nitro File Viewer brand assets
+# react-native-nitro-file-viewer brand assets
 
 The mark combines a document plane, a forward-motion arrow and a bounded
-viewport. It is deliberately independent of React, Microsoft Office, Adobe,
+viewport. The lockups say "File Viewer"; the package is named by its
+identifier, react-native-nitro-file-viewer, and not by a separate product name. The
+mark is deliberately independent of React, Microsoft Office, Adobe,
 LibreOffice, Apple and Android brand geometry.
 
 ## Files
@@ -32,5 +34,5 @@ Keep the clear space around the mark at least equal to one quarter of its
 width. Do not recolour individual shapes, add effects, rotate the mark, or use
 third-party product logos inside the lockup.
 
-These original project assets were created for Nitro File Viewer and are
+These original project assets were created for this package and are
 distributed under the repository's MIT License.

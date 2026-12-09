@@ -1,4 +1,4 @@
-Nitro File Viewer PDFium runtime 1.0.0-rc.1
+react-native-nitro-file-viewer PDFium runtime 1.0.0-rc.1
 PDFium 154.0.8021.0 (chromium/8021)
 
 The Android PDF runtime is assembled from the attested, unmodified
@@ -12,7 +12,7 @@ Anti-Grain Geometry, Catapult, cpu_features, fast_float, FreeType, ICU, Little
 CMS, libjpeg-turbo, OpenJPEG, libpng, libunwind, llvm-libc, simdutf, and zlib.
 
 The runtime package itself does not request Android permissions and contains
-no Java or Kotlin API. Nitro File Viewer loads its native PDFium C API from the
+no Java or Kotlin API. The package loads its native PDFium C API from the
 non-exported isolated PDF worker process.
 
 -------------------------------------------------------------------------------

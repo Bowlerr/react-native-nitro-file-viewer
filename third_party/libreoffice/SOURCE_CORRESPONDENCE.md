@@ -204,6 +204,20 @@ rebuilt on 8 December 2026.
 sample content", "Fonts" and "Dictionaries and other data";
 `native/manifest.json` is the inventory of the files as they ship.
 
+## Notice wording, 9 December 2026
+
+On 9 December 2026 the notices were reworded to name the package by its
+identifier, `react-native-nitro-file-viewer`, where they used a product name.
+Two files under `native/` changed, both in the iOS resource bundle:
+`notices/SOURCE-AVAILABILITY.txt` and
+`notices/supplemental/Supplement-additional-bundled-components-LICENSE.txt`.
+The offer, offeror, download address, contact and period are unchanged; no
+engine library, configuration file or other resource changed, and the
+vendor name in `main.xcd` above is as it was. `native/manifest.json` →
+`sourceBindings.brandingChanges20261209` lists both files with sizes and
+hashes before and after. The scripts are in the source set under
+`resource-edits/`.
+
 ## What is not in this package
 
 The patches above, applied to the pinned upstream commit, give the engine
@@ -226,7 +240,7 @@ manifests are supplied here. The set also predates `0018`, `0019` and their
 manifests, which are likewise supplied here.
 
 A separate set for distribution was prepared on 4 December 2026 and revised
-on 5 and 6 December 2026: `nitro-file-viewer-1.0.0-corresponding-source/`, supplied
+on 5, 6, 8 and 9 December 2026: `nitro-file-viewer-1.0.0-corresponding-source/`, supplied
 as one archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`. It holds
 the same pristine engine archive and the dependency archives of the
 components that ship, without Liberation Sans Narrow, CppUnit and (since

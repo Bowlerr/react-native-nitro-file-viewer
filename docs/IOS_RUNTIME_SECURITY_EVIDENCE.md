@@ -152,7 +152,7 @@ is complete, and records its byte count, packet count, and SHA-256. A malformed
 or truncated supplied capture fails the report.
 
 The PCAP is device-wide. Background packets from another process cannot be
-attributed to Nitro File Viewer, and a zero-packet capture is not by itself
+attributed to the viewer, and a zero-packet capture is not by itself
 proof that every renderer is network inert. Retain the RVI/tcpdump commands,
 interface identity, device state, packet review, and app scenario as a separate
 network-evidence record.

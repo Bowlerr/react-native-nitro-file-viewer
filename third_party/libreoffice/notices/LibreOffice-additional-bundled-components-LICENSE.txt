@@ -1,4 +1,5 @@
-Additional third-party notices for the LibreOffice/Collabora engine in Nitro File Viewer
+Additional third-party notices for the LibreOffice/Collabora engine in
+react-native-nitro-file-viewer
 
 The components below are compiled into, or embedded in, the engine libraries
 that ship in this package. Their notices are not in the licence file that the

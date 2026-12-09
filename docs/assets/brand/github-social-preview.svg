@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">Nitro File Viewer GitHub social preview</title>
-  <desc id="desc">A dark social card with the Nitro File Viewer mark and product description.</desc>
+  <title id="title">react-native-nitro-file-viewer GitHub social preview</title>
+  <desc id="desc">A dark social card with the package mark and description.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#070b16"/>
@@ -18,8 +18,8 @@
     <path d="M47 61 89 75 47 89V80H18V70h29z" fill="#34d399"/>
     <path d="M18 54h20v7H18zm0 36h20v7H18z" fill="#22d3ee"/>
   </g>
-  <text x="525" y="276" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="70" font-weight="760" letter-spacing="-2.5">Nitro File Viewer</text>
+  <text x="525" y="276" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="70" font-weight="760" letter-spacing="-2.5">File Viewer</text>
   <text x="530" y="341" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="28">Native. Offline. View-only.</text>
   <text x="531" y="402" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24">Documents · PDFs · Sheets · Slides</text>
-  <text x="531" y="456" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">React Native · iOS · Android</text>
+  <text x="531" y="456" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">react-native-nitro-file-viewer · iOS · Android</text>
 </svg>

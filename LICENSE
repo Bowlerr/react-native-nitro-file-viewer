@@ -22,8 +22,8 @@ SOFTWARE.
 
 ---
 
-Scope of this licence: the MIT License above covers the Nitro File Viewer
-package's own code. Where a copy of this package includes the native document
+Scope of this licence: the MIT License above covers the
+react-native-nitro-file-viewer package's own code. Where a copy of this package includes the native document
 engines (the files under native/) or the files under third_party/, those are
 third-party software under their own licences, which are listed with the
 obligations of an application that contains them in

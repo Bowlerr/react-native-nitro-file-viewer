@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 176" role="img" aria-labelledby="title desc">
-  <title id="title">Nitro File Viewer</title>
-  <desc id="desc">Nitro File Viewer logo for light backgrounds.</desc>
+  <title id="title">react-native-nitro-file-viewer</title>
+  <desc id="desc">react-native-nitro-file-viewer logo for light backgrounds.</desc>
   <g transform="translate(16 16)">
     <rect x="4" y="4" width="120" height="120" rx="30" fill="#0b1020"/>
     <path d="M37 22h35l23 23v62H37z" fill="#f8fafc"/>
@@ -9,6 +9,6 @@
     <path d="M47 61 89 75 47 89V80H18V70h29z" fill="#34d399"/>
     <path d="M18 54h20v7H18zm0 36h20v7H18z" fill="#22d3ee"/>
   </g>
-  <text x="174" y="86" fill="#0b1020" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="52" font-weight="750" letter-spacing="-1.5">Nitro File Viewer</text>
+  <text x="174" y="86" fill="#0b1020" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="52" font-weight="750" letter-spacing="-1.5">File Viewer</text>
   <text x="177" y="121" fill="#475569" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="650" letter-spacing="3">NATIVE · OFFLINE · VIEW-ONLY</text>
 </svg>

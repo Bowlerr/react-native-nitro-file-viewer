@@ -1,6 +1,6 @@
 # Security policy
 
-Nitro File Viewer processes complex, potentially attacker-controlled document
+The package processes complex, potentially attacker-controlled document
 formats. Responsible vulnerability reports are important to the project.
 
 ## Supported versions

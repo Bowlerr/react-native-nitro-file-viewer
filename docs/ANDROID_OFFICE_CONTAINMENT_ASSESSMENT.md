@@ -24,7 +24,7 @@ file acquired and managed by the host application. The relevant attacker can:
   formula, metadata field, password container, and renderer operation induced
   by that document;
 - attempt to crash, hang, exhaust, or exploit the native COKit process; and
-- rely on the host application having permissions that Nitro File Viewer did
+- rely on the host application having permissions that the viewer did
   not request, including `INTERNET`, media, camera, location, contacts, or
   application-specific credentials and private files.
 

@@ -10,14 +10,14 @@ release `chromium/8021`, whose PDFium source is revision
 The AAR contains only the four `libpdfium.so` binaries and their immutable
 build arguments, provenance, attestation, and complete upstream notice set. It
 has no Java/Kotlin API and requests no Android permissions. A package-owned JNI
-adapter calls the stable PDFium C API inside Nitro File Viewer's non-exported
+adapter calls the stable PDFium C API inside the package's non-exported
 isolated PDF process.
 
 The runtime intentionally replaces `io.legere:pdfiumandroid-core:2.0.3`. That
 artifact advertises Android 24 compatibility but imports `strtof_l@LIBC_O` and
 `strtod_l@LIBC_O`, which are unavailable before Android 26. The replacement is
 built with PDFium's `default_min_sdk_version = 23`, imports no `LIBC_O`-or-newer
-symbols, disables V8 and XFA, and is integrated at Nitro File Viewer's Android
+symbols, disables V8 and XFA, and is integrated at the package's Android
 24 minimum.
 
 ## Maintainer workflow

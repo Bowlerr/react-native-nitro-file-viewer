@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
-  <title id="title">Nitro File Viewer mark</title>
+  <title id="title">react-native-nitro-file-viewer mark</title>
   <desc id="desc">A document page and forward arrow contained inside a rounded square.</desc>
   <rect x="4" y="4" width="120" height="120" rx="30" fill="#0b1020"/>
   <path d="M37 22h35l23 23v62H37z" fill="#f8fafc"/>

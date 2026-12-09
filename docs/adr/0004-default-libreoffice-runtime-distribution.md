@@ -8,7 +8,7 @@
 
 ## Context
 
-Nitro File Viewer promises offline, in-app rendering for Office and
+The package promises offline, in-app rendering for Office and
 OpenDocument formats. The native providers and pinned Collabora/LibreOffice
 runtime have passed arm64 Android and iOS device matrices, but the package
 currently enables them only when a developer supplies a locally assembled

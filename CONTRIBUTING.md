@@ -1,6 +1,6 @@
-# Contributing to Nitro File Viewer
+# Contributing to react-native-nitro-file-viewer
 
-Thank you for helping improve Nitro File Viewer. Contributions to code,
+Thank you for helping improve this package. Contributions to code,
 documentation, fixtures, tests, accessibility, security hardening, and platform
 evidence are welcome.
 

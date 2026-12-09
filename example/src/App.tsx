@@ -628,7 +628,7 @@ export default function App({
     <View style={styles.screen}>
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.sourcePanel}>
-          <Text style={styles.title}>Nitro File Viewer</Text>
+          <Text style={styles.title}>File Viewer</Text>
           <Text style={styles.helper}>
             Local paths, file:// URLs, and Android content:// URLs only
           </Text>

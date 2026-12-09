@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/brand/readme-hero.svg" alt="Nitro File Viewer — offline document, spreadsheet, and presentation viewer for React Native" width="100%" />
+  <img src="docs/assets/brand/readme-hero.svg" alt="react-native-nitro-file-viewer — offline document, spreadsheet, and presentation viewer for React Native" width="100%" />
 </p>
 
 <p align="center">
@@ -11,8 +11,8 @@
   <img alt="React Native New Architecture" src="https://img.shields.io/badge/React_Native-New_Architecture-61dafb" />
 </p>
 
-**Nitro File Viewer** is a free, open-source, offline-first document viewer for
-React Native. It renders PDFs, text, Markdown, spreadsheets, presentations,
+**`react-native-nitro-file-viewer`** is a free, open-source, offline-first document viewer
+for React Native. It renders PDFs, text, Markdown, spreadsheets, presentations,
 Word-family files, OpenDocument files, and password-protected documents inside
 your app through a Nitro View.
 
@@ -33,7 +33,7 @@ upload, edit, save, or redirect documents to another app.
 > [format support](docs/FORMAT_SUPPORT.md) and
 > [release readiness](docs/RELEASE_READINESS.md) before adoption.
 
-## Why Nitro File Viewer?
+## Why this package?
 
 - **Offline by design** — remote HTTP and HTTPS sources are rejected.
 - **In-app and read-only** — no external viewer hand-off and no editing surface.
@@ -163,7 +163,7 @@ cannot fail first.
 ## Quick start
 
 Your file provider, picker, download manager, encrypted store, or attachment
-package obtains the file. Pass Nitro File Viewer an existing local URI and keep
+package obtains the file. Pass the viewer an existing local URI and keep
 that file available while the viewer is mounted.
 
 ```tsx
@@ -322,7 +322,7 @@ URI for the host to validate and handle.
 
 ## Security and privacy model
 
-Nitro File Viewer is designed for local, read-only viewing, not as a complete
+The package is designed for local, read-only viewing, not as a complete
 sandbox for hostile files.
 
 - The package's own code has no downloader, uploader, analytics client or

@@ -1,4 +1,4 @@
-# Nitro File Viewer documentation
+# react-native-nitro-file-viewer documentation
 
 This index separates consumer API guidance, platform integration, architecture,
 security evidence, and release status. The root [README](../README.md) is the

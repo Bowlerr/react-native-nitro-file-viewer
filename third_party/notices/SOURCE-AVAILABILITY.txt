@@ -1,13 +1,14 @@
 Source code availability
 
-This software includes the Nitro File Viewer document engines, which contain
-open-source software. The source code of the components that are licensed
-under the Mozilla Public License 2.0, the Mozilla Public License 1.1, the
-Common Public License 1.0 or the Eclipse Public License 1.0, including the
-modifications made to LibreOffice/Collabora Online for Nitro File Viewer, is
-available under the terms of those licences for at least three years after
-version 1.0.0 of Nitro File Viewer was last distributed by its publisher, at
-no charge beyond the cost of supplying it.
+This software includes the document engines of the
+react-native-nitro-file-viewer package, which contain open-source software.
+The source code of the components that are licensed under the Mozilla Public
+License 2.0, the Mozilla Public License 1.1, the Common Public License 1.0 or
+the Eclipse Public License 1.0, including the modifications made to
+LibreOffice/Collabora Online for this package, is available under the terms
+of those licences for at least three years after version 1.0.0 of
+react-native-nitro-file-viewer was last distributed by its publisher, at no
+charge beyond the cost of supplying it.
 
 Offeror: Chris Bowler
 
