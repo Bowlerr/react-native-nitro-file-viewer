@@ -296,7 +296,7 @@ test('shared setup explicitly activates and installs the pinned package manager'
     'immutable installation must run after both cache hits and misses'
   );
   assert.match(read('package.json'), /"packageManager": "yarn@4\.11\.0"/u);
-  assert.match(read('.nvmrc'), /^v24\.13\.0\n?$/u);
+  assert.match(read('.nvmrc'), /^v24\.22\.3\n?$/u);
   assert.match(
     source,
     /- name: Install Linux repository tools\n {6}if: runner\.os == 'Linux'[\s\S]*?command -v rg[\s\S]*?sudo apt-get install --yes --no-install-recommends ripgrep/u

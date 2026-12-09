@@ -1,5 +1,16 @@
 # 1.0 native runtime legal-review packet
 
+> **Historical record.** This packet was prepared in August and September
+> 2026 for a qualified legal review that was never done. On 6 December 2026
+> the owner decided to release 1.0.0 without one; the 1.0.0 archive is
+> attached to the repository's `v1.0.0` release. The hold below describes
+> the packet as it stood before that decision. It is no longer in force,
+> and it is kept because the handoff tooling checks for it. The hashes and
+> paths below belong to the earlier candidates and do not describe the
+> 1.0.0 archive. For what was released and where the engine source is, read
+> [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
+> [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
 Status: **release hold — legal sign-off has not been obtained**
 
 This is the engineering evidence packet for review of the free
