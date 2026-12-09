@@ -441,7 +441,6 @@ fixture rules, and pull-request expectations.
 - [Software bill of materials](docs/SBOM.md)
 - [Third-party notices and what an app must carry](docs/THIRD_PARTY_NOTICES.md)
 - [Source that corresponds to the embedded engines](third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
-- [Native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md)
 
 ## Project status and roadmap
 
@@ -482,9 +481,7 @@ users where the engine source can be obtained.
 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every
 component and what an app must do. That document is an engineering record.
 No qualified legal review of this package was done; the owner decided on
-6 December 2026 to release it without one. The earlier candidate evidence
-and sign-off fields are in the
-[native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+6 December 2026 to release it without one.
 
 The engine is a modified build of the Collabora Online / LibreOffice core.
 LibreOffice, The Document Foundation and Collabora are names and marks of

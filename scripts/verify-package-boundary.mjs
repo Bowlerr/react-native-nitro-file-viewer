@@ -122,7 +122,6 @@ export const REQUIRED_FILES = [
   'docs/FUZZING.md',
   'docs/IOS_WATCHDOG.md',
   'docs/IOS_RUNTIME_SECURITY_EVIDENCE.md',
-  'docs/RELEASE_NOTES_1.0.0_RC1.md',
   'docs/RENDERING_FIDELITY.md',
   'docs/SBOM.md',
   'docs/adr/0002-android-office-process-boundary.md',

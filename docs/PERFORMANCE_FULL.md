@@ -179,7 +179,7 @@ run publication gates.
 
 ## Historical diagnostics
 
-The [release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/RELEASE_REPORT.md#archived-performance-diagnostics)
+The [release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md#archived-performance-diagnostics)
 preserves the August 11 emulator, August 13 physical-device, and August 14
 React/Perfetto measurements. They are historical diagnostics, not current
 release-budget passes; all acceptance criteria above remain required.

@@ -10,7 +10,7 @@ large native engine build and a package-specific adapter.
 Native candidates are staged locally, not published or production-approved.
 Current artifact identities and installation constraints follow. Superseded
 build and device history is preserved in the repository-only
-[release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/RELEASE_REPORT.md#historical-engine-integration-record).
+[release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md#historical-engine-integration-record).
 Historical passes do not qualify a different native identity or package RC.
 Distribution, legal, security, accessibility, performance and lifecycle gates
 remain governed by the repository's release-readiness register.
@@ -74,7 +74,7 @@ corepack yarn package:libreoffice-maven-central \
 ```
 
 Exact approval-gated upload, status, publish, CocoaPods, npm, GitHub Release,
-and tag commands are retained in the repository-only `docs/RELEASE_REPORT.md`.
+and tag commands are retained in `docs/RELEASE_REPORT.md` at the `v1.0.0` tag.
 
 The iOS packager merges the verified static engine inputs into one device
 library and creates the XCFramework and namespaced resource bundle. An optional
@@ -163,7 +163,7 @@ open-source licences. This document is an engineering policy, not legal advice;
 binary distribution needs licence review. The exact candidate inventory,
 corresponding-source archive, linkage facts, unresolved questions, and release
 hold are recorded in
-[the 1.0 legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+[the 1.0 legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/LEGAL_REVIEW.md).
 
 ## Native architecture
 

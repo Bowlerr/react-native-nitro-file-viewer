@@ -10,13 +10,13 @@ Last gate-state reconciliation: 2026-09-21 (F physical iOS matrix: 11/11 groups 
 
 Current-source host verification was reconciled on 2026-10-03 after the Writer/ODS
 corrections, changed-runtime matrix and one full verification in
-[`RELEASE_REPORT.md`](RELEASE_REPORT.md); it changes no gate state. The uncommitted
+[`RELEASE_REPORT.md`](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md); it changes no gate state. The uncommitted
 successor source is not frozen Package F or exact-RC mobile runtime proof.
 
 This is the authoritative 42-gate checklist. Detailed logs, raw captures,
 historical inventories, and immutable candidate manifests remain under the
 ignored `.artifacts/` tree. The current-candidate summary is in
-[`RELEASE_REPORT.md`](RELEASE_REPORT.md). Historical Candidate P and Candidate
+[`RELEASE_REPORT.md`](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md). Historical Candidate P and Candidate
 K evidence remains immutable; neither candidate is relabelled as the fresh
 r27b runtime.
 
@@ -385,7 +385,7 @@ remain unchanged. Evidence: `.artifacts/native-owner-counters-20260921-a`.
 | CI-03    | Binary integrity automation                    | PARTIAL | Exact-F Yarn/RN 0.82 Android passes 354-file binding, actual APK/AAB offline manifests, fixture-name exclusion, R8/JNI, APK ZIP and 64-bit ELF LOAD alignment, strict r27b C++ and unsigned-output checks; seal 140c38ff… independently replays. Exact-F iOS build-only and 40-fixture physical seals pass. Historical E consumer/device proofs and Manifest AC retain E scope. Remaining exact-F consumers and broader device matrices, controlled frozen-runtime reproduction, approved signatures and public resolution remain.                                                                                                                                                                                                                                                                                                                              |
 | RC-01    | Exact `1.0.0-rc.1` artifacts                   | PARTIAL | F npm 0168f05c… and SBOM 4e480f2c… are frozen. Exact-F Yarn/RN 0.82 Android seal 140c38ff… binds consumer, APK/AAB, native/Maven and source/provenance inputs; npm/RN 0.87 iOS build-only and physical 40-fixture seals add F evidence. Final consolidated F release acceptance, remaining consumers and broader affected device matrices remain pending. Historical E HOLD Manifest AD 46fa3d84… and immutable predecessors retain their scope. Complete security/performance coverage, public resolution, controlled reproduction, approvals and signatures remain.                                                                                                                                                                                                                                                                                           |
 | RC-02    | Size ceilings                                  | PARTIAL | Package F's one recorded pack contains 354 files at 524,084 bytes, 204 bytes below the unchanged 512 KiB ceiling. Independent F pack reproducibility is not claimed. E's 523,975-byte reproducible local/Ubuntu pack remains historical. Detached-signed release-owner acceptance is absent; other artifact ceilings retain their separately scoped evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| RC-03    | Publication commands and release report        | PARTIAL | [`RELEASE_REPORT.md`](RELEASE_REPORT.md) retains guarded commands, current frozen F identities and its exact Yarn/RN 0.82 Android build-only seal, plus separately scoped historical candidates. Exact-F source CI is blocked before steps by billing/spending limits. Legal/release/signing/publication approval, controlled native reproduction, public resolution and all remaining gates are absent.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| RC-03    | Publication commands and release report        | PARTIAL | [`RELEASE_REPORT.md`](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md) retains guarded commands, current frozen F identities and its exact Yarn/RN 0.82 Android build-only seal, plus separately scoped historical candidates. Exact-F source CI is blocked before steps by billing/spending limits. Legal/release/signing/publication approval, controlled native reproduction, public resolution and all remaining gates are absent.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Current blockers
 
@@ -406,7 +406,7 @@ remain unchanged. Evidence: `.artifacts/native-owner-counters-20260921-a`.
   attribution remain open. Separate instrumented ownership diagnostics are
   not release acceptance evidence.
   See the retained-memory limitation in
-  [`RELEASE_REPORT.md`](RELEASE_REPORT.md#remaining-release-blockers) and the
+  [`RELEASE_REPORT.md`](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md#remaining-release-blockers) and the
   primary checkpoint for sealed evidence and current recovery status. PERF-02
   and LIFE-01 remain PARTIAL; no frozen package/native identity has changed.
 - exact Package E run F has 55 final passes but two unexplained DOCX launch

@@ -47,8 +47,6 @@ recommended starting point.
 - [SBOM](SBOM.md) — package and optional-runtime software bills of materials.
 - [Third-party notices](THIRD_PARTY_NOTICES.md) — every bundled component, its
   licence, and what an app that contains the engines must carry and show.
-- [Native runtime legal review](LEGAL_REVIEW.md) — exact source/binary evidence,
-  unresolved obligations, sign-off fields, and publication hold.
 - [Android runtime security evidence](ANDROID_RUNTIME_SECURITY_EVIDENCE.md) —
   process, network, log, crash, and package observations.
 - [iOS runtime security evidence](IOS_RUNTIME_SECURITY_EVIDENCE.md) — physical-
@@ -60,10 +58,6 @@ recommended starting point.
 
 - [Release readiness](RELEASE_READINESS.md) — current gates and production
   claim boundary.
-- [1.0 release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/HEAD/docs/RELEASE_REPORT.md) — repository-only artifact inventory, retained
-  evidence, release holds, and approval-gated publication commands.
-- [1.0.0-rc.1 draft release notes](RELEASE_NOTES_1.0.0_RC1.md) — proposed
-  candidate announcement with an explicit hold until all gates pass.
 - [SDK comparison](SDK_COMPARISON.md) — renderer alternatives and trade-offs.
 - [ADR 0001: rendering engine](adr/0001-rendering-engine.md)
 - [ADR 0002: Android Office process boundary](adr/0002-android-office-process-boundary.md)
