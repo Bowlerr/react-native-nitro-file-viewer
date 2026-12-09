@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/brand/readme-hero.svg" alt="Nitro File Viewer — secure, offline document viewing for React Native" width="100%" />
+  <img src="docs/assets/brand/readme-hero.svg" alt="Nitro File Viewer — offline document, spreadsheet, and presentation viewer for React Native" width="100%" />
 </p>
 
 <p align="center">
@@ -21,13 +21,14 @@ upload, edit, save, or redirect documents to another app.
 
 > [!IMPORTANT]
 > **Status (1.0.0):** PDF, text, Markdown, CSV, TSV, Office, OpenDocument and
-> presentation rendering are implemented on iOS and Android. Version 1.0.0 has
-> been delivered privately as an embedded package that carries the
-> LibreOffice-based engines; the engine runtimes are not published to Maven
-> Central or CocoaPods. It is **not cleared for public distribution**: the
-> public download location of the engine source is not set, no qualified
-> legal review has been recorded, and the physical-device, accessibility,
-> performance and hostile-content gates are not complete. Read the
+> presentation rendering are implemented on iOS and Android. Version 1.0.0 is
+> packaged as a release archive (`.tgz`) that carries the LibreOffice-based
+> engines, for the repository's releases and not for the npm registry; the
+> engine runtimes are not published to Maven Central or CocoaPods. No
+> qualified legal review of the package was done; the owner decided on
+> 6 December 2026 to release it without one. The physical-device,
+> accessibility, performance and hostile-content checks are not complete.
+> Read the
 > [third-party notices and what an app must carry](docs/THIRD_PARTY_NOTICES.md),
 > [format support](docs/FORMAT_SUPPORT.md) and
 > [release readiness](docs/RELEASE_READINESS.md) before adoption.
@@ -102,12 +103,12 @@ scope.
 - iOS 15.1 or newer
 - Android API 24 or newer
 - A `react-native-nitro-modules` version matching the viewer package's declared peer requirement.
-  The private `embedded-v1` release candidate requires exactly `0.37.1`.
+  The 1.0.0 `embedded-v1` archive requires exactly `0.37.1`.
 - A native rebuild after installation; Nitro modules do not run in Expo Go
 
 The historical repository-validation baseline was React Native 0.87.0,
-React 19.2.8, and Nitro Modules 0.36.5. It does not change the private
-package's exact Nitro peer requirement.
+React 19.2.8, and Nitro Modules 0.36.5. It does not change the 1.0.0
+archive's exact Nitro peer requirement.
 
 ## Installation
 
@@ -120,9 +121,10 @@ Then rebuild the iOS or Android application.
 
 > [!NOTE]
 > The last public pre-1.0 package build is engine-free. The `1.0.0` source
-> selects exact LibreOffice runtime dependencies by default; they remain
-> unpublished pending security, legal and publication gates. The private
-> 1.0.0 delivery carries the engines inside the package instead. If a
+> selects exact LibreOffice runtime dependencies by default; they are not
+> published to Maven Central or CocoaPods. The 1.0.0 release archive carries
+> the engines inside the package instead; it is installed from the archive
+> file (`.tgz`), not from the npm registry. If a
 > required native dependency cannot resolve, `pod install` or the
 > native build fails. `UNSUPPORTED_FORMAT` applies to an installed app without
 > an available renderer, including explicit Lite mode. See the
@@ -323,8 +325,11 @@ URI for the host to validate and handle.
 Nitro File Viewer is designed for local, read-only viewing, not as a complete
 sandbox for hostile files.
 
-- No downloader, uploader, analytics client, or cloud conversion path is in
-  the package.
+- The package's own code has no downloader, uploader, analytics client or
+  cloud conversion path, and no network feature is enabled or reachable
+  through the viewer API. The engine libraries do contain network code that
+  the pinned configuration never starts; see
+  [Cryptography, export questions and the iOS privacy manifest](docs/SECURITY.md#cryptography-export-questions-and-the-ios-privacy-manifest).
 - Remote source URLs are rejected and external document links are inert by
   default.
 - Source, hint, password, query, navigation, parser, allocation, and cache
@@ -338,7 +343,7 @@ sandbox for hostile files.
   owned, and removed on close or explicit cleanup.
 - Macros, scripts, external document updates, and network hosts are disabled in
   the pinned engine configuration; physical hostile-content proof
-  remains a release gate.
+  is still open.
 
 Read the [threat model and controls](docs/SECURITY.md),
 [known limitations](docs/KNOWN_LIMITATIONS.md), and
@@ -355,9 +360,12 @@ load snapshot.
 
 The project maintains deterministic performance budgets and physical Android
 baseline evidence, but device-specific peak-memory, iOS performance, broad leak,
-and hostile-content measurements remain pre-1.0 gates. See
+and hostile-content measurements are still open. See
 [performance](docs/PERFORMANCE.md) and [accessibility](docs/ACCESSIBILITY.md) for
 the measured evidence and outstanding assistive-technology matrix.
+The Office and PDF viewing surfaces have not been verified with assistive
+technology on physical devices. An app that has to meet an accessibility
+standard should test those surfaces itself.
 
 ## Errors and recovery
 
@@ -437,13 +445,16 @@ fixture rules, and pull-request expectations.
 
 ## Project status and roadmap
 
-Version 1.0.0 is a private delivery, not a public release. Still open before
-public distribution: the public source download location and the legal
-sign-off decision (see
-[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)), hostile-content
-and network-capture evidence, the physical accessibility, performance and
-leak matrices, and signed public artifacts. The source of truth is the
-[release-readiness audit](docs/RELEASE_READINESS.md), not the version badge.
+Version 1.0.0 is packaged as a release archive with the engines embedded,
+for the repository's releases and not for the npm registry. No qualified
+legal review was done; the owner decided on 6 December 2026 to release
+without one. Where the engine source can be downloaded is stated in
+[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md); that address
+works without signing in only once the repository is public. Still open:
+hostile-content and network-capture evidence, the physical accessibility,
+performance and leak matrices, and signed artifacts. The source of truth is
+the [release-readiness audit](docs/RELEASE_READINESS.md), not the version
+badge.
 
 ## Community and support
 
@@ -465,12 +476,23 @@ inside the resolved AAR and Android assets. The LibreOffice/Collabora engine
 and the libraries, fonts and data built into it keep their own licences:
 mainly the Mozilla Public License 2.0, with Mozilla Public License 1.1,
 Apache-2.0, BSD, MIT, SIL Open Font License and other permissive terms.
-Nothing that is only under the GNU GPL or LGPL ships (one open point about
-ten iOS font files is described in the notices). An app that contains the
+Nothing that is only under the GNU GPL or LGPL ships. An app that contains the
 engines is therefore not "MIT-only": it must carry the notices and tell its
 users where the engine source can be obtained.
 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every
-component and what an app must do. That document is an engineering record;
-no qualified legal review of this package has been recorded. The earlier
-candidate evidence and sign-off fields are in the
+component and what an app must do. That document is an engineering record.
+No qualified legal review of this package was done; the owner decided on
+6 December 2026 to release it without one. The earlier candidate evidence
+and sign-off fields are in the
 [native runtime legal-review packet](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/docs/LEGAL_REVIEW.md).
+
+The engine is a modified build of the Collabora Online / LibreOffice core.
+LibreOffice, The Document Foundation and Collabora are names and marks of
+their respective owners; this package is not affiliated with, endorsed by or
+supported by them.
+
+"Nitro" in the package name refers to Nitro Modules, the framework for React
+Native by Margelo that the package is built on. The package is not
+affiliated with, endorsed by or connected to Nitro Software, the publisher
+of the Nitro PDF products, or Margelo. NITRO is a trademark of its owner in
+the field of PDF software.

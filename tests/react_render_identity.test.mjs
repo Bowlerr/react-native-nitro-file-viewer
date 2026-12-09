@@ -34,24 +34,28 @@ test('Nitro event wrappers dispatch only to the latest committed handler', () =>
     forwardedRef
   );
   harness.commit();
-  first.props.onReady.f('first-commit');
+  first.props.onProgress.f('first-commit');
 
   const second = harness.render(
     NitroFileViewer.render,
     viewerProps(secondHandler),
     forwardedRef
   );
-  assert.equal(second.props.onReady, first.props.onReady);
-  second.props.onReady.f('before-second-commit');
+  assert.equal(second.props.onProgress, first.props.onProgress);
+  second.props.onProgress.f('before-second-commit');
   harness.commit();
-  second.props.onReady.f('second-commit');
+  second.props.onProgress.f('second-commit');
 
   const absent = harness.render(
     NitroFileViewer.render,
     viewerProps(undefined),
     forwardedRef
   );
-  assert.equal(absent.props.onReady, undefined);
+  assert.equal(absent.props.onProgress, undefined);
+  // onReady is always registered: the viewer needs it to release a zoom
+  // change held until the session is ready, whether or not the app listens.
+  assert.equal(absent.props.onReady, first.props.onReady);
+  assert.notEqual(absent.props.onReady, undefined);
   harness.commit();
 
   const third = harness.render(
@@ -59,10 +63,10 @@ test('Nitro event wrappers dispatch only to the latest committed handler', () =>
     viewerProps(thirdHandler),
     forwardedRef
   );
-  assert.notEqual(third.props.onReady, first.props.onReady);
-  third.props.onReady.f('before-third-commit');
+  assert.notEqual(third.props.onProgress, first.props.onProgress);
+  third.props.onProgress.f('before-third-commit');
   harness.commit();
-  third.props.onReady.f('third-commit');
+  third.props.onProgress.f('third-commit');
 
   assert.deepEqual(calls, [
     ['first', 'first-commit'],
@@ -71,16 +75,18 @@ test('Nitro event wrappers dispatch only to the latest committed handler', () =>
     ['third', 'third-commit'],
   ]);
   assert.equal(
-    wrappedCallbacks.filter((wrapped) => wrapped === first.props.onReady)
+    wrappedCallbacks.filter((wrapped) => wrapped === first.props.onProgress)
       .length,
     1
   );
 });
 
-function viewerProps(onReady) {
+// onProgress is forwarded as given; onReady and onLoadStart are wrapped by the
+// viewer itself, so they cannot show the absent-handler identity.
+function viewerProps(onProgress) {
   return {
     source: { uri: 'file:///tmp/render-identity.docx' },
-    onReady,
+    onProgress,
   };
 }
 

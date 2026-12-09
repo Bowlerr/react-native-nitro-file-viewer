@@ -50,17 +50,23 @@ test('PDF outer document container protects bottom chrome while keeping its page
   );
 
   assert.match(documentView, /orientation = LinearLayout\.VERTICAL/u);
+  // The page list shares a weighted frame with the in-place outline panel; one
+  // bottom bar (thumbnails and the outline toggle) sits below it.
   assert.match(
     documentView,
-    /addView\(list, LinearLayout\.LayoutParams\(\s*LinearLayout\.LayoutParams\.MATCH_PARENT,\s*0,\s*1f\s*\)\)/u
+    /addView\(\s*FrameLayout\(context\)\.apply \{\s*addView\(\s*list,\s*FrameLayout\.LayoutParams\(\s*FrameLayout\.LayoutParams\.MATCH_PARENT,\s*FrameLayout\.LayoutParams\.MATCH_PARENT\s*\)\s*\)[\s\S]*?\},\s*LinearLayout\.LayoutParams\(LinearLayout\.LayoutParams\.MATCH_PARENT, 0, 1f\)\s*\)/u
+  );
+  assert.match(
+    showPdf,
+    /val chrome = LinearLayout\(context\)\.apply \{[\s\S]*?thumbnailList,/u
   );
   assert.match(
     documentView,
-    /addView\(thumbnailList, LinearLayout\.LayoutParams\(\s*LinearLayout\.LayoutParams\.MATCH_PARENT,\s*if \(backend\.pageCount > 1\) \(80 \* density\)\.toInt\(\) else 0\s*\)\)/u
+    /addView\(chrome, LinearLayout\.LayoutParams\(\s*LinearLayout\.LayoutParams\.MATCH_PARENT,\s*if \(showsThumbnails \|\| outlinePanel != null\) \(76 \* density\)\.toInt\(\) else 0\s*\)\)/u
   );
   assert.match(
     documentView,
-    /addView\(thumbnailList,[\s\S]*\n        protectBottomChromeFromSystemBars\(\)\n      \}\s*$/u,
+    /addView\(chrome,[\s\S]*\n        protectBottomChromeFromSystemBars\(\)\n      \}\s*$/u,
     'The outer PDF container must install inset protection after its children.'
   );
   assert.equal(

@@ -56,7 +56,9 @@ the Maven provenance has SHA-256
 `9a4ce667c58ccdf9f4b0a00ece4588f0641fc02e3bd62895e86585b3628ed37d`.
 Both local Maven stagings are byte-identical and bind NDK r27b, compatibility
 identity `2dfb255c…`, and packaging identity `5b7d223a…`. They are unsigned and
-unpublished and do not establish public dependency resolution.
+unpublished and do not establish public dependency resolution. The Android
+libraries in the 1.0.0 archive record a later compatibility identity,
+`9e8954bf…`; see `third_party/libreoffice/README.md`.
 
 ## Native engine release gate
 

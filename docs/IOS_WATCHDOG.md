@@ -37,9 +37,10 @@ Such a call can retain one worker and framework-owned memory until it returns.
 Two simultaneously wedged calls can occupy both load slots, causing later
 loads to time out while queued.
 
-The package must remain pre-1.0 until hostile-input tests, physical-device
-memory/leak measurements, and an app-extension or other viable killable process
-boundary assessment are complete. Host applications should treat
+The owner decided on 6 December 2026 to release version 1.0.0 with
+hostile-input tests, physical-device memory/leak measurements, and an
+app-extension or other viable killable process boundary assessment still
+open. Host applications should treat
 `PARSING_TIMEOUT` as a failed document, avoid automatically reopening the same
 source, and may choose to recreate the containing screen or application
 process according to their risk model.

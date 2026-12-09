@@ -105,7 +105,17 @@ test('provider publishes actual names before events, keeps indexed navigation an
   assert.match(provider, /guard \(0\.\.<partCount\)\.contains\(index\)/u);
   assert.match(
     provider,
-    /guard let self, !self.closed, self\.documentOperations\.isCurrentPartTransition\(generation\)/u
+    /guard let self, self\.documentOperations\.isCurrentPartTransition\(generation\)/u
+  );
+  // Closure is folded into the coordinator: close cancels tiles, and a
+  // cancelled coordinator rejects every part-transition generation.
+  assert.match(provider, /closed = true\s+documentOperations\.cancelTiles\(\)/u);
+  assert.match(
+    readFileSync(
+      join(root, 'ios/NitroLibreOfficeTiledDocumentView.swift'),
+      'utf8'
+    ),
+    /func isCurrentPartTransition\(_ generation: Int\) -> Bool \{\s+guard isLoadCurrent\(\) else \{ return false \}[\s\S]{0,120}return !tilesCancelled && partTransition == generation/u
   );
   assert.match(provider, /executeDocumentOperation \{ \[weak self\] in/u);
   assert.match(

@@ -60,6 +60,10 @@ func shouldAnimateNativeDocumentNavigation(reduceMotionEnabled: Bool) -> Bool {
   !reduceMotionEnabled
 }
 final class HostTileLayer { func setNeedsDisplay() {} }
+// Display-only doubles for the transition cover the production layout consults.
+class HostCover {}
+struct HostImage { let size: CGSize }
+final class UIImageView: HostCover { var image: HostImage? }
 final class HostTileCanvas {
   var bounds = CGRect.zero
   var center = CGPoint.zero
@@ -76,6 +80,7 @@ final class HostTileCanvas {
   }
   func update(part: Int, info: NFVLibreOfficeDocumentInfo) {}
   func purge() {}
+  func setNeedsLayout() {}
   func convert(_ point: CGPoint, from view: CanvasLayoutHarness) -> CGPoint {
     CGPoint(x: (point.x - frame.minX) / scale, y: (point.y - frame.minY) / scale)
   }
@@ -124,6 +129,14 @@ final class CanvasLayoutHarness: HostScrollView {
   func textSelectionSourceRect() -> CGRect? {${body('private func textSelectionSourceRect()')}}
   func layoutIfNeeded() { layoutSubviews() }
   func setNeedsLayout() {}
+  // The host is always the current load and has no snapshot cover, kept-tile
+  // scale or zoom placeholder: those are display chrome, not geometry.
+  var isCurrentLoad: Bool { true }
+  var transitionCover: HostCover?
+  func prepareTransitionCover(keepingViewport: Bool) {}
+  func endTransitionCover() { transitionCover = nil }
+  func updateKeptTileScale() {}
+  func installZoomPlaceholder() {}
   func setContentOffset(_ offset: CGPoint, animated: Bool) { contentOffset = offset }
   func setZoomScale(_ scale: CGFloat, animated: Bool) { zoomScale = scale }
 }
@@ -216,7 +229,7 @@ test('native tile, overlay and interaction paths share document geometry', () =>
   assert.match(view, /geometry\.twipsRect\(fromCanvas: rect\)/u);
   assert.equal(
     (view.match(/geometry\.canvasRect\(fromTwips:/gu) ?? []).length,
-    3
+    4
   );
   assert.equal(
     (view.match(/canvasGeometry\.twipsPoint\(fromCanvas: location\)/gu) ?? [])

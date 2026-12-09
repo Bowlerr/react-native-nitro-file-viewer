@@ -5,7 +5,8 @@ formats. Responsible vulnerability reports are important to the project.
 
 ## Supported versions
 
-Version 1.0.0 is a private delivery; there is no public stable release.
+Version 1.0.0 is packaged as a release archive for the repository's
+releases; it is not published to the npm registry.
 Security fixes are developed against the current `main` branch and will be
 included in the next version. Older snapshots and locally modified optional
 engine builds are not maintained as separate security branches.

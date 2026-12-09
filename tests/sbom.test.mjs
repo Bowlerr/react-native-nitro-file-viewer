@@ -75,6 +75,7 @@ test('core SBOM binds the npm artifact and every runtime integration', () => {
   assert.deepEqual(bom.components.map((component) => component.name).sort(), [
     'NitroFileViewerLibreOfficeRuntime',
     'commonmark',
+    'commonmark-ext-gfm-tables',
     'nitro-file-viewer-libreoffice-runtime',
     'nitro-file-viewer-pdfium-runtime',
     'online',
@@ -87,6 +88,14 @@ test('core SBOM binds the npm artifact and every runtime integration', () => {
   );
   assert.equal(commonmark.purl, 'pkg:maven/org.commonmark/commonmark@0.29.0');
   assert.equal(commonmark.licenses[0].license.id, 'BSD-2-Clause');
+  const commonmarkTables = bom.components.find(
+    (component) => component.name === 'commonmark-ext-gfm-tables'
+  );
+  assert.equal(
+    commonmarkTables.purl,
+    'pkg:maven/org.commonmark/commonmark-ext-gfm-tables@0.29.0'
+  );
+  assert.equal(commonmarkTables.licenses[0].license.id, 'BSD-2-Clause');
   const pdfium = bom.components.find(
     (component) => component.name === 'nitro-file-viewer-pdfium-runtime'
   );
@@ -176,7 +185,7 @@ test('core SBOM binds the npm artifact and every runtime integration', () => {
       (property) => property.value === runtimeArtifactPin.IOS_PROVENANCE_SHA256
     )
   );
-  assert.equal(bom.dependencies[0].dependsOn.length, 8);
+  assert.equal(bom.dependencies[0].dependsOn.length, 9);
 });
 
 test('core SBOM rejects an unbound artifact digest or incomplete engine pin', () => {

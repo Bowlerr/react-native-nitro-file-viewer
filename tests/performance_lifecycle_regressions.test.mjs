@@ -49,9 +49,14 @@ test('iOS Office event callbacks weakly identify their session', () => {
     viewer.indexOf('session.setEventHandlers(NitroRendererSessionEvents('),
     viewer.indexOf('container.show(session.view)')
   );
+  // Seven session event handlers plus the zoom-change listener set beside them.
+  assert.match(
+    handlers,
+    /setZoomChangeListener \{ \[weak self, weak session\] _ in/u
+  );
   assert.equal(
     (handlers.match(/\[weak self, weak session\]/gu) ?? []).length,
-    7
+    8
   );
 });
 

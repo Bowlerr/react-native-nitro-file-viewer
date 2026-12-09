@@ -204,7 +204,7 @@ if (!baseline)
         startup.indexOf('result.session.goToWorksheet(worksheet.toString())')
     );
     const reset = view.slice(
-      view.indexOf('  private fun resetTiles()'),
+      view.indexOf('  private fun resetTiles('),
       view.indexOf('  private fun newCache(')
     );
     assert.match(

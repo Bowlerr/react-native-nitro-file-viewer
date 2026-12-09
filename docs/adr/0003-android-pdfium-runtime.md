@@ -58,8 +58,10 @@ private-path/credential absence.
 The AAR embeds the upstream MIT, BSD-3-Clause, Apache-2.0, and other permissive
 third-party notices. Its CycloneDX SBOM, immutable archive hashes, GitHub build
 attestation, exact PDFium source revision, build-script revision, and
-corresponding-source location are staged beside the artifact. Final
-redistribution remains held for documented legal review.
+corresponding-source location are staged beside the artifact. When this
+record was written, final redistribution was held for a legal review. That
+review was not done: the owner decided on 6 December 2026 to release
+without one.
 
 ## Consequences
 

@@ -38,8 +38,11 @@ test('canonical producer attests the complete mapped source before any engine in
     'utf8'
   );
   const sourceCheck = builder.lastIndexOf('\nnfv_simulator_source_policy\n');
+  // The graph-input-v1 phase attests and exits before this point; the build
+  // phase is the part that reaches autogen and make.
   const attestation = builder.indexOf(
-    '"$script_dir/write-security-build-metadata.sh"'
+    '"$script_dir/write-security-build-metadata.sh"',
+    sourceCheck
   );
   const autogen = builder.indexOf(
     '"$checkout_dir/engine/autogen.sh"',
@@ -50,7 +53,7 @@ test('canonical producer attests the complete mapped source before any engine in
   assert.ok(attestation < autogen && attestation < make);
   assert.equal(
     (builder.match(/write-security-build-metadata\.sh/gu) ?? []).length,
-    2
+    3
   );
 });
 function write(path, text) {

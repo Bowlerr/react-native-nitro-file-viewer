@@ -2,14 +2,15 @@
 
 This directory records the source pin and this project's patches for the free
 Office/OpenDocument engine. It contains no engine source or binary artifacts.
-In the private embedded archive the engine binaries are under `native/`.
+In the 1.0.0 archive the engine binaries are under `native/`.
 
 The React Native package is MIT licensed. LibreOffice/Collabora engine source,
 modified engine files, binary artifacts, fonts, dictionaries, and transitive
 dependencies retain their own licences and notice/source-availability
 obligations. Do not describe an application containing the engine as
-"MIT-only". Produce an SBOM and a complete notice bundle for every release and
-obtain legal review before public binary distribution.
+"MIT-only". Produce an SBOM and a complete notice bundle for every release.
+No qualified legal review of the 1.0.0 package was done; the owner decided
+on 6 December 2026 to release it without one.
 
 The patches in `patches/` are modifications of MPL-2.0 files and are licensed
 under the Mozilla Public License 2.0. The components, their licences and what
@@ -45,12 +46,13 @@ built outside that guarded workflow.
 
 Android compatibility identity
 `2dfb255c110f2ed21b40e7c82750555752cc996f39d89154776f7bb700693da1`
-introduces that linker propagation. Android binaries built under the prior
-identity are historical evidence only; a clean current-identity build is
-required before packaging or release evidence can be accepted. The iOS
-compatibility identity is unchanged.
+introduced that linker propagation; the iOS compatibility identity was not
+changed by it. Android binaries built under the identity before `2dfb255c…`
+are historical evidence only. `2dfb255c…` has since been replaced by the
+identity in the next paragraph, and the shipped libraries were not produced
+by a clean build.
 
-The Android libraries in the 1.0.0 private archive record compatibility
+The Android libraries in the 1.0.0 archive record compatibility
 identity `9e8954bf47987d2cd7dd821420dcb288d19debab98bd45574116e3195412aa6b`
 (`native/android/libreoffice/abis/*.env`), the manifest with patch `0017`
 added. They come from the incremental rebuild of 26 November 2026 on the

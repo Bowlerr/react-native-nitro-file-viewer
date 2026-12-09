@@ -2,7 +2,9 @@
 
 - Status: Accepted for `1.0.0-rc.1` implementation
 - Date: 2026-08-14
-- Publication status: Not published; explicit maintainer approval is required
+- Publication status: the separate runtime artifacts this record describes
+  were not published. Version 1.0.0 is packaged as a release archive with
+  the engines embedded instead, by the owner's decision of 6 December 2026
 
 ## Context
 

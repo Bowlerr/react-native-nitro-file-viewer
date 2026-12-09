@@ -173,6 +173,14 @@ export function writeSourceLinkFixture(runtimeDirectory, abi) {
             name: 'nitro-file-viewer:android-packaging-ndk-revision',
             value: metadata.ANDROID_PACKAGING_NDK_REVISION,
           },
+          {
+            name: 'nitro-file-viewer:android-source-projection-patch-set-sha256',
+            value: metadata.ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256,
+          },
+          {
+            name: 'nitro-file-viewer:android-source-projection-postimages-sha256',
+            value: metadata.ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256,
+          },
           { name: 'nitro-file-viewer:main-binary-sha256', value: binarySha256 },
           {
             name: 'nitro-file-viewer:native-runtime-tree-sha256',

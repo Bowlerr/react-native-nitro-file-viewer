@@ -378,6 +378,11 @@ host app's permissions, including `INTERNET` if the app has it. The
 device network-capture check listed under "Required before 1.0" is still
 open.
 
+**Process and loader calls in the iOS engine library.** The iOS engine
+static library also imports `fork`, `execve`, `popen` and `dlopen`. This is
+recorded as a fact about the binary; this guide makes no statement about
+whether the viewer reaches them.
+
 **iOS privacy manifest.** Apple requires an SDK to declare the "required
 reason" API categories its code calls. The engine's static library calls
 `stat`, `fstat`, `lstat` and `fstatat` (file timestamps),
@@ -393,6 +398,11 @@ reason" API categories its code calls. The engine's static library calls
 The package collects no data and does no tracking. Apple reports a missing
 declaration against the app, so check the privacy report Xcode generates
 for your archive. An earlier build of this package declared no categories.
+
+Apple's documentation does not say that a `PrivacyInfo.xcprivacy` inside the
+resource bundle of a statically linked library is read. Add the same four
+entries (file timestamp `C617.1` and `3B52.1`, system boot time `35F9.1`,
+disk space `E174.1`) to your app's own privacy manifest.
 
 ## Required before 1.0
 

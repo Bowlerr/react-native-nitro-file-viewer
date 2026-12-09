@@ -62,5 +62,6 @@ Redistribution note
 The runtime contains additional permissively licensed PDFium dependencies.
 Their complete upstream notice texts are retained inside the AAR and must
 remain present in any redistribution. The staged SBOM records the combined
-`MIT AND BSD-3-Clause AND Apache-2.0` expression. Final publication remains
-subject to the repository's documented redistribution review gate.
+`MIT AND BSD-3-Clause AND Apache-2.0` expression. No qualified legal review
+of this redistribution was done; the owner decided on 6 December 2026 to
+release without one.

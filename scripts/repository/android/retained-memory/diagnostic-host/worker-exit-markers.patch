@@ -98,8 +98,8 @@ index 2a9f348..9d4745d 100644
 +import android.os.SystemClock
 +import android.util.Log
  import androidx.core.graphics.createBitmap
- import java.util.concurrent.ArrayBlockingQueue
- import java.util.concurrent.CompletableFuture
+ import java.nio.ByteBuffer
+ import java.nio.charset.CodingErrorAction
 @@ -64,6 +66,7 @@ internal class RemoteLibreOfficeDocumentBackend private constructor(
    private val connected = CompletableFuture<Unit>()
    private val pending = ConcurrentHashMap<Long, CompletableFuture<Bundle>>()

@@ -550,7 +550,10 @@ test('iOS engine creation avoids Swift NSError initializer bridging', () => {
   assert.match(adapter, /error:&error/u);
   assert.match(provider, /NFVLibreOfficeEngine\.create\(\s*withInstallPath:/u);
   assert.match(provider, /guard let engine = creation\.engine else/u);
-  assert.match(provider, /private func engine\(\) -> Result</u);
+  assert.match(
+    provider,
+    /private func engine\(isCurrent: \(\) -> Bool\) -> Result</u
+  );
   assert.doesNotMatch(provider, /try NFVLibreOfficeEngine\(/u);
   assert.doesNotMatch(provider, /creation\.error\b/u);
 });

@@ -1,6 +1,6 @@
 # Migration guidance
 
-The package is pre-1.0. Treat minor releases as potentially containing native integration changes and pin an exact version in production evaluation builds.
+The package is at version 1.0.0. Pin an exact version in production builds, and treat any new release as potentially containing native integration changes.
 
 ## From system preview or “open in” flows
 

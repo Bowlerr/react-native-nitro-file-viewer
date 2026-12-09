@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +65,8 @@ test('actual iOS podspec keeps default binary, Lite and manual runtime modes dis
       }
       if (entry.mode === 'manual') {
         assert.equal(spec.vendored_libraries.length, 1);
-        assert.equal(path.resolve(root, spec.vendored_libraries[0]), path.join(manual, 'libraries/libtest.a'));
+        // The podspec canonicalises the runtime; macOS temp directories sit behind /private.
+        assert.equal(realpathSync(path.resolve(root, spec.vendored_libraries[0])), realpathSync(path.join(manual, 'libraries/libtest.a')));
         assert.equal(spec.resources.length, 2);
       }
     });

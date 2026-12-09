@@ -6,12 +6,12 @@ under the Mozilla Public License 2.0, the Mozilla Public License 1.1, the
 Common Public License 1.0 or the Eclipse Public License 1.0, including the
 modifications made to LibreOffice/Collabora Online for Nitro File Viewer, is
 available under the terms of those licences for at least three years after
-this version was last distributed, at no charge beyond the cost of supplying
-it.
+version 1.0.0 of Nitro File Viewer was last distributed by its publisher, at
+no charge beyond the cost of supplying it.
 
 Offeror: Chris Bowler
 
-Download: SOURCE-DOWNLOAD-URL-NOT-SET
+Download: https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar
 
 Contact: https://github.com/Bowlerr/react-native-nitro-file-viewer/issues
 

@@ -193,6 +193,6 @@ test('example Open and ready actions blur the URI input before dismissing the ke
   );
   assert.match(
     app,
-    /const handleReady = useCallback\(\s+\(event: ReadyEvent\) => \{\s+uriInputRef\.current\?\.blur\(\);\s+Keyboard\.dismiss\(\);/u
+    /const handleReady = useCallback\(\s+\(event: ReadyEvent\) => \{\s+const current = pageNavigationRef\.current;\s+if \(current\.sessionId !== event\.sessionId\) return;\s+setReloadPaginationVisible\(false\);\s+uriInputRef\.current\?\.blur\(\);\s+Keyboard\.dismiss\(\);/u
   );
 });

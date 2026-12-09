@@ -174,7 +174,7 @@ test('Android creates an exact transformation manifest and stages one ordered cl
     '--output "android-runtime-corpus=',
     'target_exit_code="$?"',
     'if (( target_exit_code != 0 )); then exit "$target_exit_code"; fi',
-    'gradle_user_home="$project_dir/.artifacts/android-gradle-home"',
+    'gradle_user_home="${NITRO_FILE_VIEWER_FUZZ_GRADLE_USER_HOME:-$project_dir/.artifacts/android-gradle-home}"',
     'gradle_settings="$gradle_project/settings.gradle"',
     'gradle_build="$gradle_project/build.gradle"',
     'chmod 0444 "$gradle_settings" "$gradle_build"',

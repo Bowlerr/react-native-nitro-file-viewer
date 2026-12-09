@@ -70,7 +70,7 @@ const generated =
   'enum NitroLibreOfficeWorksheetTabLayout { typealias Fonts = (normal: Font, selected: Font); static let verticalInset: CGFloat = 6; static let sectionInset: CGFloat = 4; static let pickerSide: CGFloat = 40; static func fonts(compatibleWith: UITraitCollection) -> Fonts { (Font(), Font()) }\n' +
   geometry +
   '\n}\n' +
-  'final class Probe: UIView { var closed = false; var parts: [NitroLibreOfficePartDescriptor] = []; var selectedPart = 0; var partNames: [Int:String] = [:]; var onWorksheetSelected: ((Int)->Void)?; var tiledView = UIView(); var collectionView = UICollectionView(); var worksheetPickerButton = UIButton(); var tabFonts = (normal:Font(),selected:Font()); var tabMode = NitroLibreOfficeWorksheetTabLayout.Frames.Mode.hidden; var tabsVisible: Bool { tabMode == .tabs }; var needsTabReload = true; var documentMenuInteraction: UIContextMenuInteraction?; var savedDocumentAccessibilityHint: String?; static let pickerPageSize = 32; func installRoot() {\n' +
+  'final class Probe: UIView { var closed = false; var isCurrent: Bool { !closed }; var parts: [NitroLibreOfficePartDescriptor] = []; var selectedPart = 0; var partNames: [Int:String] = [:]; var onWorksheetSelected: ((Int)->Void)?; var tiledView = UIView(); var collectionView = UICollectionView(); var worksheetPickerButton = UIButton(); var tabFonts = (normal:Font(),selected:Font()); var tabMode = NitroLibreOfficeWorksheetTabLayout.Frames.Mode.hidden; var tabsVisible: Bool { tabMode == .tabs }; var needsTabReload = true; var documentMenuInteraction: UIContextMenuInteraction?; var savedDocumentAccessibilityHint: String?; static let pickerPageSize = 32; func installRoot() {\n' +
   installRoot +
   '\n}\n' +
   methods +

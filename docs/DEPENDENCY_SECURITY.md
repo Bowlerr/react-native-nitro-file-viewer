@@ -23,7 +23,7 @@ shipped as
 `assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` and the
 npm package-boundary test requires that asset. The public tarball contains
 the TypeScript/JavaScript wrapper, native source, engine integration tooling,
-and documentation. The private embedded 1.0.0 archive also contains the
+and documentation. The 1.0.0 archive with the engines embedded also contains the
 prebuilt engine libraries and resources under `native/`, with the notices
 and obligations in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Neither
 contains the LibreOffice build tree. Gradle also resolves

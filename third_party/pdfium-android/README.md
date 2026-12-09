@@ -58,5 +58,6 @@ runtime metadata into generated Android sources.
 Dependency updates must refresh every immutable digest in `revision.env`,
 review upstream security and licence changes, stage corresponding source,
 regenerate the SBOM, and rerun the encrypted, malformed, API 24, Release/R8,
-and full fixture matrices. Publication remains gated on legal review.
+and full fixture matrices. No qualified legal review was done; the owner
+decided on 6 December 2026 to release without one.
 ```
