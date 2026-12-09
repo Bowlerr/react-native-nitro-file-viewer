@@ -18,7 +18,7 @@ build_dir="$temporary_root/build"
 manifest_dir="$build_dir/workdir/CustomTarget/ios"
 mkdir -p "$manifest_dir" "$temporary_root/evidence"
 
-xcrun --sdk iphonesimulator clang -target arm64-apple-ios14.5-simulator \
+xcrun --sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator \
   -x c -c -o "$build_dir/simulator.o" - <<<'int nfv_simulator_member(void) { return 1; }'
 xcrun libtool -static -o "$build_dir/simulator.a" "$build_dir/simulator.o"
 printf '%s\n' "$build_dir/simulator.a" "$build_dir/simulator.o" > \
@@ -33,7 +33,7 @@ if [[ "$(wc -l < "$report" | tr -d '[:space:]')" != 3 ]] ||
   exit 1
 fi
 
-xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
   -x c -c -o "$build_dir/device.o" - <<<'int nfv_device_member(void) { return 1; }'
 printf '%s\n' "$build_dir/simulator.a" "$build_dir/device.o" > \
   "$manifest_dir/ios-all-static-libs.list"

@@ -114,7 +114,14 @@ test('verify-only source helper routing quotes paths and preserves default apply
   assert.doesNotMatch(run({}), /--verify-only/);
 });
 test('existing nested SSD guard calls remain and new invocation binds registration and separate cwd', () => {
-  assert.equal((builder.match(/bash "\$script_dir\/run-with-ssd-floor\.sh"/g) ?? []).length, 2);
+  // The graph-input-v1 phase guards its own gbuildtojson make and exits; the build phase keeps its two calls.
+  const guardCalls = text => (text.match(/bash "\$script_dir\/run-with-ssd-floor\.sh"/g) ?? []).length;
+  const graphPhase = builder.indexOf('if [[ "$producer_phase" == graph-input-v1 ]]; then');
+  const buildPhase = builder.indexOf('\n  exit 0\nfi\n', graphPhase);
+  assert.ok(graphPhase > 0 && buildPhase > graphPhase);
+  assert.equal(guardCalls(builder.slice(graphPhase, buildPhase)), 1);
+  assert.equal(guardCalls(builder), 3);
+  assert.equal(guardCalls(builder.slice(buildPhase)), 2);
   assert.equal(builder.includes('nfv_simulator_run_phase'), false);
   const { g, context } = fixture(), call = invocation(g, context.registration);
   assert.equal(call.cwd, BUILD); assert.equal(call.env.NFV_SSD_GUARD_REGISTRATION_HOOK.endsWith('/register-group.mjs'), true);
@@ -229,7 +236,7 @@ nfv_test_cache_config_valid(){
   local config
   config=$(<"$NFV_TEST_BUILD/config_host.mk")
   [[ "$config" == *iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator* &&
-     "$config" == *-mios-simulator-version-min=14.5* && "$config" != *iPhoneOS.platform/Developer/SDKs/iPhoneOS* ]] || return 73
+     "$config" == *-mios-simulator-version-min=15.0* && "$config" != *iPhoneOS.platform/Developer/SDKs/iPhoneOS* ]] || return 73
 }
 node(){
   [[ $# -ge 2 && "$1" == "$NFV_TEST_REPO/tools/libreoffice/ios-simulator-build-path-map.mjs" ]] || return 99
@@ -337,7 +344,7 @@ brew(){
   printf '%s\n' "$NFV_TEST_MAKE_PREFIX"
 }
 make(){ [[ "$1" == --version ]] || return 99; printf 'tool:make-version\n' >> "$NFV_TEST_EVENTS"; printf 'GNU Make 4.4.1\n'; }
-xcrun(){ printf 'tool:xcrun\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.sdkFail ? '25.0' : '26.0')}; }
+xcrun(){ printf 'tool:xcrun\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.sdk ?? (options.sdkFail ? '25.0' : '27.2'))}; }
 git(){ printf 'tool:git\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.revisionFail ? '0000000000000000000000000000000000000000' : '4fc9205507bc015076ef729ea33bde5fefff8c22')}; }
 rg(){ case "$*" in *iPhoneOS.platform*) return 1 ;; *) return 0 ;; esac; }
 bash(){
@@ -347,7 +354,7 @@ bash(){
   elif [[ "$6" == make ]]; then
     printf 'payload:make\n' >> "$NFV_TEST_EVENTS"
     mkdir -p "$NFV_TEST_BUILD/workdir/CustomTarget/ios"
-    printf '%s\n' 'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator' '-mios-simulator-version-min=14.5' > "$NFV_TEST_BUILD/config_host.mk"
+    printf '%s\n' 'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator' '-mios-simulator-version-min=15.0' > "$NFV_TEST_BUILD/config_host.mk"
     printf 'synthetic placeholder only\n' > "$NFV_TEST_BUILD/workdir/CustomTarget/ios/ios-all-static-libs.list"
   else return 99; fi
 }
@@ -371,7 +378,7 @@ source "$0" "$NFV_TEST_SOURCE" "$NFV_TEST_BUILD"
 }
 test('bootstrap order reproduces old false dirty rejection and fixed accepts only later Homebrew bootstrap', () => {
   const old = fs.readFileSync(bootstrapOrderEvidence + '/before-build-ios-simulator-engine.sh', 'utf8');
-  const failed = bootstrapOrderHarness(old);
+  const failed = bootstrapOrderHarness(old, { sdk: '26.0' }); // historical script pinned the 26.0 SDK
   assert.equal(failed.status, 73); assert.match(failed.stderr, /nonempty Simulator build has no guarded autogen.input/);
   assert.ok(failed.events.includes('tool:brew:checkpoint-absent'));
   assert.equal(failed.events.some(e => e.startsWith('payload:')), false);
@@ -436,8 +443,8 @@ function privateTempBuilderHarness(options = {}) {
       (name === 'apply-security-patches.sh' ? 'if [[ "$NFV_TEST_SOURCE_FAIL" == yes ]]; then exit 65; fi\n' : ''), { mode: 0o755 });
   }
   const mode = options.mode ?? 'fresh-v1', retained = mode === 'continue-guarded-v1' && !options.noBuild;
-  const config = options.deviceConfig ? 'iPhoneOS.platform/Developer/SDKs/iPhoneOS\n-mios-simulator-version-min=14.5\n' :
-    'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator\n-mios-simulator-version-min=14.5\n';
+  const config = options.deviceConfig ? 'iPhoneOS.platform/Developer/SDKs/iPhoneOS\n-mios-simulator-version-min=15.0\n' :
+    'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator\n-mios-simulator-version-min=15.0\n';
   if (retained) {
     fs.writeFileSync(build + '/retained.o', 'SYNTHETIC_PARTIAL_MARKER_NOT_AN_OBJECT\n');
     if (!options.noInput) fs.writeFileSync(build + '/autogen.input', options.mismatch ? 'wrong configuration\n' : privateTempExpectedInput);
@@ -472,7 +479,7 @@ df(){ printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nsynthetic-
 xcodebuild(){ return 99; }
 brew(){ [[ -f "$NFV_TEST_BUILD/autogen.input" ]] || return 99; printf 'tool:brew-after-checkpoint\n' >> "$NFV_TEST_EVENTS"; mkdir -p "$HOME/Library/Caches/Homebrew"; printf '%s\n' "$NFV_TEST_MAKE_PREFIX"; }
 make(){ [[ "$1" == --version ]] || return 99; printf 'GNU Make 4.4.1\n'; }
-xcrun(){ printf 'tool:xcrun\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.sdkFail ? '25.0' : '26.0')}; }
+xcrun(){ printf 'tool:xcrun\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.sdkFail ? '25.0' : '27.2')}; }
 git(){ printf 'tool:git\n' >> "$NFV_TEST_EVENTS"; printf '%s\n' ${JSON.stringify(options.revisionFail ? '0000000000000000000000000000000000000000' : '4fc9205507bc015076ef729ea33bde5fefff8c22')}; }
 rg(){ case "$*" in *iPhoneOS.platform*) return 1 ;; *) return 0 ;; esac; }
 bash(){
@@ -484,7 +491,7 @@ bash(){
     printf 'payload:make\n' >> "$NFV_TEST_EVENTS"
     mkdir -p "$NFV_TEST_BUILD/workdir/CustomTarget/ios"
     if [[ ! -f "$NFV_TEST_BUILD/config_host.mk" ]]; then
-      printf '%s\n' 'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator' '-mios-simulator-version-min=14.5' > "$NFV_TEST_BUILD/config_host.mk"
+      printf '%s\n' 'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator' '-mios-simulator-version-min=15.0' > "$NFV_TEST_BUILD/config_host.mk"
     fi
     printf 'SYNTHETIC_MANIFEST_NOT_NATIVE_OUTPUT\n' > "$NFV_TEST_BUILD/workdir/CustomTarget/ios/ios-all-static-libs.list"
   else return 99; fi

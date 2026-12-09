@@ -125,13 +125,13 @@ function validateIosRuntime(runtimeRoot, metadata) {
       'iOS runtime has an inconsistent device/Simulator identity'
     );
   }
-  if (metadata.MINIMUM_OS && metadata.MINIMUM_OS !== '14.5') {
+  if (metadata.MINIMUM_OS && metadata.MINIMUM_OS !== '15.0') {
     throw new Error('iOS runtime metadata has an invalid MINIMUM_OS');
   }
   if (
     isSimulator &&
-    (metadata.MINIMUM_OS !== '14.5' ||
-      metadata.SDK !== '26.0' ||
+    (metadata.MINIMUM_OS !== '15.0' ||
+      metadata.SDK !== '27.2' ||
       !/^[0-9a-f]{64}$/u.test(
         metadata.STATIC_INPUT_PLATFORM_REPORT_SHA256 ?? ''
       ))

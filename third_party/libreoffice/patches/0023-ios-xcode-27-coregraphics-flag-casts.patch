@@ -1,0 +1,54 @@
+From: Nitro File Viewer
+Subject: [PATCH] ios: cast CoreGraphics bitmap flags for Xcode 27
+
+Backport of the matching lines in upstream Collabora Online
+(distro/collabora/co-26.04). The Xcode 27 SDK clang rejects a bitwise OR
+of CGImageAlphaInfo and CGImageByteOrderInfo under -Werror
+(-Wdeprecated-enum-enum-conversion). Upstream casts both operands to
+uint32_t; the resulting flag values are unchanged.
+---
+diff --git a/engine/vcl/ios/salios.cxx b/engine/vcl/ios/salios.cxx
+--- a/engine/vcl/ios/salios.cxx
++++ b/engine/vcl/ios/salios.cxx
+@@ -556,7 +556,7 @@
+ 
+             const int nBytesPerRow = (mnBitmapDepth * nDX) / 8;
+             void* pRawData = std::malloc( nBytesPerRow * nDY );
+-            const int nFlags = kCGImageAlphaNoneSkipFirst | kCGImageByteOrder32Little;
++            const int nFlags = uint32_t(kCGImageAlphaNoneSkipFirst) | uint32_t(kCGImageByteOrder32Little);
+             maBitmapContext.set(CGBitmapContextCreate(pRawData, nDX, nDY, 8, nBytesPerRow,
+                                                       GetSalData()->mxRGBSpace, nFlags));
+             xCGContextHolder = maBitmapContext;
+diff --git a/engine/desktop/source/lib/init.cxx b/engine/desktop/source/lib/init.cxx
+--- a/engine/desktop/source/lib/init.cxx
++++ b/engine/desktop/source/lib/init.cxx
+@@ -5124,7 +5124,7 @@
+     // to kCGImageAlphaPremultipliedLast | kCGImageByteOrder32Big
+     CGContextRef pCGContext = CGBitmapContextCreate(pBuffer, nCanvasWidth, nCanvasHeight, 8,
+                                                     nCanvasWidth * 4, CGColorSpaceCreateDeviceRGB(),
+-                                                    kCGImageAlphaPremultipliedLast | kCGImageByteOrder32Big);
++                                                    uint32_t(kCGImageAlphaPremultipliedLast) | uint32_t(kCGImageByteOrder32Big));
+ 
+     CGContextTranslateCTM(pCGContext, 0, nCanvasHeight);
+     CGContextScaleCTM(pCGContext, fDPIScale, -fDPIScale);
+@@ -8653,7 +8653,7 @@
+ #if defined(IOS)
+     // Online uses COKitTileMode::RGBA by default so flip the normal flags
+     // to kCGImageAlphaNoneSkipLast | kCGImageByteOrder32Big
+-    CGContextRef cgc = CGBitmapContextCreate(pBuffer, nWidth, nHeight, 8, nWidth*4, CGColorSpaceCreateDeviceRGB(), kCGImageAlphaNoneSkipLast | kCGImageByteOrder32Big);
++    CGContextRef cgc = CGBitmapContextCreate(pBuffer, nWidth, nHeight, 8, nWidth*4, CGColorSpaceCreateDeviceRGB(), uint32_t(kCGImageAlphaNoneSkipLast) | uint32_t(kCGImageByteOrder32Big));
+ 
+     CGContextTranslateCTM(cgc, 0, nHeight);
+     CGContextScaleCTM(cgc, fDPIScale, -fDPIScale);
+diff --git a/engine/sd/source/ui/tools/SlideshowLayerRenderer.cxx b/engine/sd/source/ui/tools/SlideshowLayerRenderer.cxx
+--- a/engine/sd/source/ui/tools/SlideshowLayerRenderer.cxx
++++ b/engine/sd/source/ui/tools/SlideshowLayerRenderer.cxx
+@@ -62,7 +62,7 @@
+     // to kCGImageAlphaPremultipliedLast | kCGImageByteOrder32Big
+     CGContextRef pCGContext
+         = CGBitmapContextCreate(pBuffer, width, height, 8, width * 4, CGColorSpaceCreateDeviceRGB(),
+-                                kCGImageAlphaPremultipliedLast | kCGImageByteOrder32Big);
++                                uint32_t(kCGImageAlphaPremultipliedLast) | uint32_t(kCGImageByteOrder32Big));
+ 
+     CGContextTranslateCTM(pCGContext, 0, height);
+     CGContextScaleCTM(pCGContext, fDPIScale, -fDPIScale);

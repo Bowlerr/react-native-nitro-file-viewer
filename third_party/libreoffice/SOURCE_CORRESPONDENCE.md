@@ -9,10 +9,10 @@ All three engines are built from Collabora Online commit
 `4fc9205507bc015076ef729ea33bde5fefff8c22`
 (`https://gerrit.collaboraoffice.com/online`, mirror
 `https://github.com/CollaboraOnline/online.mirror.git`), LibreOffice core
-version 26.4.4.0. The patches are this project's only changes to that source,
-except in the iOS Simulator library: it was built from complete copies of 14
-engine files whose changes go beyond the two Simulator patches in this
-package (see "The iOS Simulator source" below).
+version 26.4.4.0. The patches are this project's only changes to that source.
+(Until 8 December 2026 the iOS Simulator library was the exception: it was
+built from complete copies of 14 engine files; see "The iOS Simulator source"
+below.)
 Two of them, `0018` and `0019`, change configuration files in the iOS
 resource bundle and in the Android runtime assets rather than an engine
 binary; see "The font substitution table" below.
@@ -27,22 +27,24 @@ fetched, patched or configured.
 | --- | --- |
 | Android, four ABIs: `native/android/libreoffice/jniLibs/<abi>/liblo-native-code.so` and the NSS libraries beside it | security, Android compatibility, Android packaging, Android source projection |
 | iOS device, arm64: `native/ios/libreoffice/NitroFileViewerLibreOfficeRuntime.xcframework/ios-arm64/libNitroFileViewerLibreOfficeRuntime.a` | security, iOS compatibility |
-| iOS Simulator, arm64: `…/ios-arm64-simulator/libNitroFileViewerLibreOfficeRuntime.a` | security, iOS compatibility, Simulator path map, presentation queries, CJK font fallback |
+| iOS Simulator, arm64: `…/ios-arm64-simulator/libNitroFileViewerLibreOfficeRuntime.a` | security, iOS compatibility, Simulator path map |
 | iOS resource bundle, both slices: `native/ios/libreoffice/NitroFileViewerLibreOfficeResources.bundle/share/registry/main.xcd` | iOS resources |
 | Android runtime assets, all ABIs: `native/android/libreoffice/assets/share/registry/main.xcd` | Android resources |
 
-The iOS device library was built in October 2026 and does not contain the
-presentation-query or CJK font-fallback changes. The Simulator library and the
-Android libraries do contain the presentation queries.
+Both iOS libraries were rebuilt on 8 December 2026 with Xcode 27.2 (SDK 27.2,
+minimum iOS 15.0). Since then the iOS compatibility set includes the
+presentation-query change (`0021`) and the CJK font fallback (`0022`), so both
+iOS libraries have them; the Android libraries have the presentation queries.
+`native/manifest.json` → `sourceBindings.iosEngineRebuild20261208` records the
+rebuild.
 
-On 4 December 2026 the CppUnit 1.15.1 objects (the engine's unit-test
-framework, GNU LGPL 2.1 or later) were removed from both iOS static libraries.
-Each library was merged again from its original per-component libraries
-without `libcppunit.a`; every other member is byte-identical and in the same
-order, and no remaining member refers to a CppUnit symbol. This changes no
-source file, so the patch sets above are unchanged. `native/manifest.json` →
-`sourceBindings.iosRuntimeLibraryChanges20261204` records the old and new
-library hashes.
+The CppUnit 1.15.1 objects (the engine's unit-test framework, GNU LGPL 2.1 or
+later) are not in either iOS static library. On 4 December 2026 they were
+removed from the libraries then shipped, which were merged again without
+`libcppunit.a` (`sourceBindings.iosRuntimeLibraryChanges20261204`). Since then
+`scripts/libreoffice/assemble-ios-runtime.sh` leaves `libcppunit.a` out when
+it assembles an iOS runtime, as it did for the 8 December 2026 libraries.
+This changes no source file.
 
 ## The patch sets
 
@@ -55,16 +57,22 @@ its own SHA-256 is the identity recorded in the engine metadata.
 | Android compatibility | `android-compatibility-patches.sha256` (`9e8954bf47987d2cd7dd821420dcb288d19debab98bd45574116e3195412aa6b`) | `patches/0017`, `0002`, `0003`, `0006` to `0013`, `0015` |
 | Android packaging | `android-packaging-patches.sha256` (`5b7d223a6e7b66402c108d5780c52019a8fe03e28711d3e8698859f6724e6d68`) | `patches/0014` |
 | Android source projection | `android-source-projection-patches.sha256` (`ba8888912afd4c75c2b7dede9b2adce18a958c810cf84b69c261f80e47cbc9dc`); resulting files in `android-source-projection-postimages.sha256` (`81da9f4ec48f86223d0f3afb9f4e52e647d5076fe59a14fec6ed63015886edc1`) | `patches/nfv-presentation-query-source-projection.patch` |
-| iOS compatibility | `ios-compatibility-patches.sha256` (`325bf46c4f85b51c40133fa1811d266ab29868480d15edc9fc60a574767c50e1`) | `patches/0017`, `0005`, `0013` |
+| iOS compatibility | `ios-compatibility-patches.sha256` (`6e9684c2d8cc28eca44527ee2b27f376cec53456ce9f3809cab2a9804a54ea2f`) | `patches/0017`, `0005`, `0013`, `0006`, `0020` to `0024` |
 | Simulator path map | `ios-simulator-joined-source/ios-simulator-build-path-map.json` | `ios-simulator-joined-source/ios-simulator-build-path-map.patch` |
-| Presentation queries and CJK font fallback (Simulator) | `ios-simulator-joined-source/approved-transforms.sha256` | `ios-simulator-joined-source/patches/04-corrected-sd-engine-root.patch`, `05-cjk-b-engine-root.patch` |
+| Presentation queries and CJK font fallback (Simulator library before 8 December 2026; kept as a record) | `ios-simulator-joined-source/approved-transforms.sha256` | `ios-simulator-joined-source/patches/04-corrected-sd-engine-root.patch`, `05-cjk-b-engine-root.patch` |
 | iOS resources | `ios-resource-patches.sha256` (`1b5465ea0eaea3ff35df94025a52ac97f96ea275860fe8a62772abea061e272d`) | `patches/0018` |
 | Android resources | `android-resource-patches.sha256` (`82d03ffccb763b2a4307dd2c8879777a5f722c3e157a64c117b9646cefa7c8ee`) | `patches/0019` |
 
 `04-corrected-sd-engine-root.patch` and
 `patches/nfv-presentation-query-source-projection.patch` are two renderings of
 the same change: both produce the three files whose hashes are the first
-three lines of `android-source-projection-postimages.sha256`.
+three lines of `android-source-projection-postimages.sha256`. `0021` and
+`0022` are the same changes as `04-corrected-sd-engine-root.patch` and
+`05-cjk-b-engine-root.patch`, as part of the iOS compatibility set. `0020`,
+`0023` and `0024` are backports of upstream changes that let the engine build
+with Xcode 27: a minimum of iOS 15.0, casts of CoreGraphics bitmap flags, and
+UniformTypeIdentifiers in place of the deprecated MobileCoreServices type
+constants.
 
 To check that every patch named by a manifest is present and unaltered:
 
@@ -82,8 +90,8 @@ shasum -a 256 -c security-patches.sha256 android-compatibility-patches.sha256 \
 - Android: `native/android/libreoffice/engine-metadata.env` and
   `native/android/libreoffice/abis/<abi>.env`.
 - iOS: `native/ios/libreoffice/engine-metadata.env` records the security and
-  iOS compatibility identities for both slices. It has no field for the three
-  Simulator-only patch sets or for the iOS resources set; this file is their
+  iOS compatibility identities for both slices. It has no field for the
+  Simulator path-map set or for the iOS resources set; this file is their
   record.
 - Neither `engine-metadata.env` records the Android resources set; this file
   is its record.
@@ -91,6 +99,11 @@ shasum -a 256 -c security-patches.sha256 android-compatibility-patches.sha256 \
   compare against.
 
 ## The iOS Simulator source
+
+Since 8 December 2026 the Simulator library is built from the pinned revision
+with the security, iOS compatibility and Simulator path-map sets only, like
+the device library plus the path map. The rest of this section describes the
+Simulator library shipped before then.
 
 `04-corrected-sd-engine-root.patch` and `05-cjk-b-engine-root.patch` record
 the presentation-query and CJK font-fallback parts of the Simulator change.
@@ -104,7 +117,9 @@ change in `viewfun2.cxx` that neither patch has. Those files, and one patch
 iOS compatibility and Simulator path-map sets, are not in this package. They
 are in the corresponding-source publication copy described under "What is
 not in this package", in
-`build/third_party/libreoffice/ios-simulator-joined-source/`.
+`build/third_party/libreoffice/ios-simulator-joined-source/`. The further
+font changes and the find-all change are not in `0021` or `0022`, so the
+libraries built on 8 December 2026 do not have them.
 
 ## The font substitution table
 
@@ -127,7 +142,7 @@ place; the repository's iOS build scripts apply `0018` through
 On 4 December 2026 Liberation Sans Narrow was also removed from the Android
 runtime and replaced by the same four Open Sans Condensed files, and the
 Android `main.xcd` was given the same edit (SHA-256 `cf2d9949…d548` before,
-`a814f617…6449` after). The Android `main.xcd` is now byte-identical to the
+`a814f617…6449` after). The Android `main.xcd` was then byte-identical to the
 iOS one. `patches/0019-android-arial-narrow-open-sans-condensed-substitution.patch`
 is that change: a short Android header, a diff identical to `0018`, and a
 diff to `engine/android/source/fonts.conf`. On Android the engine asks
@@ -141,8 +156,53 @@ The Android build scripts do not apply `0019` yet either.
 
 The French (`dict-fr`) and Brazilian Portuguese (`dict-pt-BR`) dictionary
 extensions were removed from the Android runtime assets on the same day. No
-registry file named them, so no source change was needed; the Spanish
-dictionaries remain.
+registry file named them, so no source change was needed. The Spanish
+dictionary extension (`dict-es`) was removed on 6 December 2026 in the same
+way.
+
+## Resource changes of 6 December 2026
+
+On 6 December 2026 these shipped resource files were changed or removed by
+the owner's decision. The engine libraries were not rebuilt then. The iOS
+libraries rebuilt on 8 December 2026 come with a new resource bundle from the
+same build; these edits were kept, and three files the build generates
+(`images_colibre.zip`, `html.oth`, `idxexample.odt`, which differed only in
+their zip entry dates) now come from the new build, with the same ten images
+blanked in `images_colibre.zip`.
+
+- Both platforms, `share/registry/main.xcd`: the product name is now "NFV
+  Document Engine" and the vendor "Nitro File Viewer project" (before:
+  "Collabora Office" and "Collabora Productivity Limited"). The information
+  and help addresses are unchanged. The `main.xcd` hashes given above are
+  those of 4 December 2026, before this change.
+- Both platforms, `program/bootstraprc`: the product key is now "NFV
+  Document Engine 26.26" on Android and "NFV Document Engine 26.04" on iOS.
+- Both platforms, `share/config/soffice.cfg/cui/ui/widgettestdialog.ui`:
+  "Collabora Office" replaced by "NFV Document Engine".
+- Both platforms, `share/config/images_colibre.zip`: ten application and
+  module brand images replaced by blank transparent images of the same
+  pixel size under the same names.
+- Both platforms: `share/palette/freecolour-hlc.soc` removed.
+- iOS: `welcome.odt` and the ten Linux Libertine G and Linux Biolinum G
+  font files removed from the resource bundle.
+- Android: `assets/unpack/share/extensions/dict-es` removed.
+
+These edits were made in the assembled resource files, by one script. No
+patch in `patches/` makes the same changes to the engine source and the
+patch manifests above are unchanged, so a runtime rebuilt from the source
+set carries the upstream names, images and files until the script is run on
+it. The script is in the source set as
+`resource-edits/apply-resource-changes-20261206.py`, with the script that
+edited the notice files; the edited `main.xcd`, `bootstraprc` and
+`widgettestdialog.ui` are text files and ship in this package as edited.
+`native/manifest.json` → `sourceBindings.resourceChanges20261206` lists
+every file removed or changed, with sizes and hashes before and after. No
+patch changes the product names compiled into the engine, so strings such as
+"Collabora Office" remain in the libraries, including the iOS libraries
+rebuilt on 8 December 2026.
+`docs/THIRD_PARTY_NOTICES.md` describes the changes under "Names, logos and
+sample content", "Fonts" and "Dictionaries and other data";
+`native/manifest.json` is the inventory of the files as they ship.
 
 ## What is not in this package
 
@@ -166,18 +226,21 @@ manifests are supplied here. The set also predates `0018`, `0019` and their
 manifests, which are likewise supplied here.
 
 A separate set for distribution was prepared on 4 December 2026 and revised
-on 5 December 2026: `nitro-file-viewer-1.0.0-corresponding-source/`, supplied
+on 5 and 6 December 2026: `nitro-file-viewer-1.0.0-corresponding-source/`, supplied
 as one archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`. It holds
 the same pristine engine archive and the dependency archives of the
-components that ship, without Liberation Sans Narrow and CppUnit; every
+components that ship, without Liberation Sans Narrow, CppUnit and (since
+6 December 2026) Linux Libertine G; every
 patch and manifest in this directory, including `0018`, `0019` and
 `nfv-presentation-query-source-projection.patch`; the 14 complete Simulator
 files and `ios-simulator-modified-files.patch`; the build scripts; the
-notices; and a `SHA256SUMS` file covering every other file. It does not hold
-six build inputs that the engine build downloads itself, among them the
-ANTLR 4 C++ runtime that is compiled into the engine; `BUILDING.md` in the
-set lists them with their checksums. It is not recorded in
-`native/manifest.json`.
+notices; and a `SHA256SUMS` file covering every other file. Since
+6 December 2026 it also holds the six build inputs that the engine build
+would otherwise download itself: the source archive of the ANTLR 4 C++
+runtime, which is compiled into the engine, the ICU data archive, the
+language subtag registry, the prebuilt OpenSymbol font file, glm and meson.
+`BUILDING.md` in the set lists them with their checksums. The set is not
+recorded in `native/manifest.json`.
 
 `sourceBindings.availability` in `native/manifest.json` describes the older
 sealed set and asserts no hosted or public location. The download location
@@ -191,13 +254,14 @@ obtainable and say where.
 The libraries were not all produced by one clean build, and nothing in this
 package claims they were.
 
-- iOS device library: built in October 2026 from the pinned revision with
-  the device patch series.
-- iOS Simulator library: a later build with the Simulator series and the 14
-  complete files described above.
-- Both iOS libraries were merged again on 4 December 2026 without the
-  CppUnit objects (`native/manifest.json` →
-  `sourceBindings.iosRuntimeLibraryChanges20261204`).
+- iOS device and Simulator libraries: built on 7 and 8 December 2026 on one
+  Mac with Xcode 27.2, each in a fresh build directory, from the pinned
+  revision with the patch sets in the table above, and assembled and
+  packaged by the repository scripts (`native/manifest.json` →
+  `sourceBindings.iosEngineRebuild20261208`). The Simulator library is the
+  arm64 slice of that packaging. These replace the October 2026 device
+  library and the later Simulator library built with the 14 complete files
+  described above.
 - Android libraries: rebuilt on 26 November 2026 by patching two source
   files in the October build trees and relinking, not by a clean build
   (`sourceBindings.androidEngineRebuild`). No file-by-file comparison of

@@ -393,6 +393,15 @@ cp "$ios_resource_patch_path" \
   "$temporary_root/0018-ios-arial-narrow-open-sans-condensed-substitution.patch"
 cp "$android_resource_patch_path" \
   "$temporary_root/0019-android-arial-narrow-open-sans-condensed-substitution.patch"
+for ios_rebuild_patch in \
+  0020-ios-xcode-27-minimum-ios-15.patch \
+  0021-ios-presentation-query.patch \
+  0022-ios-cjk-font-fallback.patch \
+  0023-ios-xcode-27-coregraphics-flag-casts.patch \
+  0024-ios-uniform-type-identifiers.patch; do
+  cp "$repository_root/third_party/libreoffice/patches/$ios_rebuild_patch" \
+    "$temporary_root/$ios_rebuild_patch"
+done
 cp "$projection_patch_path" \
   "$temporary_root/nfv-presentation-query-source-projection.patch"
 cp "$security_manifest_path" "$temporary_root/security-patches.sha256"
@@ -500,6 +509,11 @@ for artifact in \
   "0017-fontconfig-gperf-toolchain.patch" \
   "0018-ios-arial-narrow-open-sans-condensed-substitution.patch" \
   "0019-android-arial-narrow-open-sans-condensed-substitution.patch" \
+  "0020-ios-xcode-27-minimum-ios-15.patch" \
+  "0021-ios-presentation-query.patch" \
+  "0022-ios-cjk-font-fallback.patch" \
+  "0023-ios-xcode-27-coregraphics-flag-casts.patch" \
+  "0024-ios-uniform-type-identifiers.patch" \
   "nfv-presentation-query-source-projection.patch" \
   "security-patches.sha256" \
   "android-compatibility-patches.sha256" \

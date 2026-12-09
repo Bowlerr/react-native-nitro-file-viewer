@@ -111,6 +111,12 @@ test('Android and iOS source stacks put both new patches after shared security p
       gperfPatch,
       '0005-curl-no-tls-backend.patch',
       '0013-deterministic-internal-zxing-tosvg.patch',
+      '0006-mobile-omit-vcl-demo-source-path.patch',
+      '0020-ios-xcode-27-minimum-ios-15.patch',
+      '0021-ios-presentation-query.patch',
+      '0022-ios-cjk-font-fallback.patch',
+      '0023-ios-xcode-27-coregraphics-flag-casts.patch',
+      '0024-ios-uniform-type-identifiers.patch',
     ]
   );
   assert.match(packager, /for ios_patch in "\$\{ios_patch_stack\[@\]\}"; do/);

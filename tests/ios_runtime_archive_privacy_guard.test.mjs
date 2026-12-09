@@ -200,7 +200,7 @@ function assertFailure(result, count = 2) {
 test('both original matcher strings and all unrelated verifier bytes stay exact', () => {
   assert.equal(
     createHash('sha256').update(source.slice(0, start)).digest('hex'),
-    'c524dac1999e84b16a0a9b4a7faca152cd74539d06622372f7b961ed801734ab'
+    'bb80a14eb62384d78a30c5747be309f770f39b4a5df8e58950016b7d1f313017' // minimum iOS 15.0 (Xcode 27)
   );
   for (const [name, pattern] of expectedPatterns) {
     assert.ok(guard.includes(name + "='" + pattern + "'\n"));

@@ -1,15 +1,17 @@
 # Third-party notices and what an app must carry
 
-This file lists the third-party software and data that ship in the private
-embedded package (`"nitroFileViewerNativeDistribution": "embedded-v1"`), the
+This file lists the third-party software and data that ship in the package
+with the engines embedded (`"nitroFileViewerNativeDistribution": "embedded-v1"`), the
 licence each is used under, and where its licence text is in the package. It is
 an engineering record prepared from the package's bills of materials,
 `native/manifest.json` and, since 5 December 2026, checks of the shipped
-binaries themselves. It is not legal advice and not a legal sign-off.
+binaries themselves. It describes the package as changed on 6 December 2026.
+It is not legal advice and not a legal sign-off: no qualified legal review of
+the package was done, and the owner decided on 6 December 2026 to release it
+without one.
 
 Nothing that is available only under the GNU GPL, the GNU LGPL or the LaTeX
-Project Public License ships in the package, with one open point about ten
-iOS font files that is described under "Fonts". Where a component offers one
+Project Public License ships in the package. Where a component offers one
 of those licences as an option, the licence relied on is another one, as the
 tables below show.
 
@@ -22,12 +24,12 @@ engines is not "MIT-only": every component below keeps its own terms.
 | --- | --- | --- |
 | Package core (MIT) | `LICENSE` | not copied automatically |
 | Nitro 0.37.1 (MIT): generated bindings in `nitrogen/generated`, runtime peer dependency | `third_party/notices/Nitro-0.37.1-LICENSE.txt` | not copied automatically |
-| LibreOffice/Collabora engine and everything linked into it, Android | `native/android/libreoffice/notices/` (four files) and `native/android/libreoffice/assets/license.html`, `notice.txt` | `assets/license.html`, `assets/notice.txt` |
-| Supplements for the Android engine (CoinMP with its EPL solver parts, ICU, libpng, libtiff, libexttextcat, the components bundled with PDFium, the additional bundled components listed below, the Spanish dictionaries, NDK C++ runtime) | `third_party/libreoffice/notices/`, `third_party/notices/Android-NDK-r27b-libcxx-LICENSE.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` | `assets/nitro-file-viewer/licenses/` |
+| LibreOffice/Collabora engine and everything linked into it, Android | `native/android/libreoffice/notices/` (four files); `native/android/libreoffice/assets/license.html`, `notice.txt`; since 6 December 2026 the same two files also as `android/src/main/assets/nitro-file-viewer/licenses/LibreOffice-LICENSE.html` and `LibreOffice-NOTICE.txt` | `assets/nitro-file-viewer/licenses/LibreOffice-LICENSE.html`, `LibreOffice-NOTICE.txt`; also `assets/license.html`, `assets/notice.txt` |
+| Supplements for the Android engine (CoinMP with its EPL solver parts, ICU, libpng, libtiff, libexttextcat, the components bundled with PDFium, the additional bundled components listed below, NDK C++ runtime) | `third_party/libreoffice/notices/`, `third_party/notices/Android-NDK-r27b-libcxx-LICENSE.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` | `assets/nitro-file-viewer/licenses/` |
 | LibreOffice/Collabora engine and everything linked into it, iOS | `native/ios/libreoffice/NitroFileViewerLibreOfficeResources.bundle/notices/` (four files) | `NitroFileViewerLibreOfficeResources.bundle/notices/` |
 | Supplements for the iOS engine (ICU, libpng, libtiff, libexttextcat, the components bundled with PDFium, the additional bundled components listed below) | `third_party/libreoffice/notices/`; copies in the bundle's `notices/supplemental/` as `Supplement-<component>-LICENSE.txt` | `NitroFileViewerLibreOfficeResources.bundle/notices/supplemental/` |
 | Source availability statement (the text under "Source code availability" below) | `third_party/notices/SOURCE-AVAILABILITY.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` and in the iOS bundle's `notices/` | `assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt`; `NitroFileViewerLibreOfficeResources.bundle/notices/SOURCE-AVAILABILITY.txt` |
-| PDFium Android runtime | 18 files inside `native/android/pdfium-runtime.aar` under `assets/nitro-file-viewer/pdfium/notices/`; summary in `android/src/main/assets/nitro-file-viewer/licenses/`; `third_party/pdfium-android/LICENSE` | `assets/nitro-file-viewer/pdfium/notices/`, `assets/nitro-file-viewer/licenses/` |
+| PDFium Android runtime | 18 files inside `native/android/pdfium-runtime.aar` under `assets/nitro-file-viewer/pdfium/notices/`: PDFium, the `bblanchon/pdfium-binaries` MIT notice, and the parts built into the runtime (Abseil, Anti-Grain Geometry, Catapult, cpu_features, fast_float, FreeType, ICU, Little CMS, libjpeg-turbo (two files), OpenJPEG, libpng, libunwind, llvm-libc, simdutf, zlib); summary in `android/src/main/assets/nitro-file-viewer/licenses/`; `third_party/pdfium-android/LICENSE` | `assets/nitro-file-viewer/pdfium/notices/`, `assets/nitro-file-viewer/licenses/` |
 | commonmark-java 0.29.0 and its GFM tables extension (BSD-2-Clause; resolved by Gradle, not in this package) | `android/src/main/assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` | `assets/nitro-file-viewer/licenses/` |
 
 Of the four engine notice files on each platform, `LibreOffice-LICENSE.txt`
@@ -38,6 +40,12 @@ are linked), `LibreOffice-NOTICE.txt` holds the Apache-2.0 attributions, and
 as its top-level `COPYING` file. It is carried as shipped; no component in the
 package is used under it.
 
+The generated licence file lists more than ships. It also holds the texts
+for spelling dictionaries, for items under the LaTeX Project Public License
+and for items under Creative Commons BY-SA licences that are not in this
+package, and its "Jump to GPL" and "Jump to LGPL" links have no targets in
+the file. The tables in this document say what ships.
+
 The supplement files are byte-for-byte the same in each of their locations. The
 iOS copies are named `Supplement-…` because the release-app verifier counts
 exactly four `LibreOffice-*` notices in the resource bundle.
@@ -47,13 +55,19 @@ exactly four `LibreOffice-*` notices in the resource bundle.
 5 December 2026. It carries the notices of code that is compiled into the
 engine through another component and that the generated LibreOffice licence
 file does not mention; see "Code bundled inside other components" below.
-`LibreOffice-Spanish-dictionaries-LICENSE.txt` (Android only) was added the
-same day.
+Since 6 December 2026 it also carries the notice paragraphs that belong to
+the DejaVu Math TeX Gyre font (TeX Gyre and American Mathematical Society)
+and the Unicode notice for the CLDR data files that ship with liblangtag;
+see the supplement itself for everything it covers.
+`LibreOffice-Spanish-dictionaries-LICENSE.txt` (Android only), added on
+5 December 2026, was removed on 6 December 2026 together with the Spanish
+dictionaries.
 
-On Android the main engine licence files sit at the root of the app's assets
-under the generic names `license.html` and `notice.txt`. Do not add an asset
-with either name at the root of the app's own assets: Android's asset merge
-lets the app's file replace the engine's without an error.
+On Android the engine's licence file and notice file are in the app's assets
+twice: as `assets/nitro-file-viewer/licenses/LibreOffice-LICENSE.html` and
+`LibreOffice-NOTICE.txt` (added on 6 December 2026; point the licences screen
+at these), and at the asset root as `license.html` and `notice.txt`. An app
+asset with either root name replaces the engine's root file without an error.
 
 The bills of materials were not regenerated after the changes below, so they
 describe more than ships. `native/manifest.json` is the inventory of what
@@ -70,14 +84,23 @@ ships.
   files removed from the bundle on 27 November 2026, the `main.xcd` from before
   its font substitution change of 4 December 2026, and the CppUnit library and
   source archive, whose objects were removed from both static libraries on
-  4 December 2026.
+  4 December 2026. The runtime bills of materials also still list
+  `welcome.odt`, the ten Linux Libertine G and Linux Biolinum G font files
+  and `share/palette/freecolour-hlc.soc`, all removed on 6 December 2026, and
+  the `main.xcd`, `bootstraprc`, `widgettestdialog.ui` and
+  `images_colibre.zip` from before their changes of that day.
 - Android, `native/android/libreoffice.cdx.json` and
   `native/android/libreoffice/source-link/<abi>.cdx.json` (26 November 2026):
   they still list the four Liberation Sans Narrow font files, the French and
   Brazilian Portuguese dictionaries and the earlier `main.xcd`, all removed or
   replaced on 4 December 2026, and they do not list the four Open Sans
-  Condensed files added then. `native/android/runtime-binding.json` records
-  the digest of the runtime tree as it now ships.
+  Condensed files added then. `native/android/libreoffice.cdx.json` also
+  still lists the Spanish dictionary extension (`dict-es`) and
+  `share/palette/freecolour-hlc.soc`, both removed on 6 December 2026, and
+  the `main.xcd`, `bootstraprc`, `widgettestdialog.ui` and
+  `images_colibre.zip` from before their changes of that day.
+  `native/android/runtime-binding.json` records the digest of the runtime
+  tree as it now ships.
 
 ## What an application that embeds this package must do
 
@@ -94,8 +117,8 @@ ships.
    told how to obtain the source of the components under the Mozilla Public
    License 2.0 (section 3.2(a)), including this project's modified
    LibreOffice files, and under the Mozilla Public License 1.1 (sections 3.2
-   and 3.6; for example hunspell, hyphen, cairo and the Spanish
-   dictionaries). The statement also names the Common Public License 1.0 and
+   and 3.6: hunspell and hyphen on both platforms, cairo on Android). The
+   statement also names the Common Public License 1.0 and
    the Eclipse Public License 1.0 as a precaution, for CoinMP (see note 1
    under the component table). The exact patches
    are in `third_party/libreoffice/` and are described in
@@ -114,7 +137,7 @@ ships.
      attempt to limit or alter the recipients' rights in the source code
      form under that licence.
    - Mozilla Public License 1.1, section 3.6 (hunspell and hyphen on both
-     platforms; cairo and the Spanish dictionaries on Android): the
+     platforms; cairo on Android): the
      agreement must not attempt to limit or alter the recipient's rights in
      the source code, must make clear that any terms that differ from the
      licence are offered by the app's distributor alone and not by the
@@ -139,47 +162,69 @@ ships.
    > Public License, the Common Public License and the Eclipse Public
    > License is available as described on the open-source licences screen.
 4. **Do not describe the app as MIT-only**, and use the LibreOffice and
-   Collabora names only to state what the app contains. The engine is a
+   Collabora names only to state what the app contains, for example "based
+   on LibreOffice" or "contains a modified build of the Collabora Online /
+   LibreOffice core". Do not use those names or their logos as the name or
+   branding of the app. The engine is a
    modified build. LibreOffice, The Document Foundation, Collabora and
    Collabora Office are names and marks of their respective owners; this
    package is not affiliated with, endorsed by or supported by them. See
    "Names, logos and sample content" below.
 5. **If you modify a font**, follow its licence's reserved-name rules (for
-   example SIL OFL 1.1 condition 3).
+   example SIL OFL 1.1 condition 3). **Do not sell the fonts on their own.**
+   SIL OFL 1.1 condition 1 and the Bitstream Vera terms (the DejaVu fonts)
+   allow the fonts to be bundled and sold with software, but say a font may
+   not be sold by itself.
 6. **Answer the store questions yourself.** The engine contains
    cryptography and uses three "required reason" API categories on iOS; see
    "Cryptography, export questions and the iOS privacy manifest" in
    `docs/CONSUMER_GUIDE.md`.
+7. **Read the patent clauses if they matter to you.** Several of the
+   licences, among them Apache-2.0, MPL-2.0 and MPL-1.1, contain patent
+   grants and conditions under which those grants end. This file does not
+   summarise them.
 
 ## Source code availability
 
-> The source code of the components listed in this file that are licensed
+> This software includes the Nitro File Viewer document engines, which contain
+> open-source software. The source code of the components that are licensed
 > under the Mozilla Public License 2.0, the Mozilla Public License 1.1, the
-> Common Public License 1.0 or the Eclipse Public License 1.0, including this
-> project's modifications to LibreOffice/Collabora Online, is available under
-> the terms of those licences for at least three years after this version was
-> last distributed, at no charge beyond the cost of supplying it.
+> Common Public License 1.0 or the Eclipse Public License 1.0, including the
+> modifications made to LibreOffice/Collabora Online for Nitro File Viewer, is
+> available under the terms of those licences for at least three years after
+> version 1.0.0 of Nitro File Viewer was last distributed by its publisher, at
+> no charge beyond the cost of supplying it.
 >
 > Offeror: Chris Bowler
 >
-> Download: SOURCE-DOWNLOAD-URL-NOT-SET
+> Download: https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar
 >
 > Contact: https://github.com/Bowlerr/react-native-nitro-file-viewer/issues
+>
+> The licence texts and the third-party notices are in the files next to this
+> one.
 
-**The download location is not filled in yet.** Replace the marker above,
-in the text for the licences screen below, and in the three copies of
-`SOURCE-AVAILABILITY.txt` (`third_party/notices/`, the Android licence
-assets and the iOS bundle's `notices/`; the iOS copy is listed in
-`native/manifest.json`, so that file and its pin in `package.json` and
-`docs/PRIVATE_QUICKSTART.md` change with it) with the address where the
-source set is published. Put the source archive's file name and SHA-256
-next to the address, and test the download from a signed-out session before
-shipping. The contact mailbox must be monitored for the
-whole period. `scripts/verify-package-boundary.mjs` refuses
-the package while either marker is present anywhere in it. The download
+That is the text of `SOURCE-AVAILABILITY.txt`, without its heading.
+
+The source set is one file, `nitro-file-viewer-1.0.0-corresponding-source.tar`,
+1,193,496,064 bytes, SHA-256 `d3033545126511cdffef24b72165ee250d5a2d50ece534d277001cd1210f1d1a`. It is attached
+to the `v1.0.0` release of the repository
+`Bowlerr/react-native-nitro-file-viewer`. That repository was private when
+this package was packed: the download address works without signing in once
+the repository is public, and before that only for accounts that have access
+to it. The contact for the source is the repository's issue tracker, at the
+address above.
+
+The same download address and contact are in the text for the licences
+screen below and in the three copies of `SOURCE-AVAILABILITY.txt`
+(`third_party/notices/`, the Android licence assets and the iOS bundle's
+`notices/`). `scripts/verify-package-boundary.mjs` refuses a package in
+which the download location is still an unfilled marker. A download
 location is required, not optional: the Mozilla Public License 1.1 (section
 3.2) asks for the source to be available by electronic distribution, so a
-contact address alone does not meet it.
+contact address alone does not meet it. Before shipping an app, check from a
+signed-out session that the download works and that the file matches the
+SHA-256 above.
 
 Keep the published source set, together with the patches in
 `third_party/libreoffice/`, available for as long as the statement says. If
@@ -191,9 +236,11 @@ Text for the app's open-source licences screen:
 > This app includes open-source software. The source code of the components
 > under the Mozilla Public License, the Common Public License and the Eclipse
 > Public License is available under the terms of those licences from
-> Chris Bowler at SOURCE-DOWNLOAD-URL-NOT-SET, or on request from
-> https://github.com/Bowlerr/react-native-nitro-file-viewer/issues, for at least three years after this version
-> was last distributed.
+> Chris Bowler at
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar,
+> or on request through
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/issues,
+> for at least three years after this version was last distributed.
 
 ## Acknowledgements that specific licences ask for
 
@@ -207,7 +254,9 @@ Repeat these wherever the app lists its open-source licences.
   LibreOffice engine; the FreeType bundled with PDFium in the iOS engine and
   in the Android PDF runtime.)
 - The Apache-2.0 attribution notices that travel with the engine are in
-  `LibreOffice-NOTICE.txt` (`assets/notice.txt` in an Android app).
+  `LibreOffice-NOTICE.txt` (in an Android app:
+  `assets/nitro-file-viewer/licenses/LibreOffice-NOTICE.txt`, and the same
+  file as `assets/notice.txt`).
 
 ## Engine components
 
@@ -329,9 +378,12 @@ notices are in the additional-bundled-components supplement.
 The ANTLR 4 runtime's source archive
 (`antlr4-cpp-runtime-4.13.2-source.zip`, SHA-256
 `0ed13668906e86dbc0dcddf30fdee68c10203dea4e83852b4edb810821bee3c4`, the pin
-in the engine's `download.lst`) is not in the corresponding-source set; the
-engine build downloads it. The source of everything else in this table is
-inside the POCO, zxing-cpp, NSS and engine archives in that set.
+in the engine's `download.lst`) is in the corresponding-source set since
+6 December 2026, together with the five other inputs that the engine build
+would otherwise download: the ICU data archive, the language subtag
+registry, the prebuilt OpenSymbol font file, glm and meson. The source of
+everything else in this table is inside the POCO, zxing-cpp, NSS and engine
+archives in that set.
 
 Random123 (BSD-3-Clause) and libfixmath (MIT) are also compiled into the
 engine; their notices are in the generated LibreOffice licence file.
@@ -344,12 +396,17 @@ not separate entries in the source-link bills of materials. Their notices are
 in the PDFium bundled-components supplement.
 
 `glm` 1.0.3 and `meson` 1.8.3 are used at build time only and are not shipped.
+Their archives are in the corresponding-source set.
 SQLite on Android comes from the NSS build (`libsqlite3.so`). On iOS the
 engine links the system SQLite, zlib and iconv.
 
 The Android engine is one shared library per ABI (`liblo-native-code.so`) plus
 the NSS/NSPR libraries, `libsqlite3.so` and `libc++_shared.so`. The iOS engine
 is one static library per slice (device arm64 and Simulator arm64).
+`android/build.gradle` excludes `**/libc++_shared.so` from the library's own
+packaging, so the `libc++_shared.so` in a built app is normally the copy the
+app's build supplies (React Native's), not the one in this package; both are
+the NDK C++ runtime under the licence in the table above.
 
 ## Fonts
 
@@ -363,11 +420,10 @@ is one static library per slice (device arm64 and Simulator arm64).
 | Caladea | yes | yes | Apache-2.0 |
 | Caprasimo | – | yes | OFL-1.1 |
 | Carlito | yes | yes | OFL-1.1 |
-| DejaVu (Sans, Serif, Mono, Condensed, Light, Math TeX Gyre) | – | yes | Bitstream-Vera |
+| DejaVu (Sans, Serif, Mono, Condensed, Light, Math TeX Gyre) | – | yes | Bitstream-Vera; DejaVu Math TeX Gyre also carries TeX Gyre and American Mathematical Society notices (see the additional-bundled-components supplement) |
 | Gentium Basic and Gentium Book Basic | yes | yes | OFL-1.1 |
 | Karla | – | yes | OFL-1.1 |
 | Liberation Sans, Serif and Mono 2.1.5 | yes | yes | OFL-1.1 |
-| Linux Libertine G and Linux Biolinum G (ten files) | – | yes | The fonts state "GPL AND OFL"; the carried text is the GNU GPL version 2 with a font exception and the SIL Open Font License 1.0. Open point, see below |
 | David Libre, Frank Ruhl Hofshi, Miriam Libre, Rubik | – | yes | OFL-1.1 |
 | Lugrasimo | – | yes | OFL-1.1 |
 | Lumanosimo | – | yes | OFL-1.1 |
@@ -378,19 +434,22 @@ is one static library per slice (device arm64 and Simulator arm64).
 | Scheherazade | – | yes | OFL-1.1 |
 | Source Sans Pro | – | yes | OFL-1.1 |
 | Noto (14 families: Sans, Serif, Kufi Arabic, Naskh Arabic, Sans Arabic, Armenian, Georgian, Hebrew, Lao, Lisu) | – | yes | OFL-1.1 |
-| OpenSymbol (part of LibreOffice) | yes | yes | MPL-2.0 |
+| OpenSymbol (part of LibreOffice) | yes | yes | MPL-2.0 as part of LibreOffice (the font file states no licence; its copyright string credits Sun Microsystems, Google Corporation (2010 glyphs) and individual contributors; Debian records it as MPL-2.0) |
 
-No font that is only under the GNU GPL ships. One point is open: the ten
-Linux Libertine G and Linux Biolinum G files in the iOS bundle give their
-licence in the font files as "GPL- General Public License AND OFL-Open Font
-License". The notice that travels with them (in `LibreOffice-LICENSE.txt`)
-says the fonts are under the GNU GPL with a font exception and
-"additionally" under the SIL Open Font License 1.0, and reproduces that
-version 1.0 text. Whether the Open Font License alone can be relied on is a
-question for a qualified person. The alternative is to remove the ten files
-and map the two families to another bundled font, which needs a new iOS
-resource bundle. Earlier versions of this file listed these fonts as
-OFL-1.1; that was not what the fonts or the carried text say.
+No font that is only under the GNU GPL ships.
+
+The ten Linux Libertine G and Linux Biolinum G font files were removed from
+the iOS bundle's `share/fonts/truetype/` on 6 December 2026 by the owner's
+decision. The font files give their licence as "GPL- General Public License
+AND OFL-Open Font License", and the notice that travelled with them says
+they are under the GNU GPL with a font exception and "additionally" under
+the SIL Open Font License 1.0. Whether the Open Font License alone could be
+relied on was not settled. No substitution entry was added for the two
+families: a document that names either one is shown in another bundled
+serif or sans face, so its line breaks can differ.
+The generated `LibreOffice-LICENSE.txt` in the iOS bundle still contains the
+notice text for these fonts. Earlier versions of this file listed them as
+OFL-1.1, and the version of 5 December 2026 as an open point.
 
 Liberation Sans Narrow 1.07.6 (GNU GPL
 version 2 with font exceptions) was removed from the iOS bundle on 27 November
@@ -403,48 +462,76 @@ lines can break slightly differently. Those changes are this project's
 patches `0018` (iOS) and `0019` (Android, the same table change plus the
 fontconfig aliases) to MPL-2.0 LibreOffice files; see `third_party/libreoffice/SOURCE_CORRESPONDENCE.md`.
 
-## Dictionaries and other data (Android only)
+## Dictionaries and other data
 
-| Data | Licence relied on |
-| --- | --- |
-| Spanish spelling dictionaries, 23 locales (RLA-ES 2.9) | MPL-1.1 (also offered under GPL-3.0 and LGPL-3.0, or later versions). Upstream licence file and attribution: `LibreOffice-Spanish-dictionaries-LICENSE.txt` |
-| Spanish hyphenation patterns | MIT (stated in the file) |
+No spelling or hyphenation dictionary ships on either platform. The Spanish
+spelling dictionaries (RLA-ES 2.9, 23 locales) and hyphenation patterns, the
+Android runtime's `share/extensions/dict-es`, were removed on 6 December
+2026 with their licence file. The French and Brazilian Portuguese
+dictionaries had been removed from the Android runtime on 4 December 2026.
+The iOS resource bundle carries none either. Text in any language
+therefore gets no spelling marks and no automatic hyphenation. The hunspell
+and hyphen libraries themselves are still compiled into the engine on both
+platforms (see the component table).
 
-The French and Brazilian Portuguese spelling and hyphenation dictionaries were
-removed from the Android runtime on 4 December 2026, so French and Brazilian
-Portuguese text gets no spelling marks or automatic hyphenation.
+Both platforms carry ICU data, the Colibre icon theme (CC0-1.0), and
+LibreOffice gallery, palette, template, registry and UI files (MPL-2.0).
 
-The iOS resource bundle carries no spelling or hyphenation dictionaries. Both
-platforms carry ICU data, the Colibre icon theme (CC0-1.0), and LibreOffice
-gallery, palette, template, registry and UI files (MPL-2.0).
-
-One palette, `share/palette/freecolour-hlc.soc`, is third-party data:
-"Palette from freieFarben e.V. / freecolour.org" (stated in the file).
-Copyright (c) freieFarbe e.V. The file is shipped unchanged from the engine
-source. The file itself states no licence. freieFarbe's licence page
-(freiefarbe.de/en/licence, read 5 December 2026) says it publishes its
-database products under the zlib licence and its atlas PDF files under
-CC BY-ND 4.0; which of those covers this palette file was not established.
+One palette, `share/palette/freecolour-hlc.soc`, was removed from both
+platforms on 6 December 2026. It was third-party data ("Palette from
+freieFarben e.V. / freecolour.org", stated in the file), the file stated no
+licence, and which of freieFarbe's published licences covered it was not
+established.
 
 ## Names, logos and sample content
 
-The engine is a modified build of Collabora Office / LibreOffice and still
-carries some of their product identity. This is recorded here because the
-names and logos are governed by their owners' trademark policies, not by the
-software licences above, and those policies have not been reviewed by a
-qualified person for this package.
+The engine is a modified build of the Collabora Online / LibreOffice core.
+Names and logos are governed by their owners' trademark policies, not by the
+software licences above. This package uses the names only to describe what
+it contains: "based on LibreOffice", or "a modified build of the Collabora
+Online / LibreOffice core". LibreOffice, The Document Foundation, Collabora
+and Collabora Office are names and marks of their respective owners; this
+package is not affiliated with, endorsed by or supported by them.
 
-- Both platforms: `share/registry/main.xcd` names the product "Collabora
-  Office" and the vendor "Collabora Productivity Limited";
-  `share/config/images_colibre.zip` contains the Collabora application mark
-  (`res/main128.png`, `res/mainapp_*.png`) and LibreOffice module and
-  document icons.
+Collabora's published trademark policy was read for this package on
+6 December 2026, as part of the engineering review. It says that a modified
+version that is distributed must have Collabora's marks removed. The Document Foundation's trademark policy page could not be
+opened with the tools used that day, so its current wording was not
+confirmed. No qualified person reviewed either policy for this package.
+
+Changed in the engine resource files on 6 December 2026, on both platforms
+unless stated:
+
+- `share/registry/main.xcd` names the product "NFV Document Engine" and the
+  vendor "Nitro File Viewer project". Before, it named them "Collabora
+  Office" and "Collabora Productivity Limited". The information and help
+  addresses in that file are unchanged.
+- `program/bootstraprc`: the product key is "NFV Document Engine 26.26" on
+  Android and "NFV Document Engine 26.04" on iOS.
+- `share/config/soffice.cfg/cui/ui/widgettestdialog.ui`: "Collabora Office"
+  was replaced by "NFV Document Engine".
+- `share/config/images_colibre.zip`: the ten application and module brand
+  images (`res/main128.png`, `res/mainapp_16_8.png`, `res/mainapp_32_8.png`,
+  `res/mainapp_48_8.png`, `res/writer128.png`, `res/calc128.png`,
+  `res/impress128.png`, `res/draw128.png`, `res/base128.png` and
+  `res/math128.png`) were replaced by blank transparent images of the same
+  pixel size under the same names. The generic Colibre document icons stay.
 - iOS only: `welcome.odt`, an upstream LibreOffice sample document with
-  promotional text and application icons. Nothing in the package refers to
-  it. Its own licence is not stated in the notices.
+  promotional text and application icons, was removed from the resource
+  bundle. Nothing in the package referred to it.
 
-The package's own code does not refer to any of them by name. Removing or
-replacing them changes the engine resource files and has not been done.
+Still present: upstream names compiled into the engine libraries, such as
+"Collabora Office" (the Android shared libraries and both iOS static
+libraries; no patch changes them, so the iOS libraries rebuilt on
+8 December 2026 still contain them), and the upstream names in file
+headers, identifiers, addresses and licence texts. The package's own code does not refer to any of them by
+name.
+
+"Nitro" in this package's name refers to Nitro Modules, the framework for
+React Native by Margelo that the package is built on. The package is not
+affiliated with, endorsed by or connected to Nitro Software, the publisher
+of the Nitro PDF products, or Margelo. NITRO is a trademark of its owner in
+the field of PDF software.
 
 ## Android dependencies resolved at build time
 

@@ -189,7 +189,7 @@ while IFS= read -r input || [[ -n "$input" ]]; do
       ;;
   esac
   if ! platform_result=$("$script_dir/verify-ios-static-platform.sh" \
-    "$archive" arm64 IOSSIMULATOR 14.5 26.0); then
+    "$archive" arm64 IOSSIMULATOR 15.0 27.2); then
     printf '%s\n' "$platform_result" >&2
     echo "Simulator input contains a wrong-platform or malformed member: $input" >&2
     exit 65

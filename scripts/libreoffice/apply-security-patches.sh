@@ -127,17 +127,52 @@ for patched_file in "${patched_files[@]}"; do
 done
 actual_tree=$(GIT_INDEX_FILE="$actual_index" git -C "$checkout_dir" write-tree)
 
+# The iOS source tree carries the full approved iOS compatibility stack on top
+# of the security stack. Some of those patches (for example 0005 curl and 0023
+# CoreGraphics casts in init.cxx) edit files the security stack also edits, so
+# compare the security-touched paths against the security stack followed by
+# each ordered prefix of the checksum-pinned iOS stack. Verification requires
+# the complete stack; apply mode also accepts a prefix so an interrupted iOS
+# build can be resumed after the iOS stack grows.
+ios_overlay_trees=()
 ios_overlay_tree=''
 if [[ "$mode" == apply || "$platform" == ios-* ]]; then
   ios_manifest="$repository_root/third_party/libreoffice/ios-compatibility-patches.sha256"
-  ios_patch="$repository_root/third_party/libreoffice/patches/0005-curl-no-tls-backend.patch"
   if [[ -f "$ios_manifest" ]] &&
      [[ "$(shasum -a 256 "$ios_manifest" | sed 's/[[:space:]].*$//')" == "$IOS_COMPAT_PATCH_SHA256" ]] &&
      (cd "$(dirname -- "$ios_manifest")" &&
        shasum -a 256 -c "$(basename -- "$ios_manifest")" >/dev/null); then
-    GIT_INDEX_FILE="$expected_index" git -C "$checkout_dir" \
-      apply --cached "$ios_patch"
-    ios_overlay_tree=$(GIT_INDEX_FILE="$expected_index" git -C "$checkout_dir" write-tree)
+    overlay_index="$validation_root/ios-overlay.index"
+    restricted_index="$validation_root/ios-restricted.index"
+    cp "$expected_index" "$overlay_index"
+    ios_overlay_complete=1
+    while read -r _ ios_patch_path trailing; do
+      if [[ -z "$ios_patch_path" || -n "${trailing:-}" ||
+            "$ios_patch_path" != patches/* || "$ios_patch_path" == *..* ]]; then
+        echo "invalid iOS compatibility manifest entry" >&2
+        exit 65
+      fi
+      if ! GIT_INDEX_FILE="$overlay_index" git -C "$checkout_dir" \
+          apply --cached "$repository_root/third_party/libreoffice/$ios_patch_path" 2>/dev/null; then
+        ios_overlay_complete=0
+        break
+      fi
+      GIT_INDEX_FILE="$restricted_index" git -C "$checkout_dir" read-tree HEAD
+      printf '%s\0' "${patched_files[@]}" |
+        GIT_INDEX_FILE="$restricted_index" git -C "$checkout_dir" \
+          update-index --force-remove -z --stdin
+      GIT_INDEX_FILE="$overlay_index" git -C "$checkout_dir" --literal-pathspecs \
+        ls-files -s -z -- "${patched_files[@]}" |
+        GIT_INDEX_FILE="$restricted_index" git -C "$checkout_dir" \
+          update-index -z --index-info
+      ios_overlay_trees+=("$(GIT_INDEX_FILE="$restricted_index" git -C "$checkout_dir" write-tree)")
+    done < "$ios_manifest"
+    if [[ "$ios_overlay_complete" -eq 1 && ${#ios_overlay_trees[@]} -gt 0 ]]; then
+      ios_overlay_tree=${ios_overlay_trees[${#ios_overlay_trees[@]}-1]}
+    elif [[ "$mode" == verify ]]; then
+      echo "approved iOS compatibility stack does not apply over the security stack" >&2
+      exit 65
+    fi
   elif [[ "$mode" == verify && "$platform" == ios-* ]]; then
     echo "iOS compatibility manifest is stale; refusing security attestation" >&2
     exit 65
@@ -161,8 +196,13 @@ else
       break
     fi
   done
-  if [[ -z "$matched_prefix" && "$actual_tree" == "$ios_overlay_tree" ]]; then
-    matched_prefix=${#patch_names[@]}
+  if [[ -z "$matched_prefix" ]]; then
+    for overlay_tree in ${ios_overlay_trees[@]+"${ios_overlay_trees[@]}"}; do
+      if [[ "$actual_tree" == "$overlay_tree" ]]; then
+        matched_prefix=${#patch_names[@]}
+        break
+      fi
+    done
   fi
   if [[ -z "$matched_prefix" ]]; then
     echo "source checkout is not an approved pinned security-stack prefix or final iOS overlay" >&2

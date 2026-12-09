@@ -154,7 +154,7 @@ Pod::Spec.new do |s|
       "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) NITRO_FILE_VIEWER_ENABLE_LIBREOFFICEKIT=1 NITRO_FILE_VIEWER_INCLUDE_LIBREOFFICE_NATIVE_CODE=1 IOS=1 DISABLE_DYNLOADING=1",
       "HEADER_SEARCH_PATHS" => "$(inherited) \"#{File.join(runtime, 'include')}\"",
     }
-    s.frameworks = ['PDFKit', 'MobileCoreServices']
+    s.frameworks = ['PDFKit', 'MobileCoreServices', 'UniformTypeIdentifiers']
     s.libraries = ['z', 'iconv', 'sqlite3']
   elsif use_embedded_runtime
     runtime = File.join(private_native_root, "ios/libreoffice")
@@ -180,14 +180,14 @@ Pod::Spec.new do |s|
     s.pod_target_xcconfig = {
       "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) NITRO_FILE_VIEWER_ENABLE_LIBREOFFICEKIT=1 NITRO_FILE_VIEWER_INCLUDE_LIBREOFFICE_NATIVE_CODE=1 IOS=1 DISABLE_DYNLOADING=1",
     }
-    s.frameworks = ['PDFKit', 'MobileCoreServices']
+    s.frameworks = ['PDFKit', 'MobileCoreServices', 'UniformTypeIdentifiers']
     s.libraries = ['z', 'iconv', 'sqlite3']
   elsif use_binary_runtime
     s.dependency ios_runtime_pod, "= #{runtime_version}"
     s.pod_target_xcconfig = {
       "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) NITRO_FILE_VIEWER_ENABLE_LIBREOFFICEKIT=1 NITRO_FILE_VIEWER_INCLUDE_LIBREOFFICE_NATIVE_CODE=1 IOS=1 DISABLE_DYNLOADING=1",
     }
-    s.frameworks = ['PDFKit', 'MobileCoreServices']
+    s.frameworks = ['PDFKit', 'MobileCoreServices', 'UniformTypeIdentifiers']
     s.libraries = ['z', 'iconv', 'sqlite3']
   end
 

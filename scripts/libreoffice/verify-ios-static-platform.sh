@@ -4,8 +4,8 @@ set -euo pipefail
 archive=${1:-}
 architecture=${2:-}
 platform=${3:-}
-minimum_os=${4:-14.5}
-sdk=${5:-26.0}
+minimum_os=${4:-15.0}
+sdk=${5:-27.2}
 if [[ -z "$archive" || "$archive" != /* || ! -s "$archive" || -L "$archive" ||
       ( "$architecture" != arm64 && "$architecture" != x86_64 ) ||
       ( "$platform" != IOS && "$platform" != IOSSIMULATOR ) ]]; then

@@ -240,8 +240,8 @@ for (const simulator of [false, true]) {
           ? [
               'RUNTIME_VARIANT=ios-simulator-arm64',
               'MACH_O_PLATFORM=IOSSIMULATOR',
-              'MINIMUM_OS=14.5',
-              'SDK=26.0',
+              'MINIMUM_OS=15.0',
+              'SDK=27.2',
               'STATIC_INPUT_PLATFORM_REPORT_SHA256=' + reportDigest,
               ...pathMapFields,
             ]

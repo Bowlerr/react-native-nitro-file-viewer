@@ -1,0 +1,39 @@
+From: Nitro File Viewer
+Subject: [PATCH] ios: use UniformTypeIdentifiers for clipboard types
+
+Backport of the matching change in upstream Collabora Online
+(distro/collabora/co-26.04). With iOS 15.0 as the deployment target,
+the MobileCoreServices kUTType* constants are deprecated and fail the
+-Werror build. UTType*.identifier returns the same type strings.
+---
+diff --git a/engine/vcl/ios/DataFlavorMapping.cxx b/engine/vcl/ios/DataFlavorMapping.cxx
+--- a/engine/vcl/ios/DataFlavorMapping.cxx
++++ b/engine/vcl/ios/DataFlavorMapping.cxx
+@@ -37,7 +37,7 @@
+ 
+ #include <premac.h>
+ #include <UIKit/UIKit.h>
+-#include <MobileCoreServices/MobileCoreServices.h>
++#include <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+ #include <postmac.h>
+ 
+ using namespace css::datatransfer;
+@@ -75,12 +75,12 @@
+     return [NSString stringWithCString:utf8Str.getStr() encoding:NSUTF8StringEncoding];
+ }
+ 
+-NSString* PBTYPE_UTF8PLAINTEXT = (__bridge NSString*)kUTTypeUTF8PlainText;
+-NSString* PBTYPE_RTF = (__bridge NSString*)kUTTypeRTF;
+-NSString* PBTYPE_PNG = (__bridge NSString*)kUTTypePNG;
+-NSString* PBTYPE_JPEG = (__bridge NSString*)kUTTypeJPEG;
+-NSString* PBTYPE_HTML = (__bridge NSString*)kUTTypeHTML;
+-NSString* PBTYPE_PDF = (__bridge NSString*)kUTTypePDF;
++NSString* PBTYPE_UTF8PLAINTEXT = UTTypeUTF8PlainText.identifier;
++NSString* PBTYPE_RTF = UTTypeRTF.identifier;
++NSString* PBTYPE_PNG = UTTypePNG.identifier;
++NSString* PBTYPE_JPEG = UTTypeJPEG.identifier;
++NSString* PBTYPE_HTML = UTTypeHTML.identifier;
++NSString* PBTYPE_PDF = UTTypePDF.identifier;
+ 
+ const char* FLAVOR_SESX
+     = "application/x-openoffice-embed-source-xml;windows_formatname=\"Star Embed Source (XML)\"";

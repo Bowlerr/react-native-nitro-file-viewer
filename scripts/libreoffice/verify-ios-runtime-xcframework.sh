@@ -184,7 +184,7 @@ xcrun lipo "$simulator_library" -thin arm64 -output "$arm64_simulator_library"
 xcrun lipo "$simulator_library" -thin x86_64 -output "$x86_64_simulator_library"
 if [[ "$simulator_support" == arm64-real-x86_64-unavailable-stub ]]; then
   verify_platform simulator-arm64-real \
-    "$arm64_simulator_library" arm64 IOSSIMULATOR 14.5
+    "$arm64_simulator_library" arm64 IOSSIMULATOR 15.0
 else
   verify_platform simulator-arm64-stub \
     "$arm64_simulator_library" arm64 IOSSIMULATOR 15.1

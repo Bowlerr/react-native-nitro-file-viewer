@@ -24,12 +24,20 @@ test('native iOS document work coordinates tiles, search, and close', () => {
   assert.match(tiles, /interactiveWaiters > 0/u);
   assert.match(tiles, /operationCoordinator\.performTile/u);
   assert.match(thumbnails, /operationCoordinator\.performTile/u);
-  assert.match(session, /documentOperations\.performInteractive\(operation\)/u);
+  assert.match(
+    session,
+    /documentOperations\.performCurrentInteractive\(operation\)/u
+  );
   assert.match(session, /documentOperations\.cancelTiles\(\)/u);
   assert.match(session, /for attempt in 0\.\.<2/u);
+  // One ten-second deadline now bounds the whole search across worksheets.
   assert.match(
     bridge,
-    /std::chrono::seconds\(10\),\s*\[this\] \{ return impl_->searchCallbackReceived; \}/u
+    /const auto deadline = std::chrono::steady_clock::now\(\) \+ std::chrono::seconds\(10\);/u
+  );
+  assert.match(
+    bridge,
+    /wait_until\(\s*callbackLock, deadline, \[this\] \{ return impl_->searchCallbackReceived; \}\)/u
   );
   assert.match(adapter, /@try \{\s*_handle = nfv_lok_engine_create/u);
   assert.match(adapter, /@catch \(NSException \*exception\)/u);
@@ -70,7 +78,7 @@ test('combined artifact path requires real arm64 identities and preserves x86_64
     /simulator_support=arm64-real-x86_64-unavailable-stub/u
   );
   assert.match(verifier, /verify_platform device .*arm64 IOS/u);
-  assert.match(verifier, /arm64_simulator_library.*arm64 IOSSIMULATOR 14\.5/u);
+  assert.match(verifier, /arm64_simulator_library.*arm64 IOSSIMULATOR 15\.0/u);
   assert.match(
     verifier,
     /x86_64_simulator_library.*x86_64 IOSSIMULATOR 15\.1/u

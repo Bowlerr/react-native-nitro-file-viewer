@@ -53,7 +53,7 @@ const autogenInput = [
   '--with-load-limit=4',
 ].join('\n');
 const config =
-  'SDK=iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk\nFLAGS=-mios-simulator-version-min=14.5\n';
+  'SDK=iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk\nFLAGS=-mios-simulator-version-min=15.0\n';
 const mappedSource = 'synthetic mapped common flags\n';
 const loader = 'synthetic patched loader\n';
 const actionSetSha256 =
@@ -830,9 +830,19 @@ test('source ordering, existing helper assets and decimal-1GB resource policy re
   );
   const admission = builder.indexOf('--begin-cache-epoch');
   assert.ok(admission < builder.indexOf('if [[ -e "$autogen_input"'));
+  // The graph-input-v1 phase attests and exits before cache-epoch admission;
+  // the build phase must not attest until the epoch is admitted.
+  const graphPhase = builder.indexOf(
+    'if [[ "$producer_phase" == graph-input-v1 ]]; then'
+  );
+  const buildPhase = builder.indexOf('\n  exit 0\nfi\n', graphPhase);
+  assert.ok(graphPhase > 0 && buildPhase > graphPhase && buildPhase < admission);
   assert.ok(
     admission <
-      builder.indexOf('"$script_dir/write-security-build-metadata.sh"')
+      builder.indexOf(
+        '"$script_dir/write-security-build-metadata.sh"',
+        buildPhase
+      )
   );
   assert.ok(
     builder.lastIndexOf('--complete-cache-epoch') >

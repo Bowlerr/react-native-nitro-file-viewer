@@ -295,7 +295,7 @@ printf '%s\n' \
   "  s.vendored_frameworks = 'NitroFileViewerLibreOfficeRuntime.xcframework'" \
   "  s.resources = 'NitroFileViewerLibreOfficeResources.bundle'" \
   "  s.preserve_paths = 'engine-metadata.env'" \
-  "  s.frameworks = 'MobileCoreServices'" \
+  "  s.frameworks = 'MobileCoreServices', 'UniformTypeIdentifiers'" \
   "  s.libraries = 'z', 'iconv', 'sqlite3'" \
   'end' > "$temporary_root/$podspec_name"
 

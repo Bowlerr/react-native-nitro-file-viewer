@@ -401,6 +401,10 @@ mkdir -p "$(dirname -- "$ios_compat_makefile")" "$(dirname -- "$ios_compat_confi
   "$(dirname -- "$ios_compat_fontconfig_makefile")"
 cp "$repository_root/tests/libreoffice_patch_fixtures/engine/configure.ac" \
   "$ios_compat_configure"
+# Pre-image excerpts for the Xcode 27 rebuild patches (0006, 0020-0024).
+cat "$repository_root/tests/libreoffice_patch_fixtures/ios-compat-configure-xcode27.excerpt" \
+  >> "$ios_compat_configure"
+cp -R "$repository_root/tests/libreoffice_patch_fixtures/ios-compat/." "$ios_compat_checkout/"
 printf '%s\n' \
   '# fixture' \
   '' \
@@ -1020,7 +1024,7 @@ for android_packaging_contract in \
   'git -C "$checkout_dir" add -A -- .' \
   'update-index --force-remove -- .nitro-file-viewer-android-config.env' \
   'retained Android configuration guard contains unexpected data' \
-  'source checkout does not exactly match the combined approved Android patch stacks'; do
+  'source checkout is not an exact approved state for this Android phase'; do
   if ! rg -Fq -- "$android_packaging_contract" "$android_packaging_patcher"; then
     echo "Android packaging patcher is missing: $android_packaging_contract" >&2
     exit 1
@@ -1512,11 +1516,11 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 
   (
     cd "$ios_symbol_build"
-    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
       -c one.c -o one.o
-    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
       -c two.c -o two.o
-    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
       -c duplicate.c -o duplicate.o
     xcrun libtool -static -o "$ios_symbol_device_library" one.o two.o
 
@@ -1573,7 +1577,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   # exhaustive Mach-O platform gate even when its architecture and symbols fit.
   (
     cd "$ios_symbol_build"
-    xcrun --sdk iphoneos clang -target arm64-apple-ios14.5 \
+    xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
       -c stub.c -o stub-device-arm64.o
     xcrun libtool -static -o stub-device-arm64.a stub-device-arm64.o
     xcrun lipo -create stub-device-arm64.a stub-x86_64.a \
@@ -1607,7 +1611,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   (
     cd "$ios_symbol_build"
     xcrun --sdk iphonesimulator clang \
-      -target arm64-apple-ios14.5-simulator \
+      -target arm64-apple-ios15.0-simulator \
       -c real-simulator.c -o real-simulator.o
     xcrun libtool -static -o real-simulator.a real-simulator.o
     xcrun lipo -create real-simulator.a stub-x86_64.a \
@@ -2228,7 +2232,9 @@ make_android_partial() {
     "SECURITY_PATCH_SHA256=$SECURITY_PATCH_SHA256" \
     "ANDROID_COMPAT_PATCH_SHA256=$ANDROID_COMPAT_PATCH_SHA256" \
     "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
-    "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" > "$runtime/engine-metadata.env"
+    "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" \
+    "ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" \
+    "ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" > "$runtime/engine-metadata.env"
   cp "$runtime/engine-metadata.env" \
     "$runtime/assets/nitro-file-viewer/engine-metadata.env"
   printf '%s\n' \
@@ -2238,6 +2244,8 @@ make_android_partial() {
     "ANDROID_COMPAT_PATCH_SHA256=$ANDROID_COMPAT_PATCH_SHA256" \
     "ANDROID_PACKAGING_PATCH_SET_SHA256=$ANDROID_PACKAGING_PATCH_SET_SHA256" \
     "ANDROID_PACKAGING_NDK_REVISION=$ANDROID_PACKAGING_NDK_REVISION" \
+    "ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=$ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256" \
+    "ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=$ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256" \
     "ANDROID_ABI=$abi" \
     'ANDROID_NDK_ARCHIVE_NAME=android-ndk-r27b-linux.zip' \
     'ANDROID_NDK_ARCHIVE_URL=https://dl.google.com/android/repository/android-ndk-r27b-linux.zip' \

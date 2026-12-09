@@ -159,7 +159,7 @@ if [[ "$producer_phase" == graph-input-v1 ]]; then
      "$(shasum -a 256 "$checkout_dir/engine/Makefile.gbuild" | sed 's/[[:space:]].*$//')" == "$NFV_SIMULATOR_GRAPH_ENTRY_SHA256" ]] || exit 65
   graph_config=$(<"$build_dir/config_host.mk")
   [[ "$graph_config" == *iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator* &&
-     "$graph_config" == *-mios-simulator-version-min=14.5* &&
+     "$graph_config" == *-mios-simulator-version-min=15.0* &&
      "$graph_config" != *iPhoneOS.platform/Developer/SDKs/iPhoneOS* ]] || exit 65
   . "$script_dir/joined-source-private-git.sh"
   nfv_joined_git_bind || exit 65
@@ -229,7 +229,7 @@ if [[ "$simulator_build_mode" == continue-guarded-v1 ]]; then
   fi
   retained_config_host=$(<"$config_host")
   if [[ "$retained_config_host" != *iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator* ||
-        "$retained_config_host" != *-mios-simulator-version-min=14.5* ||
+        "$retained_config_host" != *-mios-simulator-version-min=15.0* ||
         "$retained_config_host" == *iPhoneOS.platform/Developer/SDKs/iPhoneOS* ]]; then
     echo "retained Simulator configuration has a different platform" >&2
     exit 73
@@ -258,8 +258,8 @@ if [[ "$make_version" != GNU\ Make\ 4.[2-9]* &&
   exit 69
 fi
 sdk_version=$(xcrun --sdk iphonesimulator --show-sdk-version)
-if [[ "$sdk_version" != 26.0 ]]; then
-  echo "this pinned Simulator build requires iPhoneSimulator SDK 26.0" >&2
+if [[ "$sdk_version" != 27.2 ]]; then
+  echo "this pinned Simulator build requires iPhoneSimulator SDK 27.2" >&2
   exit 69
 fi
 
@@ -307,7 +307,7 @@ bash "$script_dir/run-with-ssd-floor.sh" "$build_dir" \
 manifest="$build_dir/workdir/CustomTarget/ios/ios-all-static-libs.list"
 if [[ ! -s "$config_host" || ! -s "$manifest" ]] ||
    ! rg -Fq 'iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator' "$config_host" ||
-   ! rg -Fq -- '-mios-simulator-version-min=14.5' "$config_host" ||
+   ! rg -Fq -- '-mios-simulator-version-min=15.0' "$config_host" ||
    rg -Fq 'iPhoneOS.platform/Developer/SDKs/iPhoneOS' "$config_host"; then
   echo "built engine does not have the pinned arm64 Simulator configuration" >&2
   exit 65

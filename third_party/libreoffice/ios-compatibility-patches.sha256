@@ -1,3 +1,9 @@
 7b5ef4fead922d5a7e7c7efcf062873ff83c4020a2420678b1e4c4532d7a5175  patches/0017-fontconfig-gperf-toolchain.patch
 3ac0a66e6e188c5321e6b0ccc274dd7036d8142dc088edebe0a7b74d73d23165  patches/0005-curl-no-tls-backend.patch
 aa0d83c11e3d29aa48d1c5b5b456ac4b5dfddb33bad01acf126d11e8153af42c  patches/0013-deterministic-internal-zxing-tosvg.patch
+1ceec94b95c5e9f152d6a8bb92bde2138c235b6d4c2f8aaf0e54720aa2cdc82a  patches/0006-mobile-omit-vcl-demo-source-path.patch
+a258babc8c58f8e1cff124dad30912620d833fd0a33188cb3184186347c312f0  patches/0020-ios-xcode-27-minimum-ios-15.patch
+67d859a55ed12d69385c401f604215bcfff1a992da0714263dc15e173bfa0bce  patches/0021-ios-presentation-query.patch
+43b2a9d59e0bc4769ad7b79e5f4ac2421d6970c358478a8f9095434f04ec2140  patches/0022-ios-cjk-font-fallback.patch
+c8deb6c37a1d075810291dc82cea02519cc1589d6ded89a48814379bd5bd29ed  patches/0023-ios-xcode-27-coregraphics-flag-casts.patch
+9681414649eb8ed8ba99f94815f7c89b00c8a3d89588ef799e8782735a17b770  patches/0024-ios-uniform-type-identifiers.patch

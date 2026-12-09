@@ -49,6 +49,8 @@ function pinnedAndroidPackagingMetadataLines() {
   return [
     `ANDROID_PACKAGING_PATCH_SET_SHA256=${pin.ANDROID_PACKAGING_PATCH_SET_SHA256}`,
     `ANDROID_PACKAGING_NDK_REVISION=${pin.ANDROID_PACKAGING_NDK_REVISION}`,
+    `ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256=${pin.ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256}`,
+    `ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256=${pin.ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256}`,
   ];
 }
 
@@ -602,6 +604,46 @@ test('source-link SBOM preserves iOS source-to-stripped-archive ordering', async
         property.name === 'nitro-file-viewer:assembled-runtime-sha256'
     ).value,
     /^[a-f0-9]{64}$/u
+  );
+});
+
+test('source-link SBOM leaves CppUnit and the freebl facade out of the iOS link inputs, as assembly does', async (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'nitro-source-link-ios-excluded-'));
+  context.after(() => rmSync(root, { force: true, recursive: true }));
+  const engine = join(root, 'engine');
+  const runtime = join(root, 'runtime');
+  writeObservedSource(engine, 'curl', 'curl-8.21.0.tar.xz');
+  writeObservedSource(engine, 'nss', 'nss-3.126-with-nspr-4.39.tar.gz');
+  writeRuntimeMetadata(runtime, 'ios');
+
+  const tarballs = join(engine, 'workdir', 'UnpackedTarball');
+  const nssLibrary = join(tarballs, 'nss', 'libnss.a');
+  const freeblFacade = join(tarballs, 'nss', 'nss', 'lib', 'freebl', 'out', 'libfreebl.a');
+  const cppunitLibrary = join(tarballs, 'cppunit', 'src', 'cppunit', '.libs', 'libcppunit.a');
+  write(nssLibrary, 'unstripped nss archive');
+  write(freeblFacade, 'nss dynamic-loader facade');
+  write(cppunitLibrary, 'unit-test framework');
+  write(
+    join(engine, 'workdir', 'CustomTarget', 'ios', 'ios-all-static-libs.list'),
+    `${[cppunitLibrary, nssLibrary, freeblFacade].join('\n')}\n`
+  );
+  write(join(runtime, 'libraries', 'lib00001-libnss.a'), 'stripped nss archive');
+  write(
+    join(runtime, 'ios-all-static-libs.list'),
+    'libraries/lib00001-libnss.a\n'
+  );
+
+  const result = await createSourceLinkBom({
+    engineDirectory: engine,
+    platform: 'ios',
+    runtimeDirectory: runtime,
+    timestamp: '2026-08-17T00:00:00.000Z',
+  });
+  assert.equal(result.linkInputCount, 1);
+  assert.ok(
+    !result.bom.components.some((component) =>
+      /libcppunit\.a$|\/freebl\/out\/libfreebl\.a$/u.test(component.name)
+    )
   );
 });
 

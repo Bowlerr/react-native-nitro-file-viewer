@@ -1,0 +1,36 @@
+From: Nitro File Viewer
+Subject: [PATCH] ios: build with Xcode 27 (minimum iOS 15.0, macOS 11.0)
+
+Backport of the engine part of upstream Collabora Online commit
+15ba0e41e829 ("ios: enable building on XCode 27", 26 Oct 2026). Xcode 27
+no longer supports iOS 14.5 as a deployment target. React Native 0.82 and
+later already require iOS 15.1, so no supported app loses a device.
+---
+diff --git a/engine/configure.ac b/engine/configure.ac
+--- a/engine/configure.ac
++++ b/engine/configure.ac
+@@ -3654,10 +3654,10 @@
+ 
+     if test "$enable_ios_simulator" = "yes"; then
+         platformlc=iphonesimulator
+-        versionmin=-mios-simulator-version-min=14.5
++        versionmin=-mios-simulator-version-min=15.0
+     else
+         platformlc=iphoneos
+-        versionmin=-miphoneos-version-min=14.5
++        versionmin=-miphoneos-version-min=15.0
+     fi
+ 
+     sysroot=`xcrun --sdk $platformlc --show-sdk-path`
+diff --git a/engine/distro-configs/CPiOS.conf b/engine/distro-configs/CPiOS.conf
+--- a/engine/distro-configs/CPiOS.conf
++++ b/engine/distro-configs/CPiOS.conf
+@@ -5,7 +5,7 @@
+ --with-theme=colibre
+ 
+ --with-build-platform-configure-options=--with-system-jpeg=no
+---with-macosx-version-min-required=10.11
++--with-macosx-version-min-required=11.0
+ 
+ --disable-avahi
+ --disable-compiler-plugins

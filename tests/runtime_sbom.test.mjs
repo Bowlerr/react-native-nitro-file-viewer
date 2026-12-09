@@ -54,6 +54,8 @@ function pinnedAndroidPackagingMetadataLines(overrides = {}) {
   return [
     'ANDROID_PACKAGING_PATCH_SET_SHA256',
     'ANDROID_PACKAGING_NDK_REVISION',
+    'ANDROID_SOURCE_PROJECTION_PATCH_SET_SHA256',
+    'ANDROID_SOURCE_PROJECTION_POSTIMAGES_SHA256',
   ].map(
     (key) =>
       `${key}=${Object.hasOwn(overrides, key) ? overrides[key] : pin[key]}`
@@ -95,8 +97,8 @@ function writeSimulatorRuntimeFixture(root, overrides = {}) {
     PLATFORM: 'ios-simulator-arm64',
     RUNTIME_VARIANT: 'ios-simulator-arm64',
     MACH_O_PLATFORM: 'IOSSIMULATOR',
-    MINIMUM_OS: '14.5',
-    SDK: '26.0',
+    MINIMUM_OS: '15.0',
+    SDK: '27.2',
     STATIC_INPUT_PLATFORM_REPORT_SHA256: 'a'.repeat(64),
     ...simulatorPathMapMetadata(),
     ...overrides,
@@ -152,8 +154,8 @@ test('Simulator runtime BOM carries its exact platform and provenance without re
     ['platform', 'ios-simulator-arm64'],
     ['ios-runtime-variant', 'ios-simulator-arm64'],
     ['ios-mach-o-platform', 'IOSSIMULATOR'],
-    ['ios-minimum-os', '14.5'],
-    ['ios-sdk-version', '26.0'],
+    ['ios-minimum-os', '15.0'],
+    ['ios-sdk-version', '27.2'],
     ['ios-static-input-platform-report-sha256', 'a'.repeat(64)],
     ['ios-source-link-platform-label', 'ios-arm64'],
     ...Object.entries(simulatorPathMapMetadata()).map(([key, value]) => [
@@ -221,11 +223,11 @@ test('runtime BOM rejects missing, mixed or malformed Simulator identity and pro
     ],
     ['empty minimum OS', { MINIMUM_OS: '' }, /pinned platform provenance/u],
     ['wrong minimum OS', { MINIMUM_OS: '14.6' }, /invalid MINIMUM_OS/u],
-    ['malformed minimum OS', { MINIMUM_OS: '14.5.0' }, /invalid MINIMUM_OS/u],
+    ['malformed minimum OS', { MINIMUM_OS: '15.0.0' }, /invalid MINIMUM_OS/u],
     ['missing SDK', { SDK: undefined }, /pinned platform provenance/u],
     ['empty SDK', { SDK: '' }, /pinned platform provenance/u],
     ['wrong SDK', { SDK: '25.0' }, /pinned platform provenance/u],
-    ['malformed SDK', { SDK: '26.0.0' }, /pinned platform provenance/u],
+    ['malformed SDK', { SDK: '27.2.0' }, /pinned platform provenance/u],
     [
       'missing report',
       { STATIC_INPUT_PLATFORM_REPORT_SHA256: undefined },

@@ -31,6 +31,9 @@ import {
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = dirname(dirname(dirname(scriptPath)));
 const IOS_EXCLUDED_FREEBL_FACADE = '/nss/nss/lib/freebl/out/libfreebl.a';
+// assemble-ios-runtime.sh also leaves out CppUnit (LGPL-2.1), the engine's
+// unit-test framework, which no runtime member references.
+const IOS_EXCLUDED_CPPUNIT_ARCHIVE = 'libcppunit.a';
 const ANDROID_NSS_LIBRARIES = new Set([
   'libfreebl3.so',
   'libnspr4.so',
@@ -413,7 +416,8 @@ function resolveAndroidLinkInputs(engineRoot) {
 /*
  * iOS assembly preserves the exact upstream link order before stripping and
  * renaming each archive. The one excluded facade is intentionally rejected by
- * assemble-ios-runtime.sh in favour of NSS's directly linked implementation.
+ * assemble-ios-runtime.sh in favour of NSS's directly linked implementation,
+ * and CppUnit is left out as it is there.
  */
 function resolveIosLinkInputs(engineRoot) {
   const listPath = join(
@@ -428,6 +432,7 @@ function resolveIosLinkInputs(engineRoot) {
     .split(/\r?\n/u)
     .filter(Boolean)
     .filter((path) => !path.endsWith(IOS_EXCLUDED_FREEBL_FACADE))
+    .filter((path) => basename(path) !== IOS_EXCLUDED_CPPUNIT_ARCHIVE)
     .map((path) => realpathSync(path));
   if (paths.length === 0)
     throw new Error('LibreOffice iOS link-input list is empty');

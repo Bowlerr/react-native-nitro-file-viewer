@@ -65,12 +65,12 @@ case "$runtime_variant:$macho_platform" in
     exit 65
     ;;
 esac
-if [[ -n "$minimum_os" && "$minimum_os" != 14.5 ]]; then
+if [[ -n "$minimum_os" && "$minimum_os" != 15.0 ]]; then
   echo "assembled iOS runtime has an unexpected minimum OS" >&2
   exit 65
 fi
 if [[ "$runtime_variant" == ios-simulator-arm64 ]] &&
-   { [[ "$minimum_os" != 14.5 || "$sdk_version" != 26.0 ]] ||
+   { [[ "$minimum_os" != 15.0 || "$sdk_version" != 27.2 ]] ||
      [[ ! "$simulator_input_report_sha256" =~ ^[0-9a-f]{64}$ ]]; }; then
   echo "assembled Simulator runtime lacks pinned platform provenance" >&2
   exit 65
@@ -93,7 +93,7 @@ while IFS= read -r library_relative || [[ -n "$library_relative" ]]; do
   fi
   library="$runtime_dir/$library_relative"
   if ! platform_result=$("$script_dir/verify-ios-static-platform.sh" \
-      "$library" arm64 "$expected_macho_platform" 14.5); then
+      "$library" arm64 "$expected_macho_platform" 15.0); then
     echo "assembled iOS runtime has a wrong-platform Mach-O member: $library_relative" >&2
     exit 65
   fi
