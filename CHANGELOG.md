@@ -46,6 +46,9 @@ CocoaPods.
 
 ### Known limitations
 
+- On iOS devices, Chinese text drawn by the LibreOffice-based engine appears
+  as empty boxes; Japanese and Korean are likely affected too. Android is not
+  affected. Found on 21 December 2026, after the archive was built.
 - Physical-device, accessibility, performance, and hostile-content checks are
   not complete. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and
   [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).

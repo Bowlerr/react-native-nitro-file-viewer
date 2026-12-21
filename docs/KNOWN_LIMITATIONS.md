@@ -4,6 +4,20 @@ Runtime passes below apply to the artifacts they were run on; most predate
 the 1.0.0 release archive. Complete physical-device matrices for the 1.0.0
 archive remain pending.
 
+On 21 December 2026 the 1.0.0 archive was checked on an iPhone 12 (iOS 18.5)
+and a OnePlus 12 (Android 15). Every fixture format opened on both phones,
+and the ASCII-password documents opened with both the native prompt and a
+host-drawn prompt (`passwordPrompt: 'host'`). Speaker-notes text was confirmed
+on the iPhone. Unicode passwords were not entered on either phone, and no
+accessibility, performance, leak or hostile-content checks were run.
+
+- On iOS devices, Chinese text drawn by the LibreOffice-based engine (Office,
+  OpenDocument and presentation content) appears as empty boxes in the 1.0.0
+  archive: the iOS engine build has no CJK fallback font. This was seen on the
+  iPhone 12; the same slide renders correctly on Android. Japanese and Korean
+  were not checked and are likely affected in the same way. Speaker notes,
+  which iOS draws itself, are not affected.
+
 - Office, OpenDocument and presentation families require the pinned
   LibreOfficeKit runtime. The 1.0.0 release archive carries it inside the
   package. A build from the repository source instead expects separate Gradle
