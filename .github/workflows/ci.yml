@@ -12,6 +12,10 @@ on:
 
 permissions: {}
 
+env:
+  # The XCFramework verifier checks the SDK recorded in each test object.
+  XCODE_VERSION: '27.2'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -41,7 +45,8 @@ jobs:
   verify-package:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    # yarn verify also compiles Swift and C++ fixtures with xcrun.
+    runs-on: macos-latest
     timeout-minutes: 30
 
     steps:
@@ -52,6 +57,17 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+
+      - name: Select Xcode for native verification
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Ensure GnuPG is available for signing fixtures
+        run: |
+          if ! command -v gpg >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install gnupg
+          fi
 
       - name: Install JDK
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
@@ -181,7 +197,6 @@ jobs:
     timeout-minutes: 90
 
     env:
-      XCODE_VERSION: 26
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
       # Keep core CI runnable before the binary CocoaPod is public. The exact
