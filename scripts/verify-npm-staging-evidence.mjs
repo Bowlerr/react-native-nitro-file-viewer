@@ -11,7 +11,27 @@ const MAXIMUM_PACKED_BYTES = 576 * 1024;
 const MAXIMUM_UNPACKED_BYTES = 16 * 1024 * 1024;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.1)?$/u;
+const LEGACY_STAGING = {
+  os: 'linux',
+  architecture: 'x64',
+  node: 'v24.13.0',
+  npm: '11.6.2',
+  corepack: '0.34.5',
+};
+const STAGING_BY_RELEASE = new Map([
+  ['1.0.0-rc.1', LEGACY_STAGING],
+  ['1.0.0', LEGACY_STAGING],
+  [
+    '1.0.1',
+    {
+      os: 'darwin',
+      architecture: 'arm64',
+      node: 'v24.22.3',
+      npm: '11.19.1',
+      corepack: '0.36.0',
+    },
+  ],
+]);
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -182,12 +202,8 @@ export function verifyNpmStagingEvidence({
   }
   if (provenance.schemaVersion !== 1)
     errors.push('provenance schemaVersion must equal 1');
-  if (
-    typeof provenance.release !== 'string' ||
-    !RELEASE_PATTERN.test(provenance.release)
-  ) {
-    errors.push('provenance release is invalid');
-  }
+  const expected = STAGING_BY_RELEASE.get(provenance.release);
+  if (!expected) return [...errors, 'provenance release is invalid'];
   if (provenance.status !== 'staged, unpublished') {
     errors.push('provenance status must equal staged, unpublished');
   }
@@ -219,20 +235,22 @@ export function verifyNpmStagingEvidence({
   const runner = provenance.runner;
   if (
     !isPlainObject(runner) ||
-    runner.os !== 'linux' ||
-    runner.architecture !== 'x64'
+    runner.os !== expected.os ||
+    runner.architecture !== expected.architecture
   ) {
-    errors.push('provenance runner must be Linux x64');
+    errors.push(
+      `provenance runner must be ${expected.os} ${expected.architecture}`
+    );
   }
   const toolchain = provenance.toolchain;
   if (
     !isPlainObject(toolchain) ||
-    toolchain.node !== 'v24.13.0' ||
-    toolchain.npm !== '11.6.2' ||
-    toolchain.corepack !== '0.34.5'
+    toolchain.node !== expected.node ||
+    toolchain.npm !== expected.npm ||
+    toolchain.corepack !== expected.corepack
   ) {
     errors.push(
-      'provenance toolchain does not match Node 24.13.0, npm 11.6.2, and Corepack 0.34.5'
+      `provenance toolchain does not match Node ${expected.node}, npm ${expected.npm}, and Corepack ${expected.corepack}`
     );
   }
   const github = provenance.github;

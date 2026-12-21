@@ -17,6 +17,10 @@ import { gzipSync } from 'node:zlib';
 import { verifyNpmStagingEvidence } from '../scripts/verify-npm-staging-evidence.mjs';
 
 const reactNativePeerRange = '>=0.82.1 <0.88.0';
+const legacyStaging = {
+  runner: { os: 'linux', architecture: 'x64' },
+  toolchain: { node: 'v24.13.0', npm: '11.6.2', corepack: '0.34.5' },
+};
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -56,8 +60,15 @@ function write(root, path, bytes) {
   return destination;
 }
 
-function fixture(root, reactNativePeer = reactNativePeerRange) {
-  const release = '1.0.0-rc.1';
+function fixture(
+  root,
+  {
+    release = '1.0.1',
+    runner = { os: 'darwin', architecture: 'arm64' },
+    toolchain = { node: 'v24.22.3', npm: '11.19.1', corepack: '0.36.0' },
+    reactNativePeer = reactNativePeerRange,
+  } = {}
+) {
   const sourceSha = 'a'.repeat(40);
   const archiveName = `react-native-nitro-file-viewer-${release}.tgz`;
   const tarball = createTar(
@@ -67,8 +78,10 @@ function fixture(root, reactNativePeer = reactNativePeerRange) {
       peerDependencies: {
         'react': '*',
         'react-native': reactNativePeer,
-        'react-native-nitro-modules': '^0.36.5',
+        'react-native-nitro-modules':
+          release === '1.0.1' ? '0.37.1' : '^0.36.5',
       },
+      publishConfig: { access: 'public' },
       version: release,
     })}\n`
   );
@@ -97,12 +110,8 @@ function fixture(root, reactNativePeer = reactNativePeerRange) {
         status: 'staged, unpublished',
         publicationApproved: false,
         source: { commitSha: sourceSha, sourceDateEpoch: 1786358179 },
-        runner: { os: 'linux', architecture: 'x64' },
-        toolchain: {
-          node: 'v24.13.0',
-          npm: '11.6.2',
-          corepack: '0.34.5',
-        },
+        runner,
+        toolchain,
         tarball: {
           name: archiveName,
           bytes: tarball.length,
@@ -141,27 +150,44 @@ function fixture(root, reactNativePeer = reactNativePeerRange) {
   return { archiveName, sourceSha, tarballSha256 };
 }
 
-test('npm staging verifier accepts the exact unpublished evidence inventory', () => {
-  const root = mkdtempSync(join(tmpdir(), 'nfv-npm-stage-'));
-  try {
-    const expected = fixture(root);
-    assert.deepEqual(
-      verifyNpmStagingEvidence({
+for (const release of ['1.0.0-rc.1', '1.0.0', '1.0.1']) {
+  test(`npm staging binds ${release} to its exact runner and toolchain`, (t) => {
+    const verify = (environment) => {
+      const root = mkdtempSync(join(tmpdir(), 'nfv-npm-stage-'));
+      t.after(() => rmSync(root, { force: true, recursive: true }));
+      const expected = fixture(root, { release, ...environment });
+      return verifyNpmStagingEvidence({
         evidenceRoot: root,
         expectedSha256: expected.tarballSha256,
         expectedSourceSha: expected.sourceSha,
-      }),
-      []
-    );
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
+      });
+    };
+    const current = release === '1.0.1';
+    assert.deepEqual(verify(current ? {} : legacyStaging), []);
+    const errors = verify(current ? legacyStaging : {}).join('\n');
+    assert.match(errors, /provenance runner must be/u);
+    assert.match(errors, /provenance toolchain does not match/u);
+  });
+}
+
+test('npm staging verifier rejects an unconfigured release', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'nfv-npm-stage-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const expected = fixture(root, { release: '1.0.2' });
+  assert.deepEqual(
+    verifyNpmStagingEvidence({
+      evidenceRoot: root,
+      expectedSha256: expected.tarballSha256,
+      expectedSourceSha: expected.sourceSha,
+    }),
+    ['provenance release is invalid']
+  );
 });
 
 test('npm staging verifier rejects a widened React Native peer range', () => {
   const root = mkdtempSync(join(tmpdir(), 'nfv-npm-stage-peer-range-'));
   try {
-    const expected = fixture(root, '>=0.82.1');
+    const expected = fixture(root, { reactNativePeer: '>=0.82.1' });
     const errors = verifyNpmStagingEvidence({
       evidenceRoot: root,
       expectedSha256: expected.tarballSha256,

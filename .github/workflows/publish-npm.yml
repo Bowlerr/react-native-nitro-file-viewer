@@ -40,7 +40,8 @@ jobs:
       contents: read
       id-token: write
     name: Verify and publish exact npm artifact
-    runs-on: ubuntu-latest
+    # The same verification as candidate staging requires Apple's toolchain.
+    runs-on: macos-latest
     environment: npm-release
     timeout-minutes: 30
 
@@ -75,8 +76,22 @@ jobs:
           package_version=$(node -p "require('./package.json').version")
           [[ "v${package_version}" == "$NFV_RELEASE_REF" ]]
           [[ "$(node --version)" == "$(tr -d '\r\n' < .nvmrc)" ]]
-          [[ "$(npm --version)" == "11.6.2" ]]
-          [[ "$(corepack --version)" == "0.34.5" ]]
+          [[ "$(npm --version)" == "11.19.1" ]]
+          [[ "$(corepack --version)" == "0.36.0" ]]
+
+      - name: Select Xcode for native verification
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: '26'
+
+      - name: Ensure repository and signing fixture tools are available
+        run: |
+          if ! command -v rg >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+          fi
+          if ! command -v gpg >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install gnupg
+          fi
 
       - name: Install exact locked dependencies
         run: |
@@ -117,8 +132,8 @@ jobs:
           archive_a="$run_a/react-native-nitro-file-viewer-${version}.tgz"
           archive_b="$run_b/react-native-nitro-file-viewer-${version}.tgz"
           [[ -f "$archive_a" && -f "$archive_b" ]]
-          sha256_a=$(sha256sum "$archive_a" | awk '{print $1}')
-          sha256_b=$(sha256sum "$archive_b" | awk '{print $1}')
+          sha256_a=$(shasum -a 256 "$archive_a" | awk '{print $1}')
+          sha256_b=$(shasum -a 256 "$archive_b" | awk '{print $1}')
           [[ "$sha256_a" == "$NFV_EXPECTED_SHA256" ]]
           [[ "$sha256_b" == "$NFV_EXPECTED_SHA256" ]]
           cmp -- "$archive_a" "$archive_b"

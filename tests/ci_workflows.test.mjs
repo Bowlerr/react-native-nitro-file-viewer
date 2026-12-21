@@ -379,8 +379,10 @@ test('publication requires a manual request, tag signature marker, digest and re
   assert.match(source, /git cat-file -t "\$NFV_RELEASE_REF"/u);
   assert.match(source, /BEGIN PGP SIGNATURE/u);
   assert.match(source, /node --version.+\.nvmrc/u);
-  assert.match(source, /npm --version.+11\.6\.2/u);
-  assert.match(source, /corepack --version.+0\.34\.5/u);
+  assert.match(source, /npm --version.+11\.19\.1/u);
+  assert.match(source, /corepack --version.+0\.36\.0/u);
+  assert.match(source, /runs-on: macos-latest/u);
+  assert.match(source, /xcode-version: '26'/u);
   assert.match(
     source,
     /node scripts\/verify-release-readiness\.mjs --file docs\/RELEASE_READINESS\.md/u
@@ -411,8 +413,16 @@ test('npm candidate staging is manual, immutable, reproducible, retained, and no
   assert.match(source, /stage:\$\{NFV_SOURCE_SHA\}:\$\{NFV_EXPECTED_SHA256\}/u);
   assert.match(source, /git rev-parse HEAD.+NFV_SOURCE_SHA/u);
   assert.match(source, /node --version.+\.nvmrc/u);
-  assert.match(source, /npm --version.+11\.6\.2/u);
-  assert.match(source, /corepack --version.+0\.34\.5/u);
+  assert.match(source, /npm --version.+11\.19\.1/u);
+  assert.match(source, /corepack --version.+0\.36\.0/u);
+  const setup = source.split('run: corepack yarn verify')[0];
+  assert.match(setup, /runs-on: macos-latest/u);
+  assert.match(
+    setup,
+    /uses: maxim-lobanov\/setup-xcode@[a-f0-9]{40}[^\n]*\n +with:\n +xcode-version: '26'/u
+  );
+  assert.match(setup, /command -v rg[\s\S]*?brew install ripgrep/u);
+  assert.match(setup, /command -v gpg[\s\S]*?brew install gnupg/u);
   assert.match(source, /corepack yarn install --immutable/u);
   assert.match(source, /corepack yarn verify/u);
   assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
@@ -425,7 +435,7 @@ test('npm candidate staging is manual, immutable, reproducible, retained, and no
   assert.match(source, /node scripts\/generate-sbom\.mjs/u);
   assert.match(source, /SBOM does not bind the approved tarball/u);
   assert.match(source, /publicationApproved: false/u);
-  assert.match(source, /sha256sum --check SHA256SUMS/u);
+  assert.match(source, /shasum -a 256 --check SHA256SUMS/u);
   assert.match(source, /node scripts\/verify-npm-staging-evidence\.mjs/u);
   assert.match(source, /--expected-source-sha "\$NFV_SOURCE_SHA"/u);
   assert.match(source, /uses: actions\/upload-artifact@[a-f0-9]{40}/u);
