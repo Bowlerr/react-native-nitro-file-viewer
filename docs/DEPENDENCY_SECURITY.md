@@ -11,7 +11,8 @@ optimised NSS build is planned for the next engine rebuild.
 ## Published package boundary
 
 The core package has no npm runtime `dependencies`. React, React Native, and
-Nitro Modules are peer dependencies selected by the consuming application.
+Nitro Modules are peer dependencies. The 1.0.0 release archive requires
+`react-native-nitro-modules` exactly `0.37.1`. The checkout declares `^0.36.5`.
 Android pins `org.commonmark:commonmark:0.29.0` and
 `org.commonmark:commonmark-ext-gfm-tables:0.29.0` as Gradle runtime
 dependencies for local Markdown AST parsing. The tables extension depends only
@@ -20,12 +21,13 @@ from the commonmark-java project and are BSD-2-Clause licensed. Because Android 
 dependency `META-INF` resources, the exact licence from the pinned JAR is also
 shipped as
 `assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` and the
-npm package-boundary test requires that asset. The public tarball contains
-the TypeScript/JavaScript wrapper, native source, engine integration tooling,
-and documentation. The 1.0.0 archive with the engines embedded also contains the
-prebuilt engine libraries and resources under `native/`, with the notices
-and obligations in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Neither
-contains the LibreOffice build tree. Gradle also resolves
+npm package-boundary test requires that asset. The core package built from
+the checkout contains the TypeScript/JavaScript wrapper, native source,
+integration metadata and documentation. The public 1.0.0 archive also
+contains the engine libraries and resources under `native/`. The
+[third-party notices](THIRD_PARTY_NOTICES.md) describe the bundled
+components, their licences and the separate engine source archive.
+Gradle also resolves
 `androidx.recyclerview:recyclerview:1.4.0` (with its AndroidX dependencies)
 and the Kotlin standard library, both Apache-2.0.
 
@@ -152,11 +154,10 @@ example's Ruby bundle is separate from the viewer package.
 - The lockfile remains committed and dependency updates must rerun both the
   complete audit and the package verification suite.
 
-Release automation now produces a CycloneDX 1.6 SBOM bound to the exact npm
-tarball SHA-256 and records every core runtime/peer integration, including the
-exact Pdfium AAR digest and source revision; see
-[Software bill of materials](SBOM.md). Raw core lockfile audit evidence and
-explicit finding dispositions are implemented.
+The checkout's [SBOM tooling](SBOM.md) generates a CycloneDX 1.6 inventory
+for the core tarball, including the Pdfium AAR digest and source revision.
+For the embedded 1.0.0 engines, use `native/manifest.json` in the release
+archive and the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Native engine vulnerability review
 

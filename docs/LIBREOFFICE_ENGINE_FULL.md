@@ -1,5 +1,11 @@
 # LibreOffice/Collabora engine integration
 
+> **Historical build guide.** The separate Maven and CocoaPods runtimes
+> described here were staged for `1.0.0-rc.1` and never published.
+> The [1.0.0 installation guide](../README.md#installation) covers the
+> released archive with embedded engines. For the shipped components and
+> corresponding source, see [third-party notices](THIRD_PARTY_NOTICES.md).
+
 ## Selected free engine
 
 The tiled mobile kit from the Collabora Office source tree is the selected
@@ -7,19 +13,18 @@ engine for Office and OpenDocument evaluation. It is free/open-source and can
 render locally. It is not a small drop-in npm dependency: each platform needs a
 large native engine build and a package-specific adapter.
 
-Native candidates are staged locally, not published or production-approved.
-Current artifact identities and installation constraints follow. Superseded
-build and device history is preserved in the repository-only
+The artifact identities and installation constraints below apply to the
+staged candidates. Earlier builds and device checks are recorded in the
 [release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md#historical-engine-integration-record).
 Historical passes do not qualify a different native identity or package RC.
-Distribution, legal, security, accessibility, performance and lifecycle gates
-remain governed by the repository's release-readiness register.
+The [historical release checklist](RELEASE_READINESS.md) records the
+outstanding checks for that distribution plan.
 
 ## 1.0 binary distribution staging
 
-ADR 0004 selects a public Maven AAR and a CocoaPods XCFramework archive as the
-default production dependency path. The core npm package retains only pinned
-integration metadata and stays below 576 KiB packed.
+[ADR 0004](adr/0004-default-libreoffice-runtime-distribution.md) proposed
+a Maven AAR and a CocoaPods XCFramework archive. The 576 KiB packed size
+limit applies to the core package built from a checkout.
 
 The Android packager requires a verified merged runtime containing exactly
 `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`. It produces a deterministic
@@ -57,24 +62,10 @@ The earlier 333,927,787-byte AAR at SHA-256
 `a5c68f0ddc8a0b9238f319a4bb2245a7372bc100b0d27bf4d6a001bcb1267b49`
 is retained only as historical evidence.
 
-Before approved publication, the release-only Central
-bundle builder adds COKit source and documentation JARs, MD5/SHA-1/SHA-256/
-SHA-512 sidecars, and an independently verified detached PGP signature for
-every deployed file. It requires the exact immutable corresponding-source URL
-and an approved local signing-key identity, refuses existing output, and never
-uploads anything:
-
-```sh
-NFV_MAVEN_GPG_KEY_ID=APPROVED_KEY_ID \
-NFV_CORRESPONDING_SOURCE_URL=https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0-rc.1/CollaboraOnline-4fc9205507bc015076ef729ea33bde5fefff8c22.tar.gz \
-corepack yarn package:libreoffice-maven-central \
-  /absolute/path/staged-maven \
-  1.0.0-rc.1 \
-  /absolute/path/nitro-file-viewer-libreoffice-runtime-1.0.0-rc.1-central-bundle.zip
-```
-
-Exact approval-gated upload, status, publish, CocoaPods, npm, GitHub Release,
-and tag commands are retained in `docs/RELEASE_REPORT.md` at the `v1.0.0` tag.
+The former Maven Central signing command has been retired. The
+[Maven preparation guide](../scripts/repository/maven/README.md#libreoffice)
+describes the unsigned staging tools for the frozen candidate. Its proposed
+source download was never published.
 
 The iOS packager merges the verified static engine inputs into one device
 library and creates the XCFramework and namespaced resource bundle. An optional
@@ -630,16 +621,11 @@ stale NDKs, or mixed NDK archive identities. It builds in a private temporary di
 revalidates every final ABI and writes a new SBOM over the merged tree. It never
 adds files to an existing publishable runtime.
 
-For a 1.x consumer, `android/build.gradle` resolves the exact public
-`io.github.bowlerr:nitro-file-viewer-libreoffice-runtime` AAR automatically,
-consumes its header-only Prefab module, and verifies the resolved AAR SHA-256,
-four ABI set, engine revision, security-patch digest, resources, notices,
-minimum API, and permissionless manifest before `preBuild`. The checked-in
-runtime pin now identifies the verified current r27b AAR; predecessor AARs that
-predate the current compatibility and packaging identities remain historical
-engineering evidence only. A normal consumer install still cannot resolve an
-approved artifact until it is published. Set
-`nitroFileViewerLite=true` only for the explicit engine-free 1.x opt-out.
+The default Android source build expects the pinned
+`io.github.bowlerr:nitro-file-viewer-libreoffice-runtime` AAR in a locally
+staged Maven repository. Gradle consumes its header-only Prefab module and
+verifies the AAR SHA-256, four ABIs, engine revision, security-patch digest,
+resources, notices, minimum API and permissionless manifest before `preBuild`.
 
 The absolute runtime-directory path below is a maintainer source-build fallback
 only; it is not part of the stable consumer installation:
@@ -653,7 +639,9 @@ The Gradle property adds the pinned runtime assets and JNI libraries, verifies
 the engine revision and security-patch attestation, then compiles the bridge
 against the matching `COKit` headers. The package-owned bootstrap validates
 the same metadata from the APK before extracting private runtime files.
-Omitting the property produces the small fail-closed core build.
+Omitting the property leaves the AAR dependency in place. To omit the Office
+engine, explicitly [enable Lite mode](../README.md#lite-mode). Android
+source builds still need the PDFium runtime.
 
 The manual `Build Android LibreOffice runtime` GitHub Actions workflow encodes
 the same four-ABI process. It intentionally runs only through

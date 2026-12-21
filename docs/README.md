@@ -73,8 +73,8 @@ recommended starting point.
 - [Screenshot assets](assets/screenshots/README.md) — capture provenance,
   high-resolution masters, and optimized README variants.
 
-The media under `docs/assets` and complete historical guides below are excluded
-from npm; the implementation and compact consumer guides remain included.
+The core package built from a checkout includes the implementation and compact
+consumer guides. It excludes `docs/assets` and the historical guides below.
 
 ## Complete historical guides (repository only)
 

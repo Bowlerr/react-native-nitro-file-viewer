@@ -3,8 +3,8 @@
 - Status: Superseded for the 1.0.0 release (see publication status); accepted for the `1.0.0-rc.1` implementation
 - Date: 2026-08-14
 - Publication status: the separate runtime artifacts this record describes
-  were not published. Version 1.0.0 is packaged as a release archive with
-  the engines embedded instead, by the owner's decision of 6 December 2026
+  were not published. The owner decided on 6 December 2026 to distribute
+  1.0.0 with embedded engines. Use the [archive installation instructions](../../README.md#installation).
 
 ## Context
 
@@ -15,13 +15,8 @@ currently enables them only when a developer supplies a locally assembled
 runtime directory. That is a development hook, not a production installation
 contract.
 
-The stable package must make the engine available after the ordinary React
-Native installation:
-
-```sh
-npm install react-native-nitro-file-viewer react-native-nitro-modules
-cd ios && pod install
-```
+The original proposal called for automatic engine installation through the
+npm registry and the host application's native dependency managers.
 
 The npm tarball must remain at most 576 KiB packed (raised from 512 KiB by
 owner decision on 2026-11-12 after native product growth). The runtime is hundreds of

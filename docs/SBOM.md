@@ -53,8 +53,8 @@ fails if the downloaded artifact digest, build flags, API symbol contract,
 notice set, or any required ABI differs. Release APK/AAB SBOM workflows must
 still reconcile the final packaged/split native files to this component.
 
-The default Android 1.x LibreOffice runtime is likewise external to the npm
-tarball. Its current local `1.0.0-rc.1` API-24 AAR contains all four supported
+The core package built from a checkout excludes the LibreOffice runtime.
+The locally staged `1.0.0-rc.1` Android API-24 AAR contains all four supported
 ABIs, is 444,325,053 bytes, and has SHA-256
 `ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c`.
 The exact-file runtime SBOM has SHA-256
