@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {
   mkdirSync,
@@ -48,6 +49,7 @@ test('core package requires native build inputs, pins and notices', () => {
     'nitrogen/generated/ios/NitroFileViewer+autolinking.rb',
     'third_party/libreoffice/distribution.env',
     'third_party/libreoffice/runtime-artifacts.env',
+    'third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec',
     'third_party/libreoffice/revision.env',
     'third_party/pdfium-android/revision.env',
     'third_party/libreoffice/SOURCE_CORRESPONDENCE.md',
@@ -126,7 +128,10 @@ test('core package keeps build and release tooling in the checkout', () => {
 test('core package enforces all four existing size and file limits', () => {
   const packed = report();
   while (packed.files.length < 358) {
-    packed.files.push({ path: `src/item-${packed.files.length}.ts`, size: 100 });
+    packed.files.push({
+      path: `src/item-${packed.files.length}.ts`,
+      size: 100,
+    });
   }
   packed.entryCount = packed.files.length;
   packed.size = 576 * 1024;
@@ -223,7 +228,9 @@ test('package boundary rejects private assets and native engine binaries', () =>
     errors.some((error) => error.includes('build-detector-fuzz-corpus.mjs'))
   );
   assert.ok(
-    errors.some((error) => error.includes('collect-runtime-security-evidence.mjs'))
+    errors.some((error) =>
+      error.includes('collect-runtime-security-evidence.mjs')
+    )
   );
   assert.ok(
     errors.some((error) => error.includes('detector-fuzz-build.gradle'))
@@ -358,3 +365,21 @@ test(
     }
   }
 );
+
+test('the packaged iOS runtime spec is bound to the archive and staging pins', () => {
+  const dir = 'third_party/libreoffice';
+  const spec = readFileSync(
+    join(dir, 'NitroFileViewerLibreOfficeRuntime.podspec'),
+    'utf8'
+  );
+  const pins = readFileSync(join(dir, 'runtime-artifacts.env'), 'utf8');
+  const digest = createHash('sha256').update(spec).digest('hex');
+  assert.ok(pins.split('\n').includes('IOS_PODSPEC_SHA256=' + digest));
+  const [, archive] = pins.match(/^IOS_ARCHIVE_SHA256=([a-f0-9]{64})$/mu);
+  assert.ok(spec.includes(":sha256 => '" + archive + "'"));
+  assert.ok(
+    spec.includes(
+      '/releases/download/v1.0.1/NitroFileViewerLibreOfficeRuntime-1.0.1.zip'
+    )
+  );
+});

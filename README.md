@@ -116,9 +116,28 @@ Modules version as the 1.0.0 release archive.
 
 ## Installation
 
-The 1.0.1 npm and Yarn package is in preparation. Its native dependencies
-must be available through Maven Central and CocoaPods before you can use
-it in a new app. Until then, use the complete 1.0.0 archive below.
+The 1.0.1 npm and Yarn package is in preparation. Android requires two
+Maven Central artifacts and iOS requires a hosted runtime ZIP. Until these
+are available, use the complete 1.0.0 archive below.
+
+<details>
+<summary>1.0.1 candidate only — planned iOS setup</summary>
+
+[CocoaPods Trunk is read-only](https://blog.cocoapods.org/Future-of-Xcodeproj/).
+The npm package includes the runtime podspec. For a standard React Native
+app, add this declaration inside the app target in `ios/Podfile` before
+`use_native_modules!` and run `pod install`. Adjust the path if your
+workspace hoists `node_modules`.
+
+```ruby
+pod 'NitroFileViewerLibreOfficeRuntime',
+    :podspec => '../node_modules/react-native-nitro-file-viewer/third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec'
+```
+
+CocoaPods downloads the ZIP at build setup and checks its SHA-256. Skip
+this declaration for the embedded 1.0.0 archive and for Lite builds.
+
+</details>
 
 Version 1.0.0 is installed from the archive attached to the
 [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).

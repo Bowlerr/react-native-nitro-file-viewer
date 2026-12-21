@@ -161,22 +161,7 @@ def stage_ios(native, output):
         "sourceDirectory": "package/native/ios/libreoffice",
     })
     podspec = ios / f"{POD}.podspec"
-    podspec.write_text(f"""Pod::Spec.new do |s|
-  s.name = '{POD}'
-  s.version = '{VERSION}'
-  s.summary = 'Pinned offline LibreOffice runtime for Nitro File Viewer'
-  s.homepage = 'https://github.com/Bowlerr/react-native-nitro-file-viewer'
-  s.license = {{ :type => 'MPL-2.0', :file => 'NitroFileViewerLibreOfficeResources.bundle/notices/LibreOffice-LICENSE.txt' }}
-  s.author = 'Chris Bowler'
-  s.source = {{ :http => "#{{s.homepage}}/releases/download/v{VERSION}/{archive.name}", :sha256 => '{digest}' }}
-  s.platform = :ios, '15.1'
-  s.vendored_frameworks = '{POD}.xcframework'
-  s.resources = 'NitroFileViewerLibreOfficeResources.bundle'
-  s.preserve_paths = 'engine-metadata.env'
-  s.frameworks = 'MobileCoreServices', 'UniformTypeIdentifiers'
-  s.libraries = 'z', 'iconv', 'sqlite3'
-end
-""")
+    shutil.copyfile(ROOT / "third_party/libreoffice" / podspec.name, podspec)
     return {
         "IOS_ARCHIVE_SHA256": digest, "IOS_PODSPEC_SHA256": sha(podspec),
         "IOS_SBOM_SHA256": sha(sbom), "IOS_PROVENANCE_SHA256": sha(provenance),

@@ -40,6 +40,7 @@
     "third_party/libreoffice/revision.env",
     "third_party/libreoffice/distribution.env",
     "third_party/libreoffice/runtime-artifacts.env",
+    "third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec",
     "third_party/notices/Nitro-0.37.1-LICENSE.txt",
     "third_party/pdfium-android",
     "nitrogen",

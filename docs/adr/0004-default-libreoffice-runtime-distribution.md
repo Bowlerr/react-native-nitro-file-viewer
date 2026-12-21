@@ -6,6 +6,18 @@
   were not published. The owner decided on 6 December 2026 to distribute
   1.0.0 with embedded engines. Use the [archive installation instructions](../../README.md#installation).
 
+## 1.0.1 candidate
+
+The candidate reuses the split distribution described below. Android
+resolves the Office and Pdfium AARs through Maven Central. Since
+[CocoaPods Trunk became read-only](https://blog.cocoapods.org/Future-of-Xcodeproj/),
+the npm package carries the runtime podspec. The [Podfile declaration](../../README.md#installation)
+selects that local spec. CocoaPods checks the pinned archive digest.
+The ZIP contains real arm64 device and Simulator slices from 1.0.0.
+There is no Intel Simulator slice. The inventory and provenance for this
+ZIP are separate files. The older integration details below describe the
+original release candidate.
+
 ## Context
 
 The package promises offline, in-app rendering for Office and

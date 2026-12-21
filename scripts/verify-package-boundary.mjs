@@ -174,6 +174,7 @@ export const REQUIRED_FILES = [
   'third_party/libreoffice/revision.env',
   'third_party/libreoffice/distribution.env',
   'third_party/libreoffice/runtime-artifacts.env',
+  'third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec',
   'third_party/libreoffice/notices/LibreOffice-CoinMP-LICENSE.txt',
   'third_party/libreoffice/notices/LibreOffice-ICU-LICENSE.txt',
   'third_party/libreoffice/notices/LibreOffice-PDFium-bundled-components-LICENSE.txt',
