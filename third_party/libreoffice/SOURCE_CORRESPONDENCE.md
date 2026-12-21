@@ -8,11 +8,10 @@ patches and checksum manifests, use the repository or the
 [corresponding-source archive](../../docs/THIRD_PARTY_NOTICES.md).
 This document is not legal advice.
 
-All three engines are built from Collabora Online commit
-`4fc9205507bc015076ef729ea33bde5fefff8c22`
-(`https://gerrit.collaboraoffice.com/online`, mirror
-`https://github.com/CollaboraOnline/online.mirror.git`), LibreOffice core
-version 26.4.4.0. The patches are this project's only changes to that source.
+All three engines use LibreOffice core 26.4.4.0 from Collabora Online
+commit [`4fc9205507bc015076ef729ea33bde5fefff8c22`](https://github.com/CollaboraOnline/online.mirror/commit/4fc9205507bc015076ef729ea33bde5fefff8c22).
+The [revision file](revision.env) records the Git remote, mirror and build
+pin. The patches are this project's only changes to that source.
 (Until 8 December 2026 the iOS Simulator library was the exception: it was
 built from complete copies of 14 engine files; see "The iOS Simulator source"
 below.)
