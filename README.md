@@ -140,7 +140,7 @@ does not install it.
    # npm
    npm install --save-exact ./react-native-nitro-file-viewer-1.0.0.tgz react-native-nitro-modules@0.37.1
 
-   # or Yarn Classic (1.x). Yarn 2 and later run out of memory on an archive this large.
+   # or Yarn Classic (1.x). Newer Yarn versions can run out of memory on this archive.
    yarn add "file:./react-native-nitro-file-viewer-1.0.0.tgz" react-native-nitro-modules@0.37.1
    ```
 
@@ -174,8 +174,10 @@ where the engine source is published) and the
 
 ### Lite mode
 
-Lite mode leaves the Office engine out. It is configured per native package
-manager:
+Remove any manual engine overrides before enabling Lite mode. In particular,
+unset `NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR` because the source
+podspec can select that directory even with Lite enabled. Configure Lite
+mode through the native package manager.
 
 ```properties
 # android/gradle.properties
@@ -446,12 +448,10 @@ The [`example`](example) project deliberately has no picker or downloader. It
 accepts only a host-supplied local URI and exposes viewer controls for the E2E
 fixture matrix.
 
-```sh
-corepack yarn install
-corepack yarn example start
-corepack yarn example ios
-corepack yarn example android
-```
+Follow [Run the example](CONTRIBUTING.md#run-the-example) to generate the
+Nitro bindings, set up Lite mode and stage Android Pdfium before building.
+The checked-out example uses the workspace source. For Office rendering,
+use the [release archive](#installation) in a host app.
 
 The Android Release example removes the normal Internet permission and checks
 that boundary in CI. The repository also contains deterministic, CC0,

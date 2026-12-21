@@ -2,11 +2,12 @@
 
 ## The viewer reports `UNSUPPORTED_FORMAT`
 
-Normal 1.x native installation resolves the matching LibreOffice runtime and
-registers its bundled provider automatically. Check the [format matrix](FORMAT_SUPPORT.md),
-Lite setting, and runtime/slice identity. A required native dependency that
-cannot resolve fails installation/build; consumers do not compile or manually
-register the default engine. A matching extension alone is insufficient.
+The 1.0.0 release archive includes the LibreOffice engine. The source
+checkout expects separate runtime artifacts that have not been published.
+A Lite build omits the Office engine. Check the [format matrix](FORMAT_SUPPORT.md),
+the active provider and the runtime slice for the device. A missing build
+dependency fails during installation or compilation. At runtime, the viewer
+needs a supported document and an available renderer.
 
 ## A local file is reported as corrupt
 

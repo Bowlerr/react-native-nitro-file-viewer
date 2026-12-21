@@ -74,28 +74,55 @@ carefully as handwritten bridge code.
 
 ## Run the example
 
-The example consumes the local workspace package. JavaScript changes can
-refresh through Metro; native and Nitro-contract changes require a rebuild.
+The example uses the local workspace. Install the dependencies and generate
+Nitro code as above. Run the commands below from the repository root.
+For a fresh checkout, use Lite mode for PDF, text, Markdown, CSV and TSV.
+The separate Office runtimes expected by the source build are unpublished.
+To try Office formats, install the [1.0.0 archive](README.md#installation)
+in a host app.
+
+Start Metro in one terminal and leave it running.
 
 ```sh
 corepack yarn example start
+```
+
+In another terminal, follow the steps for your platform.
+
+### iOS
+
+Keep the Lite setting exported when running the CLI because it can
+automatically reinstall Pods. Unset any local Office runtime override first.
+
+```sh
+unset NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR
+export NITRO_FILE_VIEWER_LITE=1
+(cd example && bundle install && bundle exec pod install --project-directory=ios)
 corepack yarn example ios
+```
+
+For Xcode, open `example/ios/NitroFileViewerExample.xcworkspace` after
+installing Pods.
+
+### Android
+
+Lite mode still needs Pdfium. The [CI staging script](.github/scripts/stage-ci-pdfium-runtime.sh)
+downloads the pinned upstream inputs, verifies them and builds a local
+Maven repository. It requires the GitHub CLI with attestation support,
+an Android NDK with `llvm-readelf`, and two new absolute output paths.
+
+```sh
+mkdir -p .tmp
+stage=$(mktemp -d "$PWD/.tmp/pdfium.XXXXXX")
+.github/scripts/stage-ci-pdfium-runtime.sh "$stage/inputs" "$stage/maven"
+export ORG_GRADLE_PROJECT_nitroFileViewerLite=true
+export ORG_GRADLE_PROJECT_nitroFileViewerLocalNativeRuntimeRepository="$stage/maven"
 corepack yarn example android
 ```
 
-Open `example/ios/NitroFileViewerExample.xcworkspace` in Xcode after installing
-pods. Open `example/android` in Android Studio for Android native work.
-
-A build from this repository does not include the Office engine: the separate
-engine artifacts it would resolve are not published. Build the example in
-Lite mode (`NITRO_FILE_VIEWER_LITE=1 pod install` on iOS,
-`nitroFileViewerLite=true` in `example/android/gradle.properties` on Android),
-which keeps PDF, text, Markdown, CSV and TSV. On Android, also stage the
-pinned Pdfium runtime into a local Maven folder and pass it with the
-`nitroFileViewerLocalNativeRuntimeRepository` Gradle property; the
-`build-android` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-shows the exact steps. To try Office formats, install the
-[1.0.0 release archive](README.md#installation) into an app instead.
+Keep the staged directory and both Gradle properties available for subsequent
+builds. If using Android Studio, supply the same properties to the Gradle
+build and open `example/android`.
 
 The example intentionally has no downloader or picker. Supply a local path,
 `file://` URL, or Android `content://` URI. Never add network fetching to make a

@@ -1,8 +1,9 @@
 # Native renderer providers
 
-The package ships secure built-in PDF and text-family renderers plus a built-in
+The package ships built-in PDF and text-family renderers plus a built-in
 LibreOfficeKit provider that activates only when a matching engine artifact
-is present. Normal 1.x native installation resolves it by default; Lite opts out.
+is present. The 1.0.0 release archive includes the engine. The source build
+needs a staged runtime or Lite mode.
 Large document models, page bitmaps and cell matrices remain native. The
 default native password prompt keeps the password out of JavaScript. Optional
 host UI submits passwords through `providePassword` and JSI; its temporary

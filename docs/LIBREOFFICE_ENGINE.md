@@ -8,15 +8,18 @@ The 1.0.0 archive carries the engine binaries and resources under `native/` and 
 
 Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Security, legal, accessibility, lifecycle, performance, corresponding-source and publication gates remain open wherever the release register says so.
 
-## 1.0 binary distribution staging
+## Source builds and separate runtime staging
 
-The normal 1.x contract automatically resolves a pinned public Maven AAR on Android and a CocoaPods XCFramework archive on iOS. Consumers need no engine path or custom downloader. The source candidate's required native dependencies are not yet approved public artifacts: dependency resolution can fail until publication. A successful private local installation does not prove public resolution or production acceptance.
+The source build expects a pinned Maven AAR on Android and a CocoaPods
+XCFramework archive on iOS. These separate artifacts are unpublished.
+Use Lite mode for a checkout without locally staged runtimes. The 1.0.0
+release archive already contains the engine.
 
 Install the exact viewer and the Nitro Modules peer required by its packed manifest, use the supported React Native New Architecture/iOS/Android floors, run the application's normal Pods/native dependency installation, then rebuild the app. Nitro does not run in Expo Go. Inspect `onReady` capability flags; filenames and successful dependency resolution are not rendering proof.
 
 ### Android consumers
 
-`android/build.gradle` resolves `io.github.bowlerr:nitro-file-viewer-libreoffice-runtime` at the exact package pin and consumes its header-only Prefab module. Before `preBuild`, validation checks AAR SHA-256, engine revision, security/compatibility identities, all four release ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`), resources/notices, API 24 minimum and the permissionless manifest. Do not substitute a predecessor by version label or disable these checks.
+In a source build, `android/build.gradle` resolves `io.github.bowlerr:nitro-file-viewer-libreoffice-runtime` at the exact package pin and consumes its header-only Prefab module. Before `preBuild`, validation checks AAR SHA-256, engine revision, security/compatibility identities, all four release ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`), resources/notices, API 24 minimum and the permissionless manifest. Do not substitute a predecessor by version label or disable these checks.
 
 The host `Application.onCreate()` runs in package services too. Call the packaged process guard immediately after `super.onCreate()` and before React Native or other main-process initialization; follow [Android process integration](ANDROID_ISOLATION.md). The PDF service is permissionless/isolated. Office's non-exported `:nitro_file_viewer_office` worker shares the host UID and is crash/hang containment, not a permission sandbox.
 
