@@ -172,7 +172,7 @@ work=$(mktemp -d)
 python3 scripts/stage-registry-runtimes.py "$VIEWER_TGZ" "$FONT_ZIP" "$work/stage"
 npm pack --ignore-scripts --pack-destination "$work/stage"
 SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) \
-  node scripts/generate-sbom.mjs --output "$work/stage/viewer.cdx.json"
+  node scripts/generate-sbom.mjs --output "$work/stage/react-native-nitro-file-viewer-1.0.1.cdx.json"
 ```
 
 The staging script verifies the 1.0.0 input, updates the four Android font
@@ -180,8 +180,11 @@ records to match the shipped files, and creates a Maven AAR and a CocoaPods
 ZIP from the existing engines. It checks their digests against
 `third_party/libreoffice/runtime-artifacts.env`. The package version is 1.0.1.
 The original engine metadata inside the iOS ZIP still identifies 1.0.0.
-The ZIP's source URL in the podspec is a proposed location for a future
-release. Staging never uploads files.
+The npm package includes the exact podspec used for staging. Its ZIP
+URL is a proposed location for a future release. Staging never uploads
+files. Use the [1.0.1 Podfile declaration](README.md#installation) for
+public resolution after hosting the ZIP. The local path override below
+is for testing the extracted runtime before hosting.
 
 For a full local build, stage the pinned Pdfium dependency separately with
 `.github/scripts/stage-ci-pdfium-runtime.sh` into two new absolute directories
@@ -196,6 +199,9 @@ Podfile.
 Test the same viewer tarball in standalone npm and Yarn apps with Nitro
 Modules 0.37.1. Use the `node-modules` linker for Yarn. Check that each
 platform autolinks the installed package, then build without Lite mode.
+For the offline inventory check, move `$work/stage/native` outside the
+stage directory after verifying the extracted inputs. Follow the
+[registry checklist](.github/RELEASE_READINESS_1.0.1.md#rechecking-the-candidate).
 Repeat without staging overrides after the native dependencies are public
 and before publishing the JavaScript package.
 

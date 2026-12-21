@@ -74,6 +74,9 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
+      - name: Test native registry inventory checks
+        run: python3 -B tests/test_registry_runtimes.py
+
       - name: Run package and fixture verification
         run: yarn verify
 
