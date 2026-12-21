@@ -157,6 +157,48 @@ exact build configuration, OS/API level, device or simulator identity, flow
 count, and fixture-integrity result. A simulator pass must not be described as
 physical-device evidence.
 
+## Reproducing the 1.0.1 package candidate
+
+Use a clean macOS checkout with Python 3, the toolchain above and Android
+NDK 27.1.12297006. Set `ANDROID_NDK_ROOT` to that NDK. Use the original
+[1.0.0 release tarball and corresponding source](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).
+Set `VIEWER_TGZ` to the tarball path and `FONT_ZIP` to
+`dependencies/Open_Sans.zip` from the extracted corresponding source.
+
+```sh
+corepack yarn install --immutable
+corepack yarn verify
+work=$(mktemp -d)
+python3 scripts/stage-registry-runtimes.py "$VIEWER_TGZ" "$FONT_ZIP" "$work/stage"
+npm pack --ignore-scripts --pack-destination "$work/stage"
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) \
+  node scripts/generate-sbom.mjs --output "$work/stage/viewer.cdx.json"
+```
+
+The staging script verifies the 1.0.0 input, updates the four Android font
+records to match the shipped files, and creates a Maven AAR and a CocoaPods
+ZIP from the existing engines. It checks their digests against
+`third_party/libreoffice/runtime-artifacts.env`. The package version is 1.0.1.
+The original engine metadata inside the iOS ZIP still identifies 1.0.0.
+The ZIP's source URL in the podspec is a proposed location for a future
+release. Staging never uploads files.
+
+For a full local build, stage the pinned Pdfium dependency separately with
+`.github/scripts/stage-ci-pdfium-runtime.sh` into two new absolute directories
+for the upstream inputs and Maven output. Copy its
+`io/github/bowlerr/nitro-file-viewer-pdfium-runtime` subtree into the same
+location under `$work/stage/maven`. Use that Maven root for the example's
+`nitroFileViewerLocalNativeRuntimeRepository` Gradle property. Extract the
+staged iOS ZIP into a new directory beside a copy of the generated podspec
+and set `NFV_IOS_STAGED_RUNTIME_POD_PATH` to that directory for the example
+Podfile.
+
+Test the same viewer tarball in standalone npm and Yarn apps with Nitro
+Modules 0.37.1. Use the `node-modules` linker for Yarn. Check that each
+platform autolinks the installed package, then build without Lite mode.
+Repeat without staging overrides after the native dependencies are public
+and before publishing the JavaScript package.
+
 ## Fixtures and screenshots
 
 - Use synthetic or project-owned content only. Never commit a customer,

@@ -1,6 +1,6 @@
 # Migration guidance
 
-The package is at version 1.0.0. Pin an exact version in production builds, and treat any new release as potentially containing native integration changes.
+The published archive is 1.0.0. The 1.0.1 candidate moves native engines to separate packages. Pin an exact version in production builds, and treat any new release as potentially containing native integration changes.
 
 ## From system preview or “open in” flows
 

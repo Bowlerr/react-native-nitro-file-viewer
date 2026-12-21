@@ -11,8 +11,8 @@ optimised NSS build is planned for the next engine rebuild.
 ## Published package boundary
 
 The core package has no npm runtime `dependencies`. React, React Native, and
-Nitro Modules are peer dependencies. The 1.0.0 release archive requires
-`react-native-nitro-modules` exactly `0.37.1`. The checkout declares `^0.36.5`.
+Nitro Modules are peer dependencies. Both the 1.0.0 release archive and
+the 1.0.1 candidate require `react-native-nitro-modules` exactly `0.37.1`.
 Android pins `org.commonmark:commonmark:0.29.0` and
 `org.commonmark:commonmark-ext-gfm-tables:0.29.0` as Gradle runtime
 dependencies for local Markdown AST parsing. The tables extension depends only

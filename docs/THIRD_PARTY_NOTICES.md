@@ -22,9 +22,16 @@ engines is not "MIT-only": every component below keeps its own terms.
 ## Source checkout and release archive
 
 The paths in the tables below refer to the 1.0.0 release archive. The Git
-checkout omits `native/` and declares Nitro Modules `^0.36.5`. The archive
-requires `0.37.1`. The [source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
+checkout omits `native/`. The 1.0.1 candidate and the archive both require
+Nitro Modules `0.37.1`. The [source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
 describes the engine patches and resource edits.
+
+For the 1.0.1 candidate the Android Office AAR carries the four engine
+notices in `assets/nitro-file-viewer/notices/`. The wrapper's Android assets
+carry the additional notices, including the NDK licence and source availability
+statement, in `assets/nitro-file-viewer/licenses/`. The iOS pod supplies the
+same resources bundle as the archive. The npm package includes the Nitro
+licence at the path listed below.
 
 Repository-only tooling has separate terms. The checkout includes the
 pinned Yarn CLI in `.yarn/releases/`, the Gradle wrapper JAR with its

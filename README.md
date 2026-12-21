@@ -105,19 +105,20 @@ scope.
 - React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
 - iOS 15.1 or newer (arm64 device or arm64 Simulator for the bundled engine)
 - Android API 24 or newer
-- `react-native-nitro-modules` exactly `0.37.1` for the 1.0.0 release archive
+- `react-native-nitro-modules` exactly `0.37.1`
 - A native rebuild after installation; Nitro modules do not run in Expo Go
 - About 880 MB of download for the release archive, which carries the
   document engines for both platforms
 
 These are declared requirements. The full React Native and device matrix
-has not been tested with 1.0.0. The source declares Nitro Modules `^0.36.5`, the
-version it was developed and tested against (with React Native 0.87.0 and
-React 19.2.8). The 1.0.0 release archive was built against `0.37.1` and
-requires exactly that version; follow the archive's requirement when
-installing it.
+has not been tested with 1.0.0. The 1.0.1 candidate uses the same Nitro
+Modules version as the 1.0.0 release archive.
 
 ## Installation
+
+The 1.0.1 npm and Yarn package is in preparation. Its native dependencies
+must be available through Maven Central and CocoaPods before you can use
+it in a new app. Until then, use the complete 1.0.0 archive below.
 
 Version 1.0.0 is installed from the archive attached to the
 [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).

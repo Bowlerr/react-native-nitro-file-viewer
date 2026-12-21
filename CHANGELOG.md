@@ -8,7 +8,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Nothing yet.
+### 1.0.1 candidate
+
+- Prepare a small npm package for npm and Yarn consumers. The native builds
+  resolve the Office runtimes through CocoaPods and Maven, with a separate
+  Maven dependency for Android Pdfium. These packages are not published yet.
+- Use the same Nitro Modules and Nitrogen version (`0.37.1`) as the 1.0.0
+  archive. The viewer API and the engine binaries are unchanged.
 
 ## [1.0.0] - 2026-12-09
 
