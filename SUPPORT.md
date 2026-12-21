@@ -40,8 +40,9 @@ forensics or recover a forgotten document password.
 
 The package views an existing host-owned local file. Questions about selecting,
 downloading, synchronizing, decrypting at-rest application storage, or uploading
-files belong to the package that performs that work. The default engine-free
-build does not render Office/ODF files; optional runtime integration is covered
-by [docs/LIBREOFFICE_ENGINE.md](docs/LIBREOFFICE_ENGINE.md).
+files belong to the package that performs that work. Office and OpenDocument
+files are rendered by the engine embedded in the release archive; a Lite-mode
+build does not render them. Engine integration is covered by
+[docs/LIBREOFFICE_ENGINE.md](docs/LIBREOFFICE_ENGINE.md).
 
 Response times are best effort and no service-level agreement is offered.

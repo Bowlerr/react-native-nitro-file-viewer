@@ -1,8 +1,8 @@
 # Format support matrix
 
-This matrix lists implemented paths and historical runtime evidence. Recorded
-passes apply to their original artifacts, not the current successor. A frozen
-successor RC and its consumer/device matrices remain pending.
+This matrix lists implemented paths and the runtime evidence recorded for
+them. Each recorded pass applies to the artifact it was run on; most predate
+the 1.0.0 release archive, whose own physical-device matrices are not complete.
 The per-family visual and interaction contract is defined separately in the
 [rendering fidelity matrix](RENDERING_FIDELITY.md).
 
@@ -22,9 +22,9 @@ The per-family visual and interaction contract is defined separately in the
 | ODP        |            Yes | Tiled slides, lazy thumbnail strip, hidden-slide state/navigation, host-controlled tap links, and native slide/speaker-notes toggle; ordinary, protected, Unicode-password and navigation flows pass on a physical iPhone 12                    | Same bounded slide/link/notes path; ordinary, protected, Unicode-password and navigation flows pass in the RN 0.87 API 35 and physical Pixel Release matrices                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |                                                                                                                                                                                                                  Project-owned ordinary and Unicode-password fixtures execute on physical iOS and Android |
 
 The LibreOffice provider registers only when its exact compatible engine is
-present. Normal 1.x Gradle/CocoaPods integration resolves that pinned runtime
-by default; the native artifacts are currently staged and release-held rather
-than public, so public authentication-free resolution remains a release gate.
+present. The 1.0.0 release archive carries that engine inside the package. A
+build from the repository source instead expects separate Gradle/CocoaPods
+runtime artifacts, which are not published.
 The documented lite mode is the explicit unsupported-format opt-out. No path
 redirects to another application or uses a network service. On Android the
 engine runs only in a non-exported, same-UID worker process with bounded Binder

@@ -31,14 +31,14 @@ body:
     id: library-version
     attributes:
       label: Package version or commit
-      placeholder: 1.0.0-rc.1 or full commit SHA
+      placeholder: 1.0.0 or full commit SHA
     validations:
       required: true
   - type: input
     id: react-native-version
     attributes:
       label: React Native and Nitro Modules versions
-      placeholder: React Native 0.87.0; Nitro Modules 0.36.5
+      placeholder: React Native 0.87.0; Nitro Modules 0.37.1
     validations:
       required: true
   - type: dropdown
@@ -57,7 +57,7 @@ body:
     id: environment
     attributes:
       label: Environment and build
-      description: Include OS/API version, device model, ABI, New Architecture status, Debug/Release, and optional-engine status.
+      description: Include OS/API version, device model, ABI, New Architecture status, Debug/Release, and whether the Office engine is present (release archive) or Lite mode is on.
       render: shell
     validations:
       required: true

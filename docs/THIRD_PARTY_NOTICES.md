@@ -178,7 +178,8 @@ ships.
 6. **Answer the store questions yourself.** The engine contains
    cryptography and uses three "required reason" API categories on iOS; see
    "Cryptography, export questions and the iOS privacy manifest" in
-   `docs/CONSUMER_GUIDE.md`.
+   `docs/SECURITY.md` (in the release archive, the same section is in
+   `docs/CONSUMER_GUIDE.md`).
 7. **Read the patent clauses if they matter to you.** Several of the
    licences, among them Apache-2.0, MPL-2.0 and MPL-1.1, contain patent
    grants and conditions under which those grants end. This file does not

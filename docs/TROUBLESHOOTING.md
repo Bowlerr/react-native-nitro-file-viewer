@@ -26,14 +26,16 @@ additional algorithm is required.
 ## Android API 24 reports a PDF native-loader failure
 
 Version 1.0 pins
-`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`. Its
+`io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1` (the runtime
+keeps its own version number; it was not renumbered for the 1.0.0 release). Its
 PDFium 154 binaries are built for API 23 and verified to import no API 26+
 `LIBC_O` symbols. Do not substitute `io.legere:pdfiumandroid-core:2.0.3` or
 3.0.4-alpha01: the reviewed binaries import `strtof_l@LIBC_O` and
 `strtod_l@LIBC_O` and fail to load at the package's API 24 floor. A Gradle
 checksum or provenance failure means the resolved AAR does not match the
-supported runtime. Resolve the exact pinned artifact from an approved source;
-the release-held candidate is not yet public. Do not bypass the verifier or
+supported runtime. The 1.0.0 release archive carries the exact AAR inside the
+package; it is not published to a public Maven repository. Do not bypass the
+verifier or
 raise the application's minimum SDK as a package workaround.
 
 ## Native methods are unavailable

@@ -39,14 +39,9 @@ symbols, disables V8 and XFA, and is integrated at the package's Android
 
    ```sh
    scripts/android/verify-pdfium-runtime-aar.sh \
-     /absolute/local-maven-repository/io/github/bowlerr/\
+     /absolute/local-maven-repository/io/github/bowlerr/nitro-file-viewer-pdfium-runtime/1.0.0-rc.1/nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.aar \
+     1.0.0-rc.1
    ```
-
-nitro-file-viewer-pdfium-runtime/1.0.0-rc.1/\
-nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.aar \
-1.0.0-rc.1
-
-```
 
 The verifier enforces the exact AAR digest, exactly four ABIs, Android 24
 manifest contract, PDFium build flags, adapter symbol coverage, dynamic
@@ -60,4 +55,3 @@ review upstream security and licence changes, stage corresponding source,
 regenerate the SBOM, and rerun the encrypted, malformed, API 24, Release/R8,
 and full fixture matrices. No qualified legal review was done; the owner
 decided on 6 December 2026 to release without one.
-```

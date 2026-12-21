@@ -87,6 +87,8 @@ android/keystores/debug.keystore
 lib/
 !tests/libreoffice_patch_fixtures/nss/nspr/lib/
 !tests/libreoffice_patch_fixtures/nss/nspr/lib/**
+!tests/libreoffice_patch_fixtures/ios-compat/engine/desktop/source/lib/
+!tests/libreoffice_patch_fixtures/ios-compat/engine/desktop/source/lib/**
 
 # Optional LibreOffice source/build artifacts (large, rebuilt from pinned source)
 .engine/

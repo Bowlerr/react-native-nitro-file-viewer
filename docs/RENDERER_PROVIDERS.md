@@ -73,8 +73,10 @@ advertise relative zoom state or report relative-command success.
 
 ## Packaging engine adapters
 
-The selected free LibreOfficeKit engine belongs in separate CocoaPods/Gradle
-artifacts, resolved by default in 1.x so the core npm package remains small.
+The repository source keeps the selected free LibreOfficeKit engine in
+separate CocoaPods/Gradle artifacts so that the core package stays small;
+those artifacts are not published. The 1.0.0 release archive instead carries
+the engine inside the package, under `native/`.
 The adapter itself is included but fails closed when the engine is absent.
 Engine binaries must be built from the audited source pin and ship with a matching SBOM,
 notices, and corresponding-source path. See the

@@ -1,14 +1,14 @@
 # Known limitations
 
-Runtime passes below retain their original artifact scope; historical
-"exact-current" results do not qualify the present successor. A frozen
-successor RC and complete exact-current mobile matrices remain pending.
+Runtime passes below apply to the artifacts they were run on; most predate
+the 1.0.0 release archive. Complete physical-device matrices for the 1.0.0
+archive remain pending.
 
 - Office, OpenDocument and presentation families require the pinned
-  LibreOfficeKit runtime. Normal 1.x Gradle and CocoaPods installation resolves
-  that matching runtime automatically; the native packages are currently
-  staged and release-held rather than public. The documented lite flags are the
-  explicit engine-free opt-out, not the default product.
+  LibreOfficeKit runtime. The 1.0.0 release archive carries it inside the
+  package. A build from the repository source instead expects separate Gradle
+  and CocoaPods runtime packages, which are not published. The documented lite
+  flags are the explicit engine-free opt-out, not the default product.
 - Android normalizes native Debug paths by configuring the autolinked
   `:react-native-nitro-modules` project before that project is evaluated.
   Gradle Isolated Projects are not supported by this cross-project integration;

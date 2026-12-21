@@ -1,6 +1,6 @@
 # ADR 0002: Android Office process boundary
 
-- Status: accepted; same-UID containment implemented and assessed, final RC risk decision pending
+- Status: accepted; same-UID containment implemented and assessed. Version 1.0.0 was released with the isolated-UID alternative not implemented and the physical hostile-content matrices not run
 - Date: 2026-08-11
 
 ## Context

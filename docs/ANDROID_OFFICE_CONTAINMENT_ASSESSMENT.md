@@ -10,9 +10,9 @@ filesystem capability granted to the host application.
 
 This assessment completes the architecture and residual-risk analysis required
 for 1.0. It does not accept that residual risk, convert the worker into an
-isolated UID, or replace exact-release physical evidence. `SEC-03` remains a
-release blocker until one of the release decisions below is explicitly
-satisfied.
+isolated UID, or replace exact-release physical evidence. Version 1.0.0 was
+released with neither of the outcomes below completed, so the residual risk
+described here applies to 1.0.0.
 
 ## Scope and attacker model
 
@@ -114,7 +114,7 @@ The same-UID design is acceptable only as an availability boundary. It must
 never be described as sandboxing untrusted documents from host data or
 permissions.
 
-Before stable 1.0, the release owner must choose one of these outcomes:
+This assessment set out two outcomes to reach before a stable 1.0:
 
 1. implement and prove the true isolated-UID resource/profile architecture; or
 2. explicitly accept the documented same-UID confidentiality risk after the
@@ -123,9 +123,13 @@ Before stable 1.0, the release owner must choose one of these outcomes:
    matrices pass on the final four-ABI artifact.
 
 The second outcome is a security-risk acceptance and cannot be inferred from a
-green unit test or ordinary DOCX rendering. Until the release owner records that
-decision, this assessment remains evidence for the implementation boundary but
-not permission-isolation approval.
+green unit test or ordinary DOCX rendering. Neither outcome was completed
+before 1.0.0 was released on 9 December 2026: the isolated-UID architecture is
+not implemented, and the physical matrices in the second outcome were not
+run. This assessment therefore remains evidence for the implementation
+boundary, not permission-isolation approval, and an application that opens
+untrusted Office files on Android should treat the same-UID confidentiality
+risk above as present.
 
 ## Reproduction
 

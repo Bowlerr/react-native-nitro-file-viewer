@@ -8,13 +8,14 @@ formats. Responsible vulnerability reports are important to the project.
 Version 1.0.0 is packaged as a release archive for the repository's
 releases; it is not published to the npm registry.
 Security fixes are developed against the current `main` branch and will be
-included in the next version. Older snapshots and locally modified optional
-engine builds are not maintained as separate security branches.
+included in the next version. Older snapshots and locally modified engine
+builds are not maintained as separate security branches.
 
-| Version                           | Security support         |
-| --------------------------------- | ------------------------ |
-| Current `main` / next pre-release | Best effort              |
-| Older untagged snapshots          | Not separately supported |
+| Version                  | Security support         |
+| ------------------------ | ------------------------ |
+| 1.0.0 (release archive)  | Best effort              |
+| Current `main`           | Best effort              |
+| Older untagged snapshots | Not separately supported |
 
 ## Report a vulnerability privately
 
@@ -26,7 +27,8 @@ Include, when available:
 
 - the affected commit or package version;
 - iOS/Android version, ABI, device type, and build configuration;
-- the renderer family and whether the optional engine was attached;
+- the renderer family and whether the Office engine was present (release
+  archive) or left out (Lite mode);
 - minimal reproduction steps and observed impact;
 - a synthetic reproducer or minimized document;
 - relevant logs with paths, tokens, passwords, and private content removed;
@@ -49,7 +51,7 @@ mutually agreed disclosure date is available.
 High-value reports include source-boundary bypasses, unintended network or
 external-link activity, parser escapes, cross-viewer temporary-file access,
 password exposure, resource-limit bypasses, stale-session data disclosure,
-unsafe native memory behavior, or optional-engine hardening regressions.
+unsafe native memory behavior, or engine hardening regressions.
 
 General crashes from malformed files are still useful, but may be handled as
 reliability bugs when they do not cross a security boundary. Unsupported
@@ -58,5 +60,6 @@ formats, documented fidelity differences, and limits already listed in
 themselves.
 
 The implementation threat model and current controls are documented in
-[docs/SECURITY.md](docs/SECURITY.md). Release claims and open evidence gates are
-tracked in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+[docs/SECURITY.md](docs/SECURITY.md). The checks that were still open when
+1.0.0 was released are listed in
+[docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).

@@ -2,10 +2,10 @@
 
 Password support is a capability of the active native renderer, not of a filename. The viewer detects a container, asks the renderer whether encryption is supported, and never guesses that modification protection is content encryption.
 
-Host and mobile password passes below belong to historical artifacts. They do
-not qualify the current successor or a future frozen RC. Ordinary and Unicode
-fixtures do not cover every algorithm/producer combination; exact-current
-mobile and broader algorithm matrices remain pending.
+Host and mobile password passes below belong to the artifacts they were run
+on, most of them earlier than the 1.0.0 release archive. Ordinary and Unicode
+fixtures do not cover every algorithm/producer combination; physical-device
+and broader algorithm matrices remain pending.
 
 | Family                                    | iOS built-in                    | Android built-in                                                                               | Provider release target                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

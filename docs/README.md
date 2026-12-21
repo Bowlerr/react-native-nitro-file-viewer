@@ -21,11 +21,12 @@ recommended starting point.
   platform gaps.
 - [Troubleshooting](TROUBLESHOOTING.md) — installation, build, runtime, and
   renderer diagnosis.
-- [Migration guide](MIGRATION.md) — contract changes during pre-release work.
+- [Migration guide](MIGRATION.md) — moving from other viewers, and contract
+  changes made before 1.0.0.
 
 ## Integrate native renderers
 
-- [LibreOffice engine](LIBREOFFICE_ENGINE.md) — pinned optional runtime,
+- [LibreOffice engine](LIBREOFFICE_ENGINE.md) — pinned engine runtime,
   integration, hardening, licensing, and artifact expectations.
 - [Renderer providers](RENDERER_PROVIDERS.md) — native provider contract and
   lifecycle.
@@ -44,7 +45,7 @@ recommended starting point.
   workflow.
 - [Fuzzing](FUZZING.md) — detector mutation/fuzz scopes and remaining engine
   coverage.
-- [SBOM](SBOM.md) — package and optional-runtime software bills of materials.
+- [SBOM](SBOM.md) — package and engine-runtime software bills of materials.
 - [Third-party notices](THIRD_PARTY_NOTICES.md) — every bundled component, its
   licence, and what an app that contains the engines must carry and show.
 - [Android runtime security evidence](ANDROID_RUNTIME_SECURITY_EVIDENCE.md) —

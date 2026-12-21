@@ -1,6 +1,6 @@
 # ADR 0004: default LibreOffice runtime distribution
 
-- Status: Accepted for `1.0.0-rc.1` implementation
+- Status: Superseded for the 1.0.0 release (see publication status); accepted for the `1.0.0-rc.1` implementation
 - Date: 2026-08-14
 - Publication status: the separate runtime artifacts this record describes
   were not published. Version 1.0.0 is packaged as a release archive with

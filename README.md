@@ -84,13 +84,13 @@ can change what a particular file supports.
 | Family         | Extensions                               | Renderer availability                                                  |
 | -------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
 | PDF            | `.pdf`                                   | Built in on iOS and Android                                            |
-| Documents      | `.doc`, `.docx`, `.odt`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+| Documents      | `.doc`, `.docx`, `.odt`                  | Embedded LibreOfficeKit engine; unavailable in Lite mode               |
 | Rich text      | `.rtf`                                   | Full iOS uses the registered Writer/Office provider; attributed-text fallback only when unavailable and never after a provider error; automatic LibreOfficeKit runtime on Android |
 | Plain text     | `.txt`                                   | Built in; configurable encodings, wrapping, scaling, and virtual pages |
 | Markdown       | `.md`, `.markdown`                       | Built in; local inert rendering, no remote image loading               |
-| Spreadsheets   | `.xls`, `.xlsx`, `.ods`                  | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+| Spreadsheets   | `.xls`, `.xlsx`, `.ods`                  | Embedded LibreOfficeKit engine; unavailable in Lite mode               |
 | Delimited data | `.csv`, `.tsv`                           | Built in; streaming, virtualized native grid                           |
-| Presentations  | `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp` | Automatic LibreOfficeKit runtime in the normal 1.x installation        |
+| Presentations  | `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp` | Embedded LibreOfficeKit engine; unavailable in Lite mode               |
 
 See the [detailed format and encryption matrix](docs/FORMAT_SUPPORT.md) for
 platform evidence, password variants, and known fidelity limits. Standalone
@@ -102,37 +102,79 @@ scope.
 - React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
 - iOS 15.1 or newer
 - Android API 24 or newer
-- A `react-native-nitro-modules` version matching the viewer package's declared peer requirement.
-  The 1.0.0 `embedded-v1` archive requires exactly `0.37.1`.
+- `react-native-nitro-modules` exactly `0.37.1` for the 1.0.0 release archive
 - A native rebuild after installation; Nitro modules do not run in Expo Go
+- About 880 MB of download for the release archive, which carries the
+  document engines for both platforms
 
-The historical repository-validation baseline was React Native 0.87.0,
-React 19.2.8, and Nitro Modules 0.36.5. It does not change the 1.0.0
-archive's exact Nitro peer requirement.
+The source in this repository still declares Nitro Modules `^0.36.5`, the
+version it was developed and tested against (with React Native 0.87.0 and
+React 19.2.8). The 1.0.0 release archive was built against `0.37.1` and
+requires exactly that version; follow the archive's requirement when
+installing it.
 
 ## Installation
 
-```sh
-npm install react-native-nitro-file-viewer react-native-nitro-modules
-cd ios && pod install
-```
+Version 1.0.0 is installed from the archive attached to the
+[v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).
+It is not on the npm registry, so `npm install react-native-nitro-file-viewer`
+does not install it.
 
-Then rebuild the iOS or Android application.
+1. Download `react-native-nitro-file-viewer-1.0.0.tgz` and `SHA256SUMS.txt`
+   from the release page, or with the GitHub CLI:
+
+   ```sh
+   gh release download v1.0.0 --repo Bowlerr/react-native-nitro-file-viewer \
+     --pattern 'react-native-nitro-file-viewer-1.0.0.tgz' --pattern 'SHA256SUMS.txt'
+   ```
+
+2. Check the download:
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+   ```
+
+3. Install it from the file, with the exact Nitro Modules version:
+
+   ```sh
+   # npm
+   npm install --save-exact ./react-native-nitro-file-viewer-1.0.0.tgz react-native-nitro-modules@0.37.1
+
+   # or Yarn Classic (1.x). Yarn 2 and later run out of memory on an archive this large.
+   yarn add "file:./react-native-nitro-file-viewer-1.0.0.tgz" react-native-nitro-modules@0.37.1
+   ```
+
+4. Install the iOS pods and rebuild the application:
+
+   ```sh
+   (cd ios && pod install)
+   ```
+
+5. On Android, add the one-line guard described under
+   [Android application initialization](#android-application-initialization).
+
+Before shipping an app that contains the package, read
+[what an app must carry](docs/THIRD_PARTY_NOTICES.md) (licence notices and
+where the engine source is published) and the
+[cryptography and iOS privacy-manifest notes](docs/SECURITY.md#cryptography-export-questions-and-the-ios-privacy-manifest).
 
 > [!NOTE]
-> The last public pre-1.0 package build is engine-free. The `1.0.0` source
-> selects exact LibreOffice runtime dependencies by default; they are not
-> published to Maven Central or CocoaPods. The 1.0.0 release archive carries
-> the engines inside the package instead; it is installed from the archive
-> file (`.tgz`), not from the npm registry. If a
-> required native dependency cannot resolve, `pod install` or the
-> native build fails. `UNSUPPORTED_FORMAT` applies to an installed app without
-> an available renderer, including explicit Lite mode. See the
+> The release archive carries the LibreOffice-based engines inside the
+> package, under `native/`; they are not published to Maven Central or
+> CocoaPods, and a consumer does not configure an engine path, repository or
+> downloader. A build from this repository's source instead expects separate
+> engine artifacts that are not published. It builds in
+> [Lite mode](#lite-mode); on Android it also needs the Pdfium runtime staged
+> locally, as the CI workflow does with
+> `.github/scripts/stage-ci-pdfium-runtime.sh`.
+> `UNSUPPORTED_FORMAT` applies to an installed app without an available
+> renderer, including Lite mode. See the
 > [LibreOffice engine guide](docs/LIBREOFFICE_ENGINE.md); the viewer never falls
 > back to cloud conversion or another app.
 
-The production 1.x install contract requires no engine path or custom
-downloader. Its explicit engine-free opt-out is configured per native package
+### Lite mode
+
+Lite mode leaves the Office engine out. It is configured per native package
 manager:
 
 ```properties
@@ -158,7 +200,19 @@ Native and other main-process-only `Application.onCreate()` work. Follow the
 shipping. Both services fail immediately with a fixed actionable diagnostic if
 the packaged guard helper was not called in their process; the check must still
 be placed immediately after `super.onCreate()` so earlier host initialization
-cannot fail first.
+cannot fail first:
+
+```kotlin
+import com.margelo.nitro.nitrofileviewer.NitroFileViewerAndroid
+
+override fun onCreate() {
+  super.onCreate()
+  if (NitroFileViewerAndroid.isViewerServiceProcess(this)) return
+
+  // Normal host-process initialization follows.
+  loadReactNative(this)
+}
+```
 
 ## Quick start
 
@@ -451,9 +505,9 @@ without one. Where the engine source can be downloaded is stated in
 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md); that address
 works without signing in only once the repository is public. Still open:
 hostile-content and network-capture evidence, the physical accessibility,
-performance and leak matrices, and signed artifacts. The source of truth is
-the [release-readiness audit](docs/RELEASE_READINESS.md), not the version
-badge.
+performance and leak matrices, and signed artifacts. The
+[release-readiness record](docs/RELEASE_READINESS.md) lists each check and
+what was still open when 1.0.0 was released.
 
 ## Community and support
 

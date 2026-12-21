@@ -132,5 +132,5 @@ hostile physical-device matrix has not yet executed; this is implementation
 and build evidence, not release proof.
 
 The complete attacker model, control/evidence matrix, alternative analysis,
-and unresolved release-owner decision are recorded in the
+and the outcomes that were still open at 1.0.0 are recorded in the
 [Android Office containment assessment](ANDROID_OFFICE_CONTAINMENT_ASSESSMENT.md).

@@ -375,7 +375,7 @@ an OAuth2 loopback listener and the Impress remote-control service. On
 Android the engine was built without curl, POCO and the Impress remote, but
 still imports the system socket calls, and the Office worker runs with the
 host app's permissions, including `INTERNET` if the app has it. The
-device network-capture check listed under "Required before 1.0" is still
+device network-capture check listed under "Open at 1.0.0" is still
 open.
 
 **Process and loader calls in the iOS engine library.** The iOS engine
@@ -404,7 +404,9 @@ resource bundle of a statically linked library is read. Add the same four
 entries (file timestamp `C617.1` and `3B52.1`, system boot time `35F9.1`,
 disk space `E174.1`) to your app's own privacy manifest.
 
-## Required before 1.0
+## Open at 1.0.0
+
+Version 1.0.0 was released with the items below still open.
 
 - Parser isolation implementation for every remaining Office/ODF engine and a
   killable boundary assessment for iOS. The

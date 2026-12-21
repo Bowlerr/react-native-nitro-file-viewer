@@ -6,7 +6,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('actual production sheet-world geometry, cell/search parser and draw readiness', () => {
+// This test compiles the production Android sources with the host JDK and
+// runs them against the real org.json runtime, whose jar is not in the
+// repository. Set NFV_ANDROID_WORLD_JSON_JAR to the path of an org.json jar to
+// run it. Without that variable it is skipped, with the reason shown, so a
+// fresh clone can run the unit tests. A missing JDK still fails it.
+test('actual production sheet-world geometry, cell/search parser and draw readiness', (t) => {
+  if (!process.env.NFV_ANDROID_WORLD_JSON_JAR) {
+    t.skip('set NFV_ANDROID_WORLD_JSON_JAR to an org.json jar to run this');
+    return;
+  }
   assert.ok(process.env.JAVA_HOME);
   const source =
     process.env.NFV_ANDROID_WORLD_SOURCE ||

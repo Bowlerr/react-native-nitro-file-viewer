@@ -10,7 +10,7 @@ Keep file acquisition in the host application and pass the resulting local URI t
 
 Do not pass base64 or HTML through React Native. Pass the local URI, move password handling to the native or request-ID flow, intercept links through `onLinkPress`, and verify that raw HTML/remote-resource behavior is no longer expected.
 
-## Between pre-1.0 releases
+## From pre-1.0 source snapshots
 
 The raw generated `NitroFileViewerView` is intentionally no longer exported.
 Use `NitroFileViewer` and `NitroFileViewerRef`; this preserves the documented

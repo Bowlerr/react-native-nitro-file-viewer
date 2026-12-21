@@ -50,4 +50,4 @@ The engine selection is complete, but production support is not. A trial build m
 
 ## Consequences
 
-The repository can build and evolve without a paid vendor. The optional engine is substantially larger and has different licence obligations from the MIT core, so consumers must opt into its native artifacts. The current pre-1.0 build deliberately reports `UNSUPPORTED_FORMAT` until those artifacts and the adapter are present and proven.
+The repository can build and evolve without a paid vendor. The optional engine is substantially larger and has different licence obligations from the MIT core, so consumers must opt into its native artifacts. When this record was written, the pre-1.0 build reported `UNSUPPORTED_FORMAT` until those artifacts and the adapter were present. The 1.0.0 release archive carries the engine; Lite mode still reports `UNSUPPORTED_FORMAT` for Office formats.

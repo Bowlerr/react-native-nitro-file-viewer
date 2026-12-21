@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+
+// Two tests below read the patched engine sources from the local engine
+// checkout (.engine/, not tracked: it is fetched and patched by
+// scripts/libreoffice/). Without that checkout they are skipped, with the
+// reason shown, so a fresh clone can run the unit tests.
+const hasEngineCheckout = existsSync(
+  '.engine/collabora-ios/engine/include/COKit/COKitImportBudget.h'
+);
+const ENGINE_CHECKOUT_SKIP =
+  'needs the patched engine checkout under .engine/collabora-ios';
 
 function source(path) {
   return readFileSync(path, 'utf8');
@@ -379,7 +389,11 @@ test('COKit bounds every decrypted Calc sheet before exposing a handle', () => {
   );
 });
 
-test('viewer password callbacks are scoped to their own open and handler', () => {
+test('viewer password callbacks are scoped to their own open and handler', (t) => {
+  if (!hasEngineCheckout) {
+    t.skip(ENGINE_CHECKOUT_SKIP);
+    return;
+  }
   const api = source('.engine/collabora-ios/engine/include/COKit/COKitImportBudget.h');
   const handler = source('.engine/collabora-ios/engine/desktop/source/lib/kitinteractionhandler.cxx');
   const engine = source('.engine/collabora-ios/engine/desktop/source/lib/init.cxx');
@@ -418,7 +432,11 @@ test('viewer password callbacks are scoped to their own open and handler', () =>
   assert.match(linkedRegression, /different-URL document/u);
 });
 
-test('late Calc live-cell rejection is surfaced instead of returning a partial tile', () => {
+test('late Calc live-cell rejection is surfaced instead of returning a partial tile', (t) => {
+  if (!hasEngineCheckout) {
+    t.skip(ENGINE_CHECKOUT_SKIP);
+    return;
+  }
   const budgetHeader = source(
     '.engine/collabora-ios/engine/include/COKit/COKitImportBudget.h'
   );

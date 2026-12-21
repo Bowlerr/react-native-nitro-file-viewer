@@ -45,7 +45,12 @@ Use the versions pinned by the repository where available:
 
 Pure-Java helper regressions compile and run on the host JDK; they do not
 require the Android SDK/NDK. Missing or invalid Java tooling fails these
-required checks rather than skipping them.
+required checks rather than skipping them. One unit test,
+`tests/android_sheet_world_precision.test.mjs`, also needs an `org.json` jar
+that is not in the repository: set `NFV_ANDROID_WORLD_JSON_JAR` to its path to
+run it. It is skipped, with that reason, when the variable is unset. Two tests
+in `tests/decrypted_office_limits.test.mjs` read the patched engine sources
+and are skipped when there is no engine checkout under `.engine/`.
 
 Install dependencies from the repository root:
 
@@ -80,6 +85,17 @@ corepack yarn example android
 
 Open `example/ios/NitroFileViewerExample.xcworkspace` in Xcode after installing
 pods. Open `example/android` in Android Studio for Android native work.
+
+A build from this repository does not include the Office engine: the separate
+engine artifacts it would resolve are not published. Build the example in
+Lite mode (`NITRO_FILE_VIEWER_LITE=1 pod install` on iOS,
+`nitroFileViewerLite=true` in `example/android/gradle.properties` on Android),
+which keeps PDF, text, Markdown, CSV and TSV. On Android, also stage the
+pinned Pdfium runtime into a local Maven folder and pass it with the
+`nitroFileViewerLocalNativeRuntimeRepository` Gradle property; the
+`build-android` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+shows the exact steps. To try Office formats, install the
+[1.0.0 release archive](README.md#installation) into an app instead.
 
 The example intentionally has no downloader or picker. Supply a local path,
 `file://` URL, or Android `content://` URI. Never add network fetching to make a
