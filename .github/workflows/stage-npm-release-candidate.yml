@@ -16,8 +16,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: stage-npm-${{ inputs.source_sha }}
@@ -25,6 +24,12 @@ concurrency:
 
 jobs:
   stage:
+    if: >-
+      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&
+      github.event.repository.fork == false &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
     name: Verify and retain exact npm candidate
     runs-on: ubuntu-latest
     timeout-minutes: 30

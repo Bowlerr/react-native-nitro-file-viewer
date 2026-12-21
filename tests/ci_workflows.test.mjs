@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
 const repositoryRoot = process.cwd();
-const workflowPaths = [
-  '.github/workflows/ci.yml',
-  '.github/workflows/libreoffice-android-runtime.yml',
-  '.github/workflows/publish-npm.yml',
-  '.github/workflows/stage-npm-release-candidate.yml',
-];
+const workflowPaths = readdirSync('.github/workflows')
+  .filter((file) => /\.ya?ml$/u.test(file))
+  .map((file) => `.github/workflows/${file}`);
 
 function read(path) {
   return readFileSync(join(repositoryRoot, path), 'utf8');
@@ -79,9 +76,65 @@ test('GitHub workflows pin every external action to a full commit', () => {
   }
 });
 
+test('workflow jobs start with no grants and restrict manual builds to upstream main', () => {
+  for (const path of workflowPaths) {
+    const source = read(path);
+    const manual = path !== '.github/workflows/ci.yml';
+    assert.match(source, /^permissions: \{\}$/mu, path);
+    assert.doesNotMatch(source, /pull_request_target|secrets[.\[]/u, path);
+    if (manual) {
+      const triggers = source.split('\non:\n')[1].split(/^\S/mu)[0];
+      assert.deepEqual(triggers.match(/^  \S.*$/gmu), ['  workflow_dispatch:']);
+    }
+
+    const jobs = source.split('\njobs:\n')[1];
+    for (const [, name] of jobs.matchAll(/^  ([\w-]+):$/gmu)) {
+      const job = jobBlock(source, name);
+      const grants = job.match(/^    permissions:\n((?:      .+\n)+)/mu);
+      const publish = path.endsWith('/publish-npm.yml') && name === 'publish';
+      assert.equal(
+        grants?.[1],
+        '      contents: read\n' + (publish ? '      id-token: write\n' : ''),
+        `${path}:${name}`
+      );
+      if (manual) {
+        assert.ok(
+          job.includes(
+            "    if: >-\n" +
+              "      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&\n" +
+              '      github.event.repository.fork == false &&\n' +
+              "      github.ref == 'refs/heads/main'\n"
+          ),
+          `${path}:${name} must exclude forks and non-main dispatches`
+        );
+      } else {
+        assert.match(job, /^    runs-on: (?:ubuntu|macos)-latest$/mu);
+      }
+    }
+  }
+});
+
+test('shell steps use environment variables and CI caches and uploads only on pushes', () => {
+  for (const path of [...workflowPaths, '.github/actions/setup/action.yml']) {
+    const source = read(path);
+    for (const [, , command] of source.matchAll(
+      /^( +)run: (.*(?:\n\1  .*|\n(?=\n))*)/gmu
+    )) {
+      assert.doesNotMatch(command, /\$\{\{/u, path);
+    }
+    if (path.endsWith('/ci.yml') || path.endsWith('/action.yml')) {
+      assert.doesNotMatch(source, /secrets[.\[]|include-hidden-files: true/u);
+      for (const step of source.split(/^ +- name: /mu)) {
+        if (/uses: actions\/(?:cache|upload-artifact)/u.test(step)) {
+          assert.match(step, /if: .*github\.event_name == 'push'/u, path);
+        }
+      }
+    }
+  }
+});
+
 test('CI grants only read access and bounds every job', () => {
   const source = read('.github/workflows/ci.yml');
-  assert.match(source, /\npermissions:\n {2}contents: read\n/u);
   assert.doesNotMatch(
     source,
     /(?:^|\n)\s+(?:actions|checks|contents|deployments|issues|packages|pull-requests|security-events|statuses): write\s*(?:\n|$)/u
@@ -307,7 +360,7 @@ test('shared setup explicitly activates and installs the pinned package manager'
   );
 });
 
-test('publication remains manual, reproducible, digest-bound, signed-tag-only, and approval-gated', () => {
+test('publication requires a manual request, tag signature marker, digest and release environment', () => {
   const source = read('.github/workflows/publish-npm.yml');
   assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
   assert.doesNotMatch(
@@ -315,6 +368,7 @@ test('publication remains manual, reproducible, digest-bound, signed-tag-only, a
     /^\s{2}(?:push|pull_request|merge_group|release|schedule):/mu
   );
   assert.match(source, /environment: npm-release/u);
+  assert.ok(source.includes('ref: refs/tags/${{ inputs.release_ref }}'));
   assert.match(source, /id-token: write/u);
   assert.match(source, /persist-credentials: false/u);
   assert.match(
@@ -349,7 +403,6 @@ test('npm candidate staging is manual, immutable, reproducible, retained, and no
     source,
     /^\s{2}(?:push|pull_request|merge_group|release|schedule):/mu
   );
-  assert.match(source, /permissions:\n {2}contents: read\n/u);
   assert.doesNotMatch(source, /id-token: write/u);
   assert.doesNotMatch(source, /npm publish|git tag|git push/u);
   assert.doesNotMatch(source, /verify-release-readiness\.mjs/u);
@@ -395,7 +448,6 @@ test('controlled engine builds remain manual and isolated to labeled runners', (
     ].length,
     2
   );
-  assert.match(source, /permissions:\n {2}contents: read/u);
   assert.match(source, /abi: \[arm64-v8a, armeabi-v7a, x86_64, x86\]/u);
   assert.match(source, /test "\$ndk_revision" = "\$ANDROID_NDK_REVISION"/u);
   assert.doesNotMatch(

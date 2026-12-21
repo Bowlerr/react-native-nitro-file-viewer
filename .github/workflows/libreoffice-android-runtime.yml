@@ -3,8 +3,7 @@ name: Build Android LibreOffice runtime
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: libreoffice-android-runtime-${{ github.ref }}
@@ -16,6 +15,12 @@ defaults:
 
 jobs:
   build-abi:
+    if: >-
+      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&
+      github.event.repository.fork == false &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
     name: Build ${{ matrix.abi }}
     runs-on: [self-hosted, linux, x64, libreoffice-android]
     timeout-minutes: 330
@@ -24,6 +29,7 @@ jobs:
       matrix:
         abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     env:
+      TARGET_ABI: ${{ matrix.abi }}
       WORK_NAME: nitro-lo-${{ github.run_id }}-${{ matrix.abi }}
       NITRO_BUILD_JOBS: '4'
 
@@ -87,7 +93,7 @@ jobs:
           umask 077
           scripts/libreoffice/build-android-engine.sh \
             "$RUNNER_TEMP/$WORK_NAME/source" \
-            "${{ matrix.abi }}"
+            "$TARGET_ABI"
 
       - name: Assemble and verify single-ABI runtime
         run: |
@@ -95,11 +101,11 @@ jobs:
           umask 077
           scripts/libreoffice/assemble-android-runtime.sh \
             "$RUNNER_TEMP/$WORK_NAME/source" \
-            "${{ matrix.abi }}" \
+            "$TARGET_ABI" \
             "$RUNNER_TEMP/$WORK_NAME/runtime"
           scripts/libreoffice/verify-assembled-android-runtime.sh \
             "$RUNNER_TEMP/$WORK_NAME/runtime" \
-            "${{ matrix.abi }}"
+            "$TARGET_ABI"
 
       - name: Upload single-ABI runtime
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -118,11 +124,17 @@ jobs:
           set -euo pipefail
           work_root="$RUNNER_TEMP/$WORK_NAME"
           case "$work_root" in
-            "$RUNNER_TEMP"/nitro-lo-${{ github.run_id }}-*) rm -rf -- "$work_root" ;;
+            "$RUNNER_TEMP"/nitro-lo-"${GITHUB_RUN_ID}"-*) rm -rf -- "$work_root" ;;
             *) echo "Refusing unsafe cleanup path: $work_root" >&2; exit 1 ;;
           esac
 
   merge-runtime:
+    if: >-
+      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&
+      github.event.repository.fork == false &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
     name: Merge release ABIs
     needs: build-abi
     runs-on: [self-hosted, linux, x64, libreoffice-android]
@@ -182,6 +194,6 @@ jobs:
           set -euo pipefail
           merge_root="$RUNNER_TEMP/$MERGE_NAME"
           case "$merge_root" in
-            "$RUNNER_TEMP"/nitro-lo-merge-${{ github.run_id }}) rm -rf -- "$merge_root" ;;
+            "$RUNNER_TEMP"/nitro-lo-merge-"${GITHUB_RUN_ID}") rm -rf -- "$merge_root" ;;
             *) echo "Refusing unsafe cleanup path: $merge_root" >&2; exit 1 ;;
           esac

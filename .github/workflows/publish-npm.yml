@@ -24,9 +24,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
   group: publish-npm-${{ inputs.release_ref }}
@@ -34,6 +32,13 @@ concurrency:
 
 jobs:
   publish:
+    if: >-
+      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&
+      github.event.repository.fork == false &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
     name: Verify and publish exact npm artifact
     runs-on: ubuntu-latest
     environment: npm-release
@@ -43,7 +48,7 @@ jobs:
       - name: Checkout exact release ref
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
-          ref: ${{ inputs.release_ref }}
+          ref: refs/tags/${{ inputs.release_ref }}
           persist-credentials: false
 
       - name: Set up release Node.js
