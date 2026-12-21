@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -15,13 +16,16 @@ const section = source.match(
 assert(defaultLine && section, 'Actual runner provisioning policy is required');
 
 function probe(value) {
-  const env = { PATH: '/usr/bin:/bin' };
+  // Hosted macOS shell startup can invoke Homebrew, which requires HOME.
+  const env = { HOME: homedir(), PATH: '/usr/bin:/bin' };
   if (value !== undefined) {
     env.NFV_IOS_ALLOW_DEVELOPMENT_PROVISIONING_UPDATES = value;
   }
   return spawnSync(
     '/bin/bash',
     [
+      '--noprofile',
+      '--norc',
       '-c',
       `set -euo pipefail\n${defaultLine}\n${section}\nreport_args() { printf '%s\\n' "$#"; if (( $# )); then printf '%s\\n' "$@"; fi; }\nreport_args \${development_provisioning_args[@]+"\${development_provisioning_args[@]}"}`,
     ],
