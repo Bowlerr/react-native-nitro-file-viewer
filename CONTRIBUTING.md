@@ -95,7 +95,8 @@ Keep the Lite setting exported when running the CLI because it can
 automatically reinstall Pods. Unset any local Office runtime override first.
 
 ```sh
-unset NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR
+unset NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR NITRO_FILE_VIEWER_USE_BINARY_RUNTIME
+unset NFV_IOS_STAGED_RUNTIME_POD_PATH
 export NITRO_FILE_VIEWER_LITE=1
 (cd example && bundle install && bundle exec pod install --project-directory=ios)
 corepack yarn example ios
@@ -106,6 +107,7 @@ installing Pods.
 
 ### Android
 
+Remove any [Office runtime overrides](docs/LIBREOFFICE_ENGINE.md#explicit-lite-mode-and-local-overrides).
 Lite mode still needs Pdfium. The [CI staging script](.github/scripts/stage-ci-pdfium-runtime.sh)
 downloads the pinned upstream inputs, verifies them and builds a local
 Maven repository. It requires the GitHub CLI with attestation support,

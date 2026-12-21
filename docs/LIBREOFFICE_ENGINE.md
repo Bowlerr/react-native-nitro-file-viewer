@@ -31,7 +31,16 @@ Full iOS uses the registered Writer/Office provider for RTF; attributed-text fal
 
 ### Explicit Lite mode and local overrides
 
-With manual runtime overrides absent, Lite is the intentional engine-free opt-out, retaining built-in PDF/text/Markdown/CSV/TSV capabilities. Before selecting it, remove `nitroFileViewerLibreOfficeRuntimeDir` entirely from Gradle properties and `-P`/inherited build arguments, and unset `NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR`. Android rejects Lite plus a manual runtime. The current iOS podspec can still choose the manual runtime when both are set; it does not reject that combination, and Lite alone then does not guarantee an engine-free app. Office/ODF availability remains capability-driven; there is no external-app/cloud fallback.
+Lite mode leaves out the Office engine and retains PDF, text, Markdown,
+CSV and TSV. Both Gradle and the podspec reject Lite mode when a manual
+Office runtime directory or explicit binary runtime is also selected.
+
+- On Android, remove `nitroFileViewerLibreOfficeRuntimeDir` and
+  `nitroFileViewerUseBinaryRuntime` from Gradle properties, command-line
+  arguments and inherited environment settings. Keep the Pdfium repository
+  configured for a source build.
+- On iOS, unset `NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR` and
+  `NITRO_FILE_VIEWER_USE_BINARY_RUNTIME` before installing Pods.
 
 ```properties
 # android/gradle.properties

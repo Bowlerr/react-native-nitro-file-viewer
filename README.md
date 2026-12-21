@@ -178,10 +178,9 @@ where the engine source is published) and the
 
 ### Lite mode
 
-Remove any manual engine overrides before enabling Lite mode. In particular,
-unset `NITRO_FILE_VIEWER_LIBREOFFICE_IOS_RUNTIME_DIR` because the source
-podspec can select that directory even with Lite enabled. Configure Lite
-mode through the native package manager.
+Both platforms reject Lite mode when a manual Office runtime or explicit
+binary runtime is also selected. Remove those overrides before enabling
+Lite mode. See the [engine settings](docs/LIBREOFFICE_ENGINE.md#explicit-lite-mode-and-local-overrides).
 
 ```properties
 # android/gradle.properties
