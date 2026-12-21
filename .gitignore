@@ -1,6 +1,10 @@
 # OSX
 #
 .DS_Store
+._*
+*.swp
+*.swo
+*~
 
 # XDE
 .expo/
@@ -46,6 +50,9 @@ project.xcworkspace
 .settings
 local.properties
 android.iml
+*.apk
+*.aab
+*.aar
 
 # CocoaPods
 #
@@ -62,6 +69,11 @@ npm-debug.log
 yarn-debug.log
 yarn-error.log
 *.log
+*.tgz
+*.tar
+*.tar.gz
+coverage/
+*.tsbuildinfo
 
 # BUCK
 buck-out/
@@ -104,6 +116,9 @@ lib/
 *.perfetto-trace
 *.hprof
 *.heapprofile
+*.crash
+*.ips
+*.dmp
 *.profraw
 *.profdata
 .tmp/
@@ -112,13 +127,30 @@ tmp/
 # Local credentials and signing material
 .env
 .env.*
+*.env
 !.env.example
+!/example/ios/.xcode.env
+!/third_party/libreoffice/distribution.env
+!/third_party/libreoffice/revision.env
+!/third_party/libreoffice/runtime-artifacts.env
+!/third_party/pdfium-android/revision.env
 *.jks
 *.keystore
 *.p8
 *.p12
 *.pfx
 *.mobileprovision
+*.provisionprofile
+*.pem
+*.key
+*.cer
+*.der
+*.gpg
+*.asc
+.netrc
+.npmrc
+key.properties
+keystore.properties
 
 # React Native Codegen
 ios/generated
@@ -128,5 +160,6 @@ android/generated
 nitrogen/
 
 # Agent scratch (local only)
+AGENTS.md
 .codex/
 .nfv-ssd-guard.*/
