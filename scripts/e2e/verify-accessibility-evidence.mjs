@@ -15,7 +15,6 @@ import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.[12])?$/u;
 const RFC3339_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 const MAXIMUM_MANIFEST_BYTES = 8 * 1024 * 1024;
 const MAXIMUM_TEXT_EVIDENCE_BYTES = 32 * 1024 * 1024;
@@ -31,6 +30,13 @@ const ZIP_SIGNATURES = Object.freeze([
   Buffer.from([0x50, 0x4b, 0x03, 0x04]),
   Buffer.from([0x50, 0x4b, 0x05, 0x06]),
   Buffer.from([0x50, 0x4b, 0x07, 0x08]),
+]);
+
+export const ACCESSIBILITY_RELEASES = Object.freeze([
+  '1.0.0-rc.1',
+  '1.0.0-rc.2',
+  '1.0.0',
+  '1.0.1',
 ]);
 
 export const ACCESSIBILITY_SURFACES = Object.freeze([
@@ -1013,10 +1019,10 @@ export function verifyAccessibilityEvidence({
   if (typeof evidenceRoot !== 'string' || evidenceRoot.trim() === '') {
     return ['evidenceRoot is required'];
   }
-  if (
-    !RELEASE_PATTERN.test(expectedRelease === undefined ? '' : expectedRelease)
-  ) {
-    errors.push('expectedRelease must be 1.0.0-rc.1, 1.0.0-rc.2 or 1.0.0');
+  if (!ACCESSIBILITY_RELEASES.includes(expectedRelease)) {
+    errors.push(
+      `expectedRelease must be one of ${ACCESSIBILITY_RELEASES.join(', ')}`
+    );
   }
   if (
     !COMMIT_PATTERN.test(

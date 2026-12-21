@@ -136,10 +136,12 @@ if [[ "$unicode_input_apk" != /* || "$unicode_input_apk" != *.apk ||
   echo "Android Unicode-password E2E helper APK is unavailable: $unicode_input_apk" >&2
   exit 66
 fi
+candidate_name=${candidate_tarball##*/}
 if [[ -n "$candidate_tarball" &&
-      ( "$candidate_tarball" != /* ||
-        "$candidate_tarball" != */react-native-nitro-file-viewer-1.0.0-rc.1.tgz ||
-        ! -s "$candidate_tarball" ) ]]; then
+      ( "$candidate_tarball" != /* || ! -f "$candidate_tarball" ||
+        -L "$candidate_tarball" || ! -s "$candidate_tarball" ||
+        ( "$candidate_name" != react-native-nitro-file-viewer-1.0.0-rc.1.tgz &&
+          "$candidate_name" != react-native-nitro-file-viewer-1.0.1.tgz ) ) ]]; then
   echo "Android E2E candidate tarball is unavailable or unsafe: $candidate_tarball" >&2
   exit 66
 fi
@@ -354,10 +356,9 @@ printf '%s\n' \
   > "$result_file"
 if [[ -n "$candidate_tarball" ]]; then
   mkdir -p "$evidence_root/npm"
-  cp -- "$candidate_tarball" \
-    "$evidence_root/npm/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+  cp -- "$candidate_tarball" "$evidence_root/npm/$candidate_name"
   printf '%s\n' \
-    "CANDIDATE_TARBALL_SHA256=$(shasum -a 256 "$candidate_tarball" | awk '{print $1}')" \
+    "CANDIDATE_TARBALL_SHA256=$(shasum -a 256 "$evidence_root/npm/$candidate_name" | awk '{print $1}')" \
     >> "$result_file"
 fi
 for fixture in "${required_fixtures[@]}"; do

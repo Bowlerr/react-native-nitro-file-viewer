@@ -43,11 +43,11 @@ const SURFACE_FIXTURES = [
   'presentation.pptx',
 ];
 
-test('rc2 compatibility: planner keeps the exact release allowlist and 88-case contract', () => {
+test('planner keeps the exact release allowlist and 88-case contract', () => {
   const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-plan-rc2-'));
   try {
     const setup = fixture(root);
-    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0']) {
+    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0', '1.0.1']) {
       const plan = createAccessibilityCapturePlan({
         ...setup.options,
         release,
@@ -63,12 +63,14 @@ test('rc2 compatibility: planner keeps the exact release allowlist and 88-case c
       '1.0.0-rc.0',
       '1.0.0-rc.3',
       '1.0.0-rc.20',
-      '1.0.1',
+      '1.0.1-rc.1',
+      '1.0.2',
+      ['1.0.1'],
       '2.0.0',
     ]) {
       assert.throws(
         () => createAccessibilityCapturePlan({ ...setup.options, release }),
-        /release must be 1\.0\.0-rc\.1, 1\.0\.0-rc\.2 or 1\.0\.0/u
+        /release must be one of 1\.0\.0-rc\.1, 1\.0\.0-rc\.2, 1\.0\.0, 1\.0\.1/u
       );
     }
   } finally {
@@ -76,18 +78,19 @@ test('rc2 compatibility: planner keeps the exact release allowlist and 88-case c
   }
 });
 
-test('rc2 compatibility: planner still rejects mismatched artifact identity', () => {
+test('planner rejects mismatched artifact identity for each new release', () => {
   const root = mkdtempSync(
     join(tmpdir(), 'nfv-accessibility-plan-rc2-identity-')
   );
   try {
     const setup = fixture(root);
-    setup.options.release = '1.0.0-rc.2';
     setup.options.expectedArtifactSha256.androidApp = 'f'.repeat(64);
-    assert.throws(
-      () => createAccessibilityCapturePlan(setup.options),
-      /Android app artifact does not match the expected SHA-256/u
-    );
+    for (const release of ['1.0.0-rc.2', '1.0.1']) {
+      assert.throws(
+        () => createAccessibilityCapturePlan({ ...setup.options, release }),
+        /Android app artifact does not match the expected SHA-256/u
+      );
+    }
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

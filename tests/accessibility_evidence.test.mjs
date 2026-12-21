@@ -247,12 +247,12 @@ function verify(root, expected) {
   });
 }
 
-test('rc2 compatibility: verifier accepts rc2 and retains rc1/stable exact matching', () => {
+test('verifier accepts only exact matches for supported releases', () => {
   const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-rc2-allowlist-'));
   try {
     const expected = buildFixture(root);
     assert.equal(expected.manifest.cases.length, 88);
-    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0']) {
+    for (const release of ['1.0.0-rc.1', '1.0.0-rc.2', '1.0.0', '1.0.1']) {
       expected.manifest.release = release;
       writeJson(root, 'manifest.json', expected.manifest);
       assert.deepEqual(
@@ -271,7 +271,7 @@ test('rc2 compatibility: verifier accepts rc2 and retains rc1/stable exact match
   }
 });
 
-test('rc2 compatibility: verifier rejects unsupported releases and rc2 provenance mismatches', () => {
+test('verifier rejects unsupported releases and provenance mismatches', () => {
   const root = mkdtempSync(join(tmpdir(), 'nfv-accessibility-rc2-binding-'));
   try {
     const expected = buildFixture(root);
@@ -289,20 +289,24 @@ test('rc2 compatibility: verifier rejects unsupported releases and rc2 provenanc
     );
     expected.manifest.release = '1.0.0-rc.2';
     writeJson(root, 'manifest.json', expected.manifest);
-    assert.match(
-      check('1.0.0-rc.1'),
-      /manifest\.release does not match the expected release/u
-    );
+    for (const release of ['1.0.0-rc.1', '1.0.1']) {
+      assert.match(
+        check(release),
+        /manifest\.release does not match the expected release/u
+      );
+    }
     for (const release of [
       '1.0.0-rc.0',
       '1.0.0-rc.3',
       '1.0.0-rc.20',
-      '1.0.1',
+      '1.0.1-rc.1',
+      '1.0.2',
+      ['1.0.1'],
       '2.0.0',
     ]) {
       assert.match(
         check(release),
-        /expectedRelease must be 1\.0\.0-rc\.1, 1\.0\.0-rc\.2 or 1\.0\.0/u
+        /expectedRelease must be one of 1\.0\.0-rc\.1, 1\.0\.0-rc\.2, 1\.0\.0, 1\.0\.1/u
       );
     }
     assert.match(

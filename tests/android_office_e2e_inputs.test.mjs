@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +21,7 @@ function writeExecutable(path, contents) {
   chmodSync(path, 0o755);
 }
 
-function createHarness() {
+function createHarness(release = '1.0.0-rc.1') {
   const temporaryRoot = mkdtempSync(join(tmpdir(), 'nfv-e2e-inputs-'));
   const binDirectory = join(temporaryRoot, 'bin');
   const apkPath = join(temporaryRoot, 'app-release.apk');
@@ -28,7 +29,7 @@ function createHarness() {
   const adbPath = join(binDirectory, 'adb');
   const candidatePath = join(
     temporaryRoot,
-    'react-native-nitro-file-viewer-1.0.0-rc.1.tgz'
+    `react-native-nitro-file-viewer-${release}.tgz`
   );
   mkdirSync(binDirectory);
   writeFileSync(apkPath, 'synthetic release apk\n');
@@ -291,7 +292,20 @@ test('rejects unsafe or missing explicit Unicode helper APKs', () => {
 test('rejects unsafe or missing candidate tarballs', () => {
   const harness = createHarness();
   try {
+    const unsupported = join(
+      harness.temporaryRoot,
+      'react-native-nitro-file-viewer-1.0.2.tgz'
+    );
+    const link = join(
+      harness.temporaryRoot,
+      'react-native-nitro-file-viewer-1.0.1.tgz'
+    );
+    writeFileSync(unsupported, 'other candidate\n');
+    symlinkSync(harness.candidatePath, link);
     for (const candidatePath of [
+      unsupported,
+      link,
+      'react-native-nitro-file-viewer-1.0.1.tgz',
       'react-native-nitro-file-viewer-1.0.0-rc.1.tgz',
       join(
         harness.temporaryRoot,
@@ -346,7 +360,7 @@ test('standalone bridge runner disables discovery before its first ADB call', ()
 });
 
 test('uses the exact helper and preserves the candidate in incomplete evidence', () => {
-  const harness = createHarness();
+  const harness = createHarness('1.0.1');
   const runId = `device-free-e2e-inputs-${String(process.pid)}`;
   const evidenceRoot = join(
     projectRoot,

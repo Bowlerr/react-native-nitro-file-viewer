@@ -29,7 +29,7 @@ if [[ -z "$physical_serial" ||
       ! "$physical_serial" =~ ^[A-Za-z0-9._-]+$ ||
       -z "$run_id" ||
       ! "$run_id" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "usage: $0 <physical-usb-serial> /absolute/app-release.apk /absolute/unicode-helper.apk /absolute/react-native-nitro-file-viewer-1.0.0-rc.1.tgz <run-id> [android-office-documents|android-release-all]" >&2
+  echo "usage: $0 <physical-usb-serial> /absolute/app-release.apk /absolute/unicode-helper.apk /absolute/react-native-nitro-file-viewer-<version>.tgz <run-id> [android-office-documents|android-release-all]" >&2
   exit 64
 fi
 
@@ -127,8 +127,10 @@ if [[ "$app_apk" != *.apk || "$unicode_helper_apk" != *.apk ]]; then
   echo "Android app and Unicode helper inputs must be APK files" >&2
   exit 66
 fi
-if [[ "$candidate_tarball" != */react-native-nitro-file-viewer-1.0.0-rc.1.tgz ]]; then
-  echo "the candidate input must be the exact 1.0.0-rc.1 package archive" >&2
+candidate_name=${candidate_tarball##*/}
+if [[ "$candidate_name" != react-native-nitro-file-viewer-1.0.0-rc.1.tgz &&
+      "$candidate_name" != react-native-nitro-file-viewer-1.0.1.tgz ]]; then
+  echo "the candidate input must be the exact 1.0.0-rc.1 or 1.0.1 package archive" >&2
   exit 66
 fi
 if [[ -n ${NFV_ADB_SERVER_PORT:-} &&
@@ -1307,28 +1309,26 @@ acquire_lock "forward-port-${required_forward_port}"
 source_app_apk=$app_apk
 source_unicode_helper_apk=$unicode_helper_apk
 source_candidate_tarball=$candidate_tarball
+candidate_tarball="$outer_evidence_root/inputs/$candidate_name"
 mkdir "$outer_evidence_root/inputs"
 if [[ "$test_mode" == 1 ]]; then
   run_inputs_policy=PRIVATE_TEST_FILE_COPIES
   /bin/cp "$source_app_apk" "$outer_evidence_root/inputs/app-release.apk"
   /bin/cp "$source_unicode_helper_apk" \
     "$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
-  /bin/cp "$source_candidate_tarball" \
-    "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+  /bin/cp "$source_candidate_tarball" "$candidate_tarball"
 else
   run_inputs_policy=PRIVATE_APFS_COW_SNAPSHOTS
   /bin/cp -c "$source_app_apk" "$outer_evidence_root/inputs/app-release.apk"
   /bin/cp -c "$source_unicode_helper_apk" \
     "$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
-  /bin/cp -c "$source_candidate_tarball" \
-    "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+  /bin/cp -c "$source_candidate_tarball" "$candidate_tarball"
 fi
 chmod 0444 "$outer_evidence_root/inputs/app-release.apk" \
   "$outer_evidence_root/inputs/unicode-password-e2e-release.apk" \
-  "$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+  "$candidate_tarball"
 app_apk="$outer_evidence_root/inputs/app-release.apk"
 unicode_helper_apk="$outer_evidence_root/inputs/unicode-password-e2e-release.apk"
-candidate_tarball="$outer_evidence_root/inputs/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
 if ! verify_exact_release_inputs; then
   echo "the private COW release-input snapshots differ from the explicit expected release identities" >&2
   exit 65

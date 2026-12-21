@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { toolingSourcePaths } from '../scripts/e2e/capture-office-tooling-source.mjs';
 import { parseAndroidUnicodeAccessibilityEvidence } from '../scripts/e2e/android-unicode-accessibility-evidence.mjs';
@@ -423,9 +423,10 @@ function createHarness(fault) {
   }
   const app = join(temporary, 'app-release.apk');
   const helper = join(temporary, 'unicode-helper.apk');
+  const release = fault === 'none' ? '1.0.1' : '1.0.0-rc.1';
   const candidate = join(
     temporary,
-    'react-native-nitro-file-viewer-1.0.0-rc.1.tgz'
+    `react-native-nitro-file-viewer-${release}.tgz`
   );
   writeFileSync(app, 'synthetic app APK bytes\n');
   writeFileSync(helper, 'synthetic Unicode helper APK bytes\n');
@@ -754,6 +755,17 @@ for (const fault of [
         assertCleanup(harness, outer);
         assertLedger(harness.outer);
         assertLedger(harness.inner);
+        const archive = basename(harness.candidate);
+        const expectedDigest = digest(harness.candidate);
+        assert.equal(
+          digest(join(harness.outer, 'inputs', archive)),
+          expectedDigest
+        );
+        assert.equal(
+          digest(join(harness.inner, 'npm', archive)),
+          expectedDigest
+        );
+        assert.equal(inner.CANDIDATE_TARBALL_SHA256, expectedDigest);
         assertSourceProof(
           harness.outer,
           fault === 'source-drift' ? 'FAILED' : 'PASS'
