@@ -181,6 +181,7 @@ export const REQUIRED_FILES = [
   'third_party/libreoffice/notices/LibreOffice-libexttextcat-LICENSE.txt',
   'third_party/libreoffice/notices/LibreOffice-libpng-LICENSE.txt',
   'third_party/libreoffice/notices/LibreOffice-libtiff-LICENSE.txt',
+  'third_party/notices/Nitro-0.37.1-LICENSE.txt',
   'third_party/pdfium-android/LICENSE',
   'third_party/pdfium-android/README.md',
   'third_party/pdfium-android/revision.env',
@@ -272,6 +273,18 @@ export function validatePackageManifest(manifest, expectedVersion) {
     errors.push(
       `package manifest version must equal ${String(expectedVersion)}`
     );
+  }
+  if (manifest.version === '1.0.1') {
+    if (manifest.private || manifest.publishConfig?.access !== 'public') {
+      errors.push('the 1.0.1 registry package must allow public distribution');
+    }
+    if (
+      manifest.peerDependencies?.['react-native-nitro-modules'] !== '0.37.1'
+    ) {
+      errors.push(
+        'the 1.0.1 bindings require react-native-nitro-modules 0.37.1'
+      );
+    }
   }
   if (!isPlainObject(manifest.peerDependencies)) {
     errors.push('package manifest peerDependencies must be an object');

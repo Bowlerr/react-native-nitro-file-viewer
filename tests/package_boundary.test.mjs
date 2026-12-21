@@ -52,6 +52,7 @@ test('core package requires native build inputs, pins and notices', () => {
     'third_party/pdfium-android/revision.env',
     'third_party/libreoffice/SOURCE_CORRESPONDENCE.md',
     'third_party/libreoffice/notices/LibreOffice-ICU-LICENSE.txt',
+    'third_party/notices/Nitro-0.37.1-LICENSE.txt',
     'docs/THIRD_PARTY_NOTICES.md',
   ]) {
     const packageReport = report();
@@ -73,8 +74,29 @@ test('source package metadata pins the release candidate and supported React Nat
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   );
   assert.equal(SUPPORTED_REACT_NATIVE_PEER_RANGE, '>=0.82.1 <0.88.0');
-  const expectedVersion = '1.0.0';
+  const expectedVersion = '1.0.1';
+  assert.equal(manifest.devDependencies.nitrogen, '0.37.1');
+  assert.equal(
+    manifest.devDependencies['react-native-nitro-modules'],
+    '0.37.1'
+  );
   assert.deepEqual(validatePackageManifest(manifest, expectedVersion), []);
+  for (const change of [{ private: true }, { publishConfig: undefined }]) {
+    assert.match(
+      validatePackageManifest({ ...manifest, ...change }).join('\n'),
+      /public distribution/u
+    );
+  }
+  const peers = {
+    ...manifest.peerDependencies,
+    'react-native-nitro-modules': '^0.36.5',
+  };
+  assert.match(
+    validatePackageManifest({ ...manifest, peerDependencies: peers }).join(
+      '\n'
+    ),
+    /react-native-nitro-modules 0\.37\.1/u
+  );
   assert.deepEqual(
     validatePackageManifest(
       { ...manifest, version: '1.0.0-rc.1' },
