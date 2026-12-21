@@ -58,12 +58,11 @@ representative at an online or offline event.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-[the repository's private maintainer contact](https://github.com/Bowlerr/react-native-nitro-file-viewer/security/advisories/new).
-Use the title `Code of Conduct report` and do not include unrelated vulnerability
-details. If that private channel is unavailable, contact the repository owner
-through their GitHub profile without publishing the report in an issue.
+For abusive content on GitHub, use the reporting controls on the offending
+content. To reach the maintainer directly, use a private contact method
+only if the [repository owner](https://github.com/Bowlerr) lists one.
+Keep reports and identifying details out of public issues and discussions.
+Reserve [private vulnerability reports](SECURITY.md) for security issues.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

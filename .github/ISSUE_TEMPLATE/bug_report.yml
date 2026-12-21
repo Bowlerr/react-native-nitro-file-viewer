@@ -6,8 +6,8 @@ body:
     attributes:
       value: |
         Thank you for the report. Use a synthetic/minimized document and redact
-        paths, tokens, signing data, and passwords. Report security issues through
-        the private advisory link instead of this public form.
+        paths, tokens, signing data, and passwords. For a suspected vulnerability,
+        stop here and follow the [private reporting instructions](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/SECURITY.md).
   - type: checkboxes
     attributes:
       label: Before submitting

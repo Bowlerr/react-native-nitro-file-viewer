@@ -6,7 +6,9 @@ body:
     attributes:
       value: |
         Thank you for the proposal. For early exploration or integration advice,
-        start in GitHub Discussions. Do not attach confidential documents or real passwords.
+        start in [GitHub Discussions](https://github.com/Bowlerr/react-native-nitro-file-viewer/discussions).
+        Do not attach confidential documents or real passwords.
+        Report suspected vulnerabilities [privately](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/SECURITY.md).
   - type: checkboxes
     attributes:
       label: Before submitting

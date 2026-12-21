@@ -7,9 +7,8 @@ formats. Responsible vulnerability reports are important to the project.
 
 Version 1.0.0 is packaged as a release archive for the repository's
 releases; it is not published to the npm registry.
-Security fixes are developed against the current `main` branch and will be
-included in the next version. Older snapshots and locally modified engine
-builds are not maintained as separate security branches.
+Security fixes target the current `main` branch. Older snapshots and
+locally modified engine builds have no separate security branches.
 
 | Version                  | Security support         |
 | ------------------------ | ------------------------ |
@@ -20,8 +19,10 @@ builds are not maintained as separate security branches.
 ## Report a vulnerability privately
 
 Do not open a public issue, discussion, or pull request for a suspected
-vulnerability. Use a
-[private GitHub security advisory](https://github.com/Bowlerr/react-native-nitro-file-viewer/security/advisories/new).
+vulnerability. Use GitHub's
+[private vulnerability report form](https://github.com/Bowlerr/react-native-nitro-file-viewer/security/advisories/new).
+If the form is unavailable after signing in, keep the details private.
+Do not attach a reproducer to a public request for help.
 
 Include, when available:
 
@@ -60,6 +61,6 @@ formats, documented fidelity differences, and limits already listed in
 themselves.
 
 The implementation threat model and current controls are documented in
-[docs/SECURITY.md](docs/SECURITY.md). The checks that were still open when
-1.0.0 was released are listed in
-[docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+[docs/SECURITY.md](docs/SECURITY.md). See the
+[open checks for 1.0.0](docs/SECURITY.md#open-at-100) and the
+[historical release checklist](docs/RELEASE_READINESS.md).

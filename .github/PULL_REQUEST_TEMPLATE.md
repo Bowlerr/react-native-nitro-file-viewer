@@ -1,3 +1,6 @@
+<!-- For suspected vulnerabilities, follow SECURITY.md before opening a PR.
+Keep sensitive details, private documents and credentials out of public diffs. -->
+
 ## Summary
 
 <!-- What changed, and why? Keep the scope focused. -->
