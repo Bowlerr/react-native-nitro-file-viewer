@@ -542,6 +542,8 @@ private class LibreOfficeSlideThumbnailAdapter(
 
   override fun getItemId(position: Int): Long = parts[position].enginePart.toLong()
 
+  // This bitmap thumbnail subclasses ImageView only to expose button semantics.
+  @SuppressLint("AppCompatCustomView")
   override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThumbnailHolder {
     val density = parent.resources.displayMetrics.density
     val image = object : ImageView(parent.context) {
