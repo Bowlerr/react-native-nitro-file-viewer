@@ -12,8 +12,9 @@ The viewer offers no transition, animation or embedded application playback.
 Links are inert unless the host opts in to a bounded callback.
 Standalone image formats are not accepted.
 
-The 1.0.0 iOS engine lacks a CJK fallback font. See the
-[observed Chinese text issue](KNOWN_LIMITATIONS.md).
+In the [1.0.0 phone checks](KNOWN_LIMITATIONS.md), the Office engine
+displayed Chinese text as empty boxes on an iPhone 12. The same slide
+rendered correctly on a OnePlus 12.
 
 ## Fidelity levels
 
@@ -61,14 +62,13 @@ differences are compatibility limits, not permission to mutate the source.
 
 ## Memory and cache fidelity
 
-`maxCacheBytes` is a hard ceiling for viewer-owned regenerable caches and
-bounded tile/page allocations. It is not presented as a hard limit on total
-process resident memory: PDFKit, Pdfium, LibreOfficeKit, fonts, graphics
-drivers, and the operating system own additional allocations. Inputs that
-breach declared structural limits fail with a typed error; allocation failures
-also fail without rewriting the source. Peak resident memory, repeated-open
-cleanup, and multi-instance behavior must be measured on the release device
-matrix before support moves from target to proven.
+`maxCacheBytes` sets a budget for viewer-managed caches. Android bounds its
+bitmap cache by byte count. iOS limits individual tile allocations and
+purges tiles under memory pressure. A global iOS tile-cache ceiling remains
+unverified. PDFKit, Pdfium, LibreOfficeKit, fonts, graphics drivers and the
+operating system also allocate memory outside the viewer's cache budget.
+Peak resident memory, repeated-open cleanup and multi-instance behavior
+still need measurement across the supported devices.
 
 ## Release evidence rule
 
@@ -76,6 +76,6 @@ A format is “device proven” only after the release build opens the project
 fixture offline, displays a real native page/tile/grid, completes its relevant
 navigation and search assertions, preserves the source hash, passes the
 password retry path where applicable, and leaves no sensitive logs or retained
-temporary plaintext. The authoritative current status is the
-[format support matrix](FORMAT_SUPPORT.md) and the outstanding evidence is
-tracked in the repository-only release-readiness audit.
+temporary plaintext. See the [format support matrix](FORMAT_SUPPORT.md)
+for results by build and [known limitations](KNOWN_LIMITATIONS.md) for
+the scope of the 1.0.0 phone checks.

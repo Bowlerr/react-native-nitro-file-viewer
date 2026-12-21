@@ -1,5 +1,10 @@
 # Performance budgets
 
+> **Historical measurements and targets.** The device results below apply
+> to earlier builds. The [1.0.0 phone checks](KNOWN_LIMITATIONS.md) did not
+> measure performance. See [performance budgets](PERFORMANCE.md) for the
+> measurement procedure and remaining checks.
+
 Performance is measured on release builds using representative low- and
 mid-range physical devices. Debug numbers are diagnostic only. A published
 threshold passes only when three consecutive runs pass on each required device

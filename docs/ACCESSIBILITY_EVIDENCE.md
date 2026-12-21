@@ -1,5 +1,9 @@
 # Accessibility release evidence
 
+The commands below illustrate the earlier `1.0.0-rc.1` evidence process.
+The [1.0.0 phone checks](KNOWN_LIMITATIONS.md) did not cover assistive
+technology. Any new evidence must identify the app and engine builds tested.
+
 `ACC-03` is not satisfied by a green unit test, one screenshot, or a single
 screen-reader walkthrough. The release candidate needs repeatable evidence from
 the exact Android and iOS artifacts on physical devices. The verifier at

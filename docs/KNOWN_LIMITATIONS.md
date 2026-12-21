@@ -11,12 +11,14 @@ host-drawn prompt (`passwordPrompt: 'host'`). Speaker-notes text was confirmed
 on the iPhone. Unicode passwords were not entered on either phone, and no
 accessibility, performance, leak or hostile-content checks were run.
 
-- On iOS devices, Chinese text drawn by the LibreOffice-based engine (Office,
-  OpenDocument and presentation content) appears as empty boxes in the 1.0.0
-  archive: the iOS engine build has no CJK fallback font. This was seen on the
-  iPhone 12; the same slide renders correctly on Android. Japanese and Korean
-  were not checked and are likely affected in the same way. Speaker notes,
-  which iOS draws itself, are not affected.
+On the iPhone 12, the LibreOffice-based engine displayed Chinese text as
+empty boxes. The same slide rendered correctly on the OnePlus 12. Japanese
+and Korean were not checked. iOS draws speaker notes separately.
+
+## Implementation limits and earlier test results
+
+The earlier device suites below used different builds. Their results do
+not extend the 21 December checks of the published archive.
 
 - Office, OpenDocument and presentation families require the pinned
   LibreOfficeKit runtime. The 1.0.0 release archive carries it inside the
@@ -176,29 +178,26 @@ accessibility, performance, leak or hostile-content checks were run.
   zoom/horizontal pan and an AES-256 PDF password retry. Ordinary and encrypted
   PDF parsing/rendering were observed under isolated UIDs; a native wrong-
   password hang was contained by killing that viewer process at 15 seconds.
-  The newer RN 0.87 matrix also passes all 55 built-in and LibreOffice-backed
+  The earlier RN 0.87 matrix passed all 55 built-in and LibreOffice-backed
   flows on both the dedicated API 35 emulator and a physical Pixel 7a, opening
   all 40 fixtures and preserving their hashes. An additional exact arm64
-  Release smoke now opens ordinary PDF, DOC and DOCX on API 24 with source
+  Release smoke test opened ordinary PDF, DOC and DOCX on API 24 with source
   integrity and rendered screenshots. It still does not prove physical
   multi-touch pinch, TalkBack, complete older-Android format/password parity,
   iOS screen-reader behavior, or physical iOS performance, leak and
-  hostile-content bounds. The
-  physical iPhone 12 Release matrix now opens all 40 fixtures and preserves
-  their hashes.
+  hostile-content bounds.
 - Renderer fidelity depends on bundled/installed fonts and the pinned engine. No format whose engine is absent is advertised as supported.
 - The DOC/DOCX Release E2E suites are implemented for both platforms, including
   ordinary and Unicode passwords, wrong-password rejection, real tile proof,
-  native search, keyboard dismissal, and post-run source integrity. They have
-  produced complete physical Android proof: all seven pass on a Pixel 7a with
-  the exact RN 0.87 Release APK, including ordinary and Unicode passwords and
-  unchanged source hashes. The signed iOS suite passes all six cases on the
-  paired iPhone 12 / iOS 18.5, and app-private copies of the six inputs match
+  native search, keyboard dismissal, and post-run source integrity. All seven
+  cases passed on a Pixel 7a with the RN 0.87 Release APK and unchanged
+  source hashes. The signed iOS suite passed all six cases on the
+  paired iPhone 12 / iOS 18.5, and app-private copies of the six inputs matched
   the repository SHA-256 values after rendering. The RN 0.87 Fabric assertion
   found by the first physical launch is guarded by a deterministic post-Nitrogen
   patch and regression test. An engine-free APK is intentionally rejected
   before device selection rather than being counted as a pass.
-- The broader physical iPhone Release matrix passes 11/11 grouped XCUITests for
+- The earlier physical iPhone Release matrix passed 11/11 grouped XCUITests for
   all 40 fixtures, including PDF, text, Markdown, delimited data, RTF, every
   Office/ODF family, all eighteen ordinary/Unicode password fixtures, hidden
   parts, format-specific navigation, search, keyboard dismissal, and a

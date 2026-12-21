@@ -1,9 +1,9 @@
 # Android runtime security evidence
 
-The Release manifest gate proves that the final application does not request
-Internet or network-state permissions. Runtime evidence is a separate check:
-it verifies Android's per-UID network accounting and scans device logs after a
-specific local viewer scenario.
+The Release manifest check verifies that the example app omits Internet
+and network-state permissions. Host apps control their own permissions.
+The runtime check examines Android's per-UID network accounting and scans
+device logs after a specific local viewer scenario.
 
 ## Evidence run
 

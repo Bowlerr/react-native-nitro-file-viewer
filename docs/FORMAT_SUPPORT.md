@@ -1,8 +1,9 @@
 # Format support matrix
 
-This matrix lists implemented paths and the runtime evidence recorded for
-them. Each recorded pass applies to the artifact it was run on; most predate
-the 1.0.0 release archive, whose own physical-device matrices are not complete.
+The [1.0.0 phone checks](KNOWN_LIMITATIONS.md) covered opening all fixture
+formats on an iPhone 12 and a OnePlus 12. The Office engine displayed Chinese
+text as empty boxes on the iPhone. Most of the detailed test results
+below predate the 1.0.0 archive and apply only to the builds tested.
 The per-family visual and interaction contract is defined separately in the
 [rendering fidelity matrix](RENDERING_FIDELITY.md).
 
@@ -25,13 +26,15 @@ The LibreOffice provider registers only when its exact compatible engine is
 present. The 1.0.0 release archive carries that engine inside the package. A
 build from the repository source instead expects separate Gradle/CocoaPods
 runtime artifacts, which are not published.
-The documented lite mode is the explicit unsupported-format opt-out. No path
-redirects to another application or uses a network service. On Android the
-engine runs only in a non-exported, same-UID worker process with bounded Binder
-messages and deadlines; this is crash/hang containment rather than a permission
-sandbox. The complete RN 0.87 55-flow matrix passes on both the API 35 emulator
-and a physical Pixel 7a. The complete 40-fixture Release matrix passes in 11
-XCUITest groups on a physical iPhone 12 running iOS 18.5.
+Lite mode explicitly omits the Office engine. The viewer processes local
+files in the app without handing them off to a cloud service or another app.
+Network-capture testing remains incomplete. The Android Office worker runs
+under the host app's UID and shares its permissions. Its separate process
+and deadlines help contain crashes and hangs.
+
+Earlier React Native 0.87 builds passed 55 flows on the API 35 emulator and
+a physical Pixel 7a. An earlier iOS build passed 11 XCUITest groups covering
+40 fixtures on a physical iPhone 12 running iOS 18.5.
 
 CSV/TSV cells are displayed as inert values. Formula-looking input is never
 evaluated. The current grid intentionally reports text selection/copy as

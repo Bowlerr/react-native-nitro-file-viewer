@@ -144,8 +144,9 @@ bash scripts/e2e/run-office-document-e2e.sh \
 The physical guard verifies that ADB reports the same serial and that the
 target is not QEMU before installation. It never falls back to another device.
 
-For a sealed physical run, use the USB coordinator so the app, Unicode helper,
-and frozen npm archive are all pinned explicitly before any ADB action:
+The USB coordinator below is specific to the frozen `1.0.0-rc.1` archive.
+It checks the app, Unicode helper and archive before any ADB action. For
+results from the published archive, see the [1.0.0 phone checks](../docs/KNOWN_LIMITATIONS.md).
 
 ```sh
 NFV_E2E_EXPECTED_APP_APK_SHA256=<verified-test-harness-sha256> \

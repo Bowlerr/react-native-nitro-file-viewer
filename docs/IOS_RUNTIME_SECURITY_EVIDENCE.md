@@ -159,10 +159,12 @@ network-evidence record.
 
 ## Acceptance and retention
 
-A 1.0 gate needs passing reports from exact `1.0.0-rc.1` Release artifacts on
-the required physical-device matrix, with every renderer family and password/
-hostile/cancellation scenario represented. Retain the report, both snapshot
-manifests, install result, app/executable hashes, fixture/source hashes, device
+The earlier `1.0.0-rc.1` checklist required reports for the exact candidate.
+To evaluate the published 1.0.0 archive, collect fresh reports from apps
+built with that archive on the required physical devices. Cover each renderer
+family and the password, hostile-content and cancellation scenarios.
+Retain the report, both snapshot manifests, install result, app/executable
+hashes, fixture/source hashes, device
 and OS identity, and reviewer decision. Keep raw logs and secrets private.
 
 After review, remove the plaintext sentinel file through the team's approved
