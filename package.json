@@ -157,6 +157,9 @@
     "react-native": ">=0.82.1 <0.88.0",
     "react-native-nitro-modules": "^0.36.5"
   },
+  "resolutions": {
+    "react-native-builder-bob@npm:0.43.0/glob": "14.0.9"
+  },
   "workspaces": [
     "example"
   ],
