@@ -94,17 +94,16 @@ The normalized summary SHA-256 is
 
 - Updating React Native CLI 20.1.0 to 20.2.0 removed the
   `fast-xml-parser` advisory. CLI 20.2.0 uses the patched parser major.
-- Metro 0.87.0 depends on `image-size` 1.2.1. The registry reports two high
-  denial-of-service advisories for malformed ICNS, JXL, and HEIF input:
+- Metro 0.87.0 depended on `image-size` 1.2.1. The August review recorded two
+  high-severity advisories for malformed ICNS, JXL and HEIF inputs,
   [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr)
   and
   [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq).
   At review time the advisory range included releases through 2.0.2.
   The review found no patched version in Metro's declared range of
-  `^1.0.2`. Check the latest advisories before selecting an update.
-- `test-exclude` retains deprecated `glob` 7.2.3 and `inflight` 1.0.6. These
-  are test/coverage tooling, not viewer runtime code. Their npm deprecation
-  notices are reported as moderate findings.
+  `^1.0.2`.
+- The former example Jest preset brought in `test-exclude`, deprecated
+  `glob` 7.2.3 and `inflight` 1.0.6 through its coverage tools.
 - The audit reported ESLint 9.39.5 as a moderate deprecation because the
   [ESLint 9 release line reached end of life](https://eslint.org/version-support/).
   It is a direct development-only linter and
@@ -112,7 +111,7 @@ The normalized summary SHA-256 is
   React Native lint config and plugins before upgrading to ESLint 10.
 
 No audit finding is suppressed in project configuration.
-The August findings have machine-readable dispositions in
+The remaining August disposition for ESLint is recorded in
 [`dependency-audit-dispositions.json`](dependency-audit-dispositions.json).
 Run the fail-closed collector for each release candidate:
 
@@ -130,18 +129,28 @@ exactly match the reviewed registry.
 
 ## Exposure and mitigations
 
-The viewer never passes user documents to Metro or `image-size`; Metro only
-examines application source assets during developer builds. Standalone image
-viewing is outside this package's scope. Until a patched upstream release is
-available:
+The December 2026 lockfile review covered existing Dependabot alerts. Metro
+0.87.1 processes build assets without `image-size`. Removing the unused
+example Jest preset removed the old coverage dependencies. Applications
+resolve their own React Native and Metro versions.
+
+The repository pins `glob` 14.0.9 specifically for `react-native-builder-bob`
+0.43.0, whose declared range still selects 13.x. Bob uses it to enumerate
+sources and declarations. Remove the override when Bob supports a patched
+version, then compare both file sets and the packed output.
+
+The example uses CocoaPods Core 1.15.2, which requires ActiveSupport below 8.
+Its locked ActiveSupport 7.2.3.2 is affected by
+[GHSA-8474-xrp6-wh69](https://github.com/advisories/GHSA-8474-xrp6-wh69).
+The first fixed version, 8.0.5.2, is outside that range. Check the CocoaPods
+constraint before upgrading and verify the example's iOS installation. The
+example's Ruby bundle is separate from the viewer package.
 
 - CI and release builds must use only reviewed repository assets.
 - Pull-request builds from untrusted contributors must run with bounded time
   and memory and without release credentials.
 - The lockfile remains committed and dependency updates must rerun both the
   complete audit and the package verification suite.
-- Do not use a forced major-version resolution for `image-size`: that would be
-  outside Metro's supported range and would create unverified build behavior.
 
 Release automation now produces a CycloneDX 1.6 SBOM bound to the exact npm
 tarball SHA-256 and records every core runtime/peer integration, including the
