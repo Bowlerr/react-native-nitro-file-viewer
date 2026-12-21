@@ -223,14 +223,11 @@ ships.
 
 That is the text of `SOURCE-AVAILABILITY.txt`, without its heading.
 
-The source set is one file, `nitro-file-viewer-1.0.0-corresponding-source.tar`,
-1,193,619,456 bytes, SHA-256 `76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48`. It is attached
-to the `v1.0.0` release of the repository
-`Bowlerr/react-native-nitro-file-viewer`. That repository was private when
-this package was packed: the download address works without signing in once
-the repository is public, and before that only for accounts that have access
-to it. The contact for the source is the repository's issue tracker, at the
-address above.
+The [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
+provides `nitro-file-viewer-1.0.0-corresponding-source.tar` at the download
+address above. No sign-in is required. The archive is 1,193,619,456 bytes
+and its SHA-256 digest is `76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48`.
+For source requests, use the issue tracker listed above.
 
 The same download address and contact are in the text for the licences
 screen below and in the three copies of `SOURCE-AVAILABILITY.txt`

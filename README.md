@@ -21,17 +21,17 @@ upload, edit, save, or redirect documents to another app.
 
 > [!IMPORTANT]
 > **Status (1.0.0):** PDF, text, Markdown, CSV, TSV, Office, OpenDocument and
-> presentation rendering are implemented on iOS and Android. Version 1.0.0 is
-> packaged as a release archive (`.tgz`) that carries the LibreOffice-based
-> engines, for the repository's releases and not for the npm registry; the
-> engine runtimes are not published to Maven Central or CocoaPods. No
+> presentation rendering are implemented on iOS and Android. Install the
+> [1.0.0 archive](#installation) from GitHub Releases. It includes the
+> LibreOffice-based engines. The viewer is unavailable on npm and the
+> engines are unavailable separately on Maven Central or CocoaPods. No
 > qualified legal review of the package was done; the owner decided on
 > 6 December 2026 to release it without one. The physical-device,
 > accessibility, performance and hostile-content checks are not complete.
 > Read the
 > [third-party notices and what an app must carry](docs/THIRD_PARTY_NOTICES.md),
 > [format support](docs/FORMAT_SUPPORT.md) and
-> [release readiness](docs/RELEASE_READINESS.md) before adoption.
+> [known limitations](docs/KNOWN_LIMITATIONS.md) before adoption.
 
 ## Why this package?
 
@@ -124,21 +124,22 @@ Version 1.0.0 is installed from the archive attached to the
 It is not on the npm registry, so `npm install react-native-nitro-file-viewer`
 does not install it.
 
-1. Download `react-native-nitro-file-viewer-1.0.0.tgz` and `SHA256SUMS.txt`
-   from the release page, or with the GitHub CLI:
+1. Download the [viewer package](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/react-native-nitro-file-viewer-1.0.0.tgz)
+   and [SHA256SUMS.txt](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/SHA256SUMS.txt)
+   into your app directory, or run this GitHub CLI command there.
 
    ```sh
    gh release download v1.0.0 --repo Bowlerr/react-native-nitro-file-viewer \
      --pattern 'react-native-nitro-file-viewer-1.0.0.tgz' --pattern 'SHA256SUMS.txt'
    ```
 
-2. Check the download:
+2. Verify that the check reports `OK` for the viewer package before installing.
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt --ignore-missing
    ```
 
-3. Install it from the file, with the exact Nitro Modules version:
+3. Install the file with the exact Nitro Modules version.
 
    ```sh
    # npm
@@ -148,7 +149,7 @@ does not install it.
    yarn add "file:./react-native-nitro-file-viewer-1.0.0.tgz" react-native-nitro-modules@0.37.1
    ```
 
-4. Install the iOS pods and rebuild the application:
+4. On iOS, install the pods.
 
    ```sh
    (cd ios && pod install)
@@ -156,6 +157,8 @@ does not install it.
 
 5. On Android, add the one-line guard described under
    [Android application initialization](#android-application-initialization).
+
+6. Rebuild the native app after completing the setup for each target platform.
 
 Before shipping an app that contains the package, read
 [what an app must carry](docs/THIRD_PARTY_NOTICES.md) (licence notices and
@@ -489,7 +492,7 @@ fixture rules, and pull-request expectations.
 - [Rendering fidelity](docs/RENDERING_FIDELITY.md)
 - [Encryption support](docs/ENCRYPTION_SUPPORT.md)
 - [Security model](docs/SECURITY.md)
-- [Release readiness](docs/RELEASE_READINESS.md)
+- [Historical release checklist](docs/RELEASE_READINESS.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Accessibility](docs/ACCESSIBILITY.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
@@ -500,17 +503,16 @@ fixture rules, and pull-request expectations.
 
 ## Project status and roadmap
 
-Version 1.0.0 is packaged as a release archive with the engines embedded,
-for the repository's releases and not for the npm registry. No qualified
-legal review was done; the owner decided on 6 December 2026 to release
-without one. Where the engine source can be downloaded is stated in
-[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md); that address
-works without signing in only once the repository is public. Still open:
-hostile-content and network-capture evidence, the physical accessibility,
-performance and leak matrices, and signed artifacts. The
-[historical release checklist](docs/RELEASE_READINESS.md) covers the earlier
-release candidate. See [known limitations](docs/KNOWN_LIMITATIONS.md) for
-the 1.0.0 phone checks.
+The [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
+includes the viewer package, checksums and a separate
+[corresponding source archive](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar)
+for the engines and their dependencies. All three downloads are public.
+
+The [1.0.0 phone checks](docs/KNOWN_LIMITATIONS.md) covered opening every
+fixture format on two phones. Broader device, accessibility, performance,
+memory leak, hostile-content and network-capture checks remain incomplete.
+Signed artifacts remain outstanding. The [historical release checklist](docs/RELEASE_READINESS.md)
+covers the earlier release candidate.
 
 ## Community and support
 

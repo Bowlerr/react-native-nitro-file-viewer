@@ -5,8 +5,9 @@ formats. Responsible vulnerability reports are important to the project.
 
 ## Supported versions
 
-Version 1.0.0 is packaged as a release archive for the repository's
-releases; it is not published to the npm registry.
+Version 1.0.0 is available as an archive on
+[GitHub Releases](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).
+It has not been published to the npm registry.
 Security fixes target the current `main` branch. Older snapshots and
 locally modified engine builds have no separate security branches.
 
