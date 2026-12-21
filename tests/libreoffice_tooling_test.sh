@@ -1514,20 +1514,33 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     'int nfv_unique_one(void) { return 9; }' \
     > "$ios_symbol_build/duplicate.c"
 
+  # These header-free C fixtures model the release SDK in LC_BUILD_VERSION
+  # independently of the Xcode version installed on the test runner.
+  ios_symbol_sdk=(-Xclang -target-sdk-version=27.2)
   (
     cd "$ios_symbol_build"
     xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
-      -c one.c -o one.o
+      "${ios_symbol_sdk[@]}" -c one.c -o one.o
     xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
-      -c two.c -o two.o
+      "${ios_symbol_sdk[@]}" -c two.c -o two.o
     xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
-      -c duplicate.c -o duplicate.o
+      "${ios_symbol_sdk[@]}" -c duplicate.c -o duplicate.o
     xcrun libtool -static -o "$ios_symbol_device_library" one.o two.o
+
+    xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
+      -Xclang -target-sdk-version=27.1 -c two.c -o wrong-sdk.o
+    xcrun libtool -static -o wrong-sdk.a one.o wrong-sdk.o
+    if "$repository_root/scripts/libreoffice/verify-ios-static-platform.sh" \
+      "$ios_symbol_build/wrong-sdk.a" arm64 IOS >wrong-sdk.log 2>&1 ||
+      ! rg -Fq 'wrong_sdk=1' wrong-sdk.log; then
+      echo "iOS platform verifier did not reject the member with the wrong SDK." >&2
+      exit 1
+    fi
 
     for architecture in arm64 x86_64; do
       xcrun --sdk iphonesimulator clang \
         -target "$architecture-apple-ios15.1-simulator" \
-        -c stub.c -o "stub-$architecture.o"
+        "${ios_symbol_sdk[@]}" -c stub.c -o "stub-$architecture.o"
       xcrun libtool -static \
         -o "stub-$architecture.a" "stub-$architecture.o"
     done
@@ -1578,7 +1591,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   (
     cd "$ios_symbol_build"
     xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
-      -c stub.c -o stub-device-arm64.o
+      "${ios_symbol_sdk[@]}" -c stub.c -o stub-device-arm64.o
     xcrun libtool -static -o stub-device-arm64.a stub-device-arm64.o
     xcrun lipo -create stub-device-arm64.a stub-x86_64.a \
       -output mislabelled-simulator.a
@@ -1612,7 +1625,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     cd "$ios_symbol_build"
     xcrun --sdk iphonesimulator clang \
       -target arm64-apple-ios15.0-simulator \
-      -c real-simulator.c -o real-simulator.o
+      "${ios_symbol_sdk[@]}" -c real-simulator.c -o real-simulator.o
     xcrun libtool -static -o real-simulator.a real-simulator.o
     xcrun lipo -create real-simulator.a stub-x86_64.a \
       -output real-and-stub-simulator.a
