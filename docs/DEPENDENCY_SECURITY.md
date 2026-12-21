@@ -1,10 +1,9 @@
 # Dependency security
 
-Last reviewed: 2026-08-23
-
-The vulnerability review in this section has not been repeated since that
-date, and the engine was rebuilt after it. Treat the findings below as a
-record of that review, not as the current state. The NSS libraries in both
+The Yarn audit dates from 23 August 2026 and covers an earlier lockfile.
+The separate CommonMark queries date from 26 November. The native scans
+predate the December engine rebuild. None establishes the current
+advisory status of the checkout or release. The NSS libraries in both
 engines are debug builds (they report `NSS 3.126 (debug)`; assertions and
 the `SSLKEYLOGFILE`/`SSLTRACE` debugging switches are compiled in); an
 optimised NSS build is planned for the next engine rebuild.
@@ -52,7 +51,7 @@ symbols/dependencies, ELF hardening and alignment, and no private path or
 credential marker. Exact pins, MIT/BSD-3-Clause/Apache-2.0 notices, and the
 update contract live under `third_party/pdfium-android`; the AAR retains all
 18 upstream notice files and the package ships a readable Android notice
-summary. Final licence approval remains a release gate.
+summary. The owner released 1.0.0 without qualified legal review.
 
 The repository lockfile also covers the example application, Metro, the React
 Native CLI, code generation, linting, tests, and packaging tools. Findings in
@@ -67,13 +66,12 @@ the JVM unit-test process; it is excluded from Release runtime classpaths and
 the published AAR. Its transitive graph remains part of maintainer/CI audit
 scope even though it is not a viewer dependency.
 
-## Current audit
+## Recorded dependency checks
 
-`yarn npm audit --all --recursive --json` was run against the lockfile on the
-date above under Node 24.13.0, Corepack 0.34.5, and Yarn 4.11.0. The exact
-response is archived by the release evidence collector;
-the current archive is retained under
-`.artifacts/dependency-audit-20260823` and binds raw output SHA-256
+The 23 August audit used `yarn npm audit --all --recursive --json`
+under Node 24.13.0, Corepack 0.34.5, and Yarn 4.11.0.
+The retained local evidence under
+`.artifacts/dependency-audit-20260823` binds raw output SHA-256
 `3ec1ba8a06a5325cdb084a184e0118f76ff8ead84eb746414881c1e2118636b7`
 to lockfile SHA-256
 `6842f1aed4abf6a0002a85db120f522b6a5aeac4ba5e4c33665117e23fc60c6e`.
@@ -101,24 +99,20 @@ The normalized summary SHA-256 is
   [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr)
   and
   [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq).
-  The advisory range includes every published `image-size` release through the
-  current 2.0.2, while Metro's declared range is `^1.0.2`; there is therefore
-  no patched version that can safely be selected or overridden today.
+  At review time the advisory range included releases through 2.0.2.
+  The review found no patched version in Metro's declared range of
+  `^1.0.2`. Check the latest advisories before selecting an update.
 - `test-exclude` retains deprecated `glob` 7.2.3 and `inflight` 1.0.6. These
   are test/coverage tooling, not viewer runtime code. Their npm deprecation
   notices are reported as moderate findings.
-- ESLint 9.39.5 is now reported as a moderate deprecation because the
+- The audit reported ESLint 9.39.5 as a moderate deprecation because the
   [ESLint 9 release line reached end of life](https://eslint.org/version-support/).
   It is a direct development-only linter and
-  is absent from the published viewer runtime. The pinned React Native 0.87
-  lint config and required plugins currently declare compatibility only
-  through ESLint 9, so the project will upgrade when that lint stack supports
-  ESLint 10 rather than forcing an unsupported major combination.
+  is absent from the viewer runtime. Check compatibility with the pinned
+  React Native lint config and plugins before upgrading to ESLint 10.
 
-No audit finding is suppressed in project configuration. The audit is expected
-to remain non-zero until upstream releases close these items.
-
-Every current finding has a machine-readable reviewed disposition in
+No audit finding is suppressed in project configuration.
+The August findings have machine-readable dispositions in
 [`dependency-audit-dispositions.json`](dependency-audit-dispositions.json).
 Run the fail-closed collector for each release candidate:
 
@@ -262,16 +256,15 @@ suppressed:
   `CVE-2026-4873`, `CVE-2026-5545`, `CVE-2026-6253`,
   `CVE-2026-6429`, `CVE-2026-7168`, and `CVE-2026-8458`.
 
-Every curl description requires a network transfer or an explicitly configured
-curl handle/option. The Android library declares no `INTERNET` permission, the
-Android Office worker inherits that permissionless application UID, and the
-iOS loader blocks remote hosts and external document updates. Those controls
-make the vulnerable paths unreachable in the supported offline viewer flow,
-but they are defense in depth rather than a dependency fix. The upstream curl
-[8.14.1 vulnerability table](https://curl.se/docs/vuln-8.14.1.html) confirms
-all 33 version matches (with curl's own lower threat-model severities), while
-the current stable [curl 8.21.0](https://curl.se/download.html) reports zero
-published security problems. The source tree now pins curl 8.21.0 with the
+The review associated the curl findings with transfers or configured curl
+options. The Android library declares no `INTERNET` permission, but the
+Office worker inherits the host app's permissions, including network access
+when granted. The iOS loader restricts remote hosts and external updates.
+These controls limit exposure. The review did not prove that every
+affected path was unreachable. The
+[8.14.1 vulnerability table](https://curl.se/docs/vuln-8.14.1.html) was the
+basis for the 33 historical version matches. The shipped Android engine
+omits curl. The source tree pins curl 8.21.0 for iOS with the
 official LibreOffice integration from upstream commit
 [`57d226bd2153174508b1801f34aeb9caf45dd8c1`](https://github.com/LibreOffice/core/commit/57d226bd2153174508b1801f34aeb9caf45dd8c1),
 tarball SHA-256
@@ -288,16 +281,15 @@ through iOS compatibility-manifest identity
 this keeps the Android security identity unchanged while making curl 8.21.0's
 intentional CPiOS no-OpenSSL configuration explicit and reproducible. The iOS
 identity also binds the shared deterministic bundled-ZXing configure patch.
-All four
-Android ABIs and the iOS arm64 runtime are now rebuilt, restaged, exact-file
-inventoried, and source-linked with zero unattributed inputs. `SEC-07`
-nevertheless remains `PARTIAL` until the current Android and iOS artifacts
+The August analysis attributed the inputs it examined for four Android
+ABIs and the iOS arm64 runtime. The historical `SEC-07` gate remains
+`PARTIAL` until the current Android and iOS artifacts
 pass online and network-disabled scans with zero unresolved critical/high
 findings. A future qualified,
 approved VEX may add reachability context, but it must not erase the raw scan.
 
 A post-restart reproduction on 2026-08-26 reran the pinned scanner image
-against all five current inputs with Docker networking disabled and the
+against all five August inputs with Docker networking disabled and the
 database/input mounts read-only. The four Android reports are byte-identical,
 and all five normalized reports reproduce the independently retained 21 August
 results exactly. The database remains byte-identical and passes SQLite
