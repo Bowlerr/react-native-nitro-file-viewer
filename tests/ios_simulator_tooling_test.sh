@@ -18,7 +18,10 @@ build_dir="$temporary_root/build"
 manifest_dir="$build_dir/workdir/CustomTarget/ios"
 mkdir -p "$manifest_dir" "$temporary_root/evidence"
 
+# Keep the fixture SDK constant so only the target platform differs.
+fixture_sdk=(-Xclang -target-sdk-version=27.2)
 xcrun --sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator \
+  "${fixture_sdk[@]}" \
   -x c -c -o "$build_dir/simulator.o" - <<<'int nfv_simulator_member(void) { return 1; }'
 xcrun libtool -static -o "$build_dir/simulator.a" "$build_dir/simulator.o"
 printf '%s\n' "$build_dir/simulator.a" "$build_dir/simulator.o" > \
@@ -34,6 +37,7 @@ if [[ "$(wc -l < "$report" | tr -d '[:space:]')" != 3 ]] ||
 fi
 
 xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 \
+  "${fixture_sdk[@]}" \
   -x c -c -o "$build_dir/device.o" - <<<'int nfv_device_member(void) { return 1; }'
 printf '%s\n' "$build_dir/simulator.a" "$build_dir/device.o" > \
   "$manifest_dir/ios-all-static-libs.list"
