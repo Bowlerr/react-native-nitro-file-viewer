@@ -4,7 +4,7 @@ This directory records the source pin and this project's patches for the free
 Office/OpenDocument engine. It contains no engine source or binary artifacts.
 In the 1.0.0 archive the engine binaries are under `native/`.
 
-The React Native package is MIT licensed. LibreOffice/Collabora engine source,
+The React Native package core is MIT licensed. LibreOffice/Collabora engine source,
 modified engine files, binary artifacts, fonts, dictionaries, and transitive
 dependencies retain their own licences and notice/source-availability
 obligations. Do not describe an application containing the engine as

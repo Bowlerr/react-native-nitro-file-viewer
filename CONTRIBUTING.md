@@ -189,7 +189,9 @@ size.
 
 ## Licence
 
-By contributing, you agree that your contribution is licensed under the
-repository's [MIT License](LICENSE). Do not add third-party code, fonts,
+Contributions to the package's own code use the [MIT License](LICENSE).
+Upstream files retain their own terms. For example, the
+[LibreOffice patches](third_party/libreoffice/README.md) use MPL-2.0.
+Do not add third-party code, fonts,
 documents, or binary runtimes without compatible licensing, required notices,
 and source-availability documentation.

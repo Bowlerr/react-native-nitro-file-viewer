@@ -5,7 +5,8 @@ with the engines embedded (`"nitroFileViewerNativeDistribution": "embedded-v1"`)
 licence each is used under, and where its licence text is in the package. It is
 an engineering record prepared from the package's bills of materials,
 `native/manifest.json` and, since 5 December 2026, checks of the shipped
-binaries themselves. It describes the package as changed on 6 December 2026.
+binaries themselves. The 1.0.0 archive includes the 8 December 2026 iOS
+rebuild and the notice updates of 9 December 2026.
 It is not legal advice and not a legal sign-off: no qualified legal review of
 the package was done, and the owner decided on 6 December 2026 to release it
 without one.
@@ -17,6 +18,19 @@ tables below show.
 
 The package core is MIT licensed. An application that contains the native
 engines is not "MIT-only": every component below keeps its own terms.
+
+## Source checkout and release archive
+
+The paths in the tables below refer to the 1.0.0 release archive. The Git
+checkout omits `native/` and declares Nitro Modules `^0.36.5`. The archive
+requires `0.37.1`. The [source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
+describes the engine patches and resource edits.
+
+Repository-only tooling has separate terms. The checkout includes the
+pinned Yarn CLI in `.yarn/releases/`, the Gradle wrapper JAR with its
+`META-INF/LICENSE` in `example/android/gradle/wrapper/`, and
+[scanner patches](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/main/scripts/libreoffice/cve-bin-tool/LICENSE-NOTICE.md)
+under GPL-3.0-or-later. These tools are outside the mobile package.
 
 ## Where the licence texts are
 
@@ -124,9 +138,10 @@ ships.
    are in `third_party/libreoffice/` and are described in
    `third_party/libreoffice/SOURCE_CORRESPONDENCE.md`. The complete
    corresponding source (pristine engine archive, dependency archives,
-   build support, and the complete modified files of the iOS Simulator
-   library) is a separate set, not inside this package. The normal build
-   packages the statement as `SOURCE-AVAILABILITY.txt` (locations in the
+   build support and patches) ships separately. It also retains 14 files
+   from an earlier Simulator build. The 8 December device and Simulator
+   libraries use the patch sets in the source correspondence record.
+   The normal build packages the statement as `SOURCE-AVAILABILITY.txt` (locations in the
    table above), but a file inside an app is not shown to anyone: **show the
    statement's text on the app's licences screen.**
 3. **If the app is distributed under its own licence agreement** (for
@@ -220,9 +235,9 @@ address above.
 The same download address and contact are in the text for the licences
 screen below and in the three copies of `SOURCE-AVAILABILITY.txt`
 (`third_party/notices/`, the Android licence assets and the iOS bundle's
-`notices/`). `scripts/verify-package-boundary.mjs` refuses a package in
-which the download location is still an unfilled marker. A download
-location is required, not optional: the Mozilla Public License 1.1 (section
+`notices/`). The embedded archive's package verifier checks for an
+unfilled download location. The checkout's core package verifier covers
+a different distribution. The Mozilla Public License 1.1 (section
 3.2) asks for the source to be available by electronic distribution, so a
 contact address alone does not meet it. Before shipping an app, check from a
 signed-out session that the download works and that the file matches the

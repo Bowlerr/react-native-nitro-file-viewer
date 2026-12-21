@@ -1,7 +1,16 @@
 # Software bill of materials
 
-The repository produces a CycloneDX 1.6 SBOM for the exact npm tarball rather
-than describing only the working tree. Run:
+## Shipped 1.0.0 archive
+
+Use `native/manifest.json` inside the release archive for the shipped
+inventory. The [third-party notices](THIRD_PARTY_NOTICES.md) explain which
+resources and libraries changed after the platform SBOMs were generated.
+The historical scans below predate the December rebuild.
+
+## Core package from a source checkout
+
+The checkout produces a CycloneDX 1.6 SBOM for a newly packed core
+tarball. This workflow assumes separate native artifacts.
 
 ```sh
 corepack yarn sbom
@@ -32,8 +41,8 @@ The generator refuses to emit an SBOM when the npm tarball violates the package
 boundary, contains forbidden native artifacts, or lacks required runtime
 source.
 
-The PDFium AAR is resolved by Gradle when a consuming Android app builds; its
-native binaries are not embedded in the npm tarball. The current staged AAR is
+The source build resolves the PDFium AAR through Gradle. The 1.0.0 release
+archive includes it under `native/android/`. The staged AAR is
 12,448,019 bytes with SHA-256
 `24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625`.
 Its own CycloneDX 1.6 sidecar inventories all four `libpdfium.so` hashes and
@@ -153,10 +162,10 @@ scanned offline from that same retained database. This is deliberately an
 **NVD-only** result; it neither suppresses findings nor claims coverage from the
 disabled `CURL`, `EPSS`, `GAD`, `OSV`, `PURL2CPE`, `REDHAT`, or `RSD` sources.
 
-The exact-file and source-link SBOMs are complementary. Current curl 8.21.0
-Android and iOS artifacts have source-to-link-to-runtime reconciliation with
-zero unattributed inputs. The current iOS CycloneDX 1.5 scanner input contains
-95 components, is 87,189 bytes, and has SHA-256
+The exact-file and source-link SBOMs are complementary. The analysis of the
+Android and iOS builds using curl 8.21.0 attributed every input it examined.
+The iOS CycloneDX 1.5 scanner input contained 95 components, measured
+87,189 bytes and had SHA-256
 `7850d0609671766db90012cf549974155b9e074217c9f0589be3e43da95c5d7e`.
 The retained pre-refresh cve-bin-tool 3.4 NVD-only Android scan contains 40
 candidates and replays byte-for-byte with networking disabled; the iOS scan
@@ -164,9 +173,9 @@ from the same read-only database contains 38. Seven candidates are
 dispositioned as wrong product, unshipped utility, or uncompiled optional
 SQLite FTS5 code. The other 33 match the retained curl 8.14.1 binaries,
 including 16 rated critical/high by NVD. The source pin now requires curl
-8.21.0 through the cumulative security manifest, but `SEC-07` remains a
-release blocker until the hardened container repeats current Android/iOS
-online and network-disabled scans. Exact historical
+8.21.0 through the cumulative security manifest. The historical `SEC-07`
+gate still calls for fresh online and network-disabled scans of both
+platforms in the hardened container. Exact historical
 report, database, input, scanner, and triage evidence is recorded in
 [Dependency security](DEPENDENCY_SECURITY.md). Do not describe an
 engine-enabled 1.0 binary as fully SBOM-complete until the rebuilt artifacts,
