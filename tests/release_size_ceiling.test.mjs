@@ -70,6 +70,39 @@ test('size ceiling accepts exactly five percent growth and the stable release', 
   assert.deepEqual(validateSizeCeilingManifests(baseline, candidate), []);
 });
 
+test('1.0.1 requires its own size baseline and retains the 576 KiB npm limit', () => {
+  const { baseline, candidate } = manifests();
+  baseline.release = '1.0.1';
+  candidate.release = '1.0.1';
+  baseline.artifacts[0].bytes = 578_253;
+  baseline.artifacts[0].maximumBytes = 576 * 1024;
+  candidate.artifacts[0].bytes = 576 * 1024;
+  assert.deepEqual(validateSizeCeilingManifests(baseline, candidate), []);
+
+  baseline.artifacts[0].maximumBytes += 1;
+  assert.match(
+    validateSizeCeilingManifests(baseline, candidate).join('\n'),
+    /fixed 576 KiB contract/u
+  );
+});
+
+test('size checks reject cross-release reuse and unknown releases', () => {
+  const { baseline, candidate } = manifests();
+  for (const [accepted, measured] of [
+    ['1.0.0-rc.1', '1.0.1'],
+    ['1.0.1', '1.0.0-rc.1'],
+    ['1.0.1', '1.0.0'],
+    ['1.0.0', '1.0.0'],
+    ['1.0.2', '1.0.2'],
+  ]) {
+    const errors = validateSizeCeilingManifests(
+      { ...baseline, release: accepted },
+      { ...candidate, release: measured }
+    );
+    assert.match(errors.join('\n'), /release/u, `${accepted} -> ${measured}`);
+  }
+});
+
 test('size ceiling rejects one byte over an explicit ceiling', () => {
   const { baseline, candidate } = manifests();
   baseline.artifacts[0].maximumBytes = 103;
