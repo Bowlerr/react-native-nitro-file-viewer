@@ -91,3 +91,59 @@ test('readiness verifier rejects invalid state and empty evidence', () => {
     /has no evidence or required proof/u
   );
 });
+
+const current = readFileSync('.github/RELEASE_READINESS_1.0.1.md', 'utf8');
+const candidate = {
+  npmSha256: '062a130fc9677e2bf8507f9b96fab1202a1f963f7d19413e27d6d91166553892',
+};
+
+test('1.0.1 retains the 42 requirements and cannot inherit historical approvals', () => {
+  const gates = parseReleaseReadiness(current, candidate);
+  assert.deepEqual(
+    gates.map((g) => g.id),
+    EXPECTED_RELEASE_GATES.map(([id]) => id)
+  );
+  const missingReviews = current.replace(
+    /^(\| (?:LEGAL-03|CI-02) \| [^|]+ \| )\w+/gmu,
+    '$1OPEN'
+  );
+  assert.throws(
+    () => verifyReleaseReadiness(missingReviews, candidate),
+    /LEGAL-03=OPEN.*CI-02=OPEN/u
+  );
+  const history = readFileSync('docs/RELEASE_READINESS.md', 'utf8');
+  assert.throws(
+    () => verifyReleaseReadiness(history, candidate),
+    /1\.0\.1 gate section/u
+  );
+  assert.throws(() => verifyReleaseReadiness(current), /1\.0\.0 gate section/u);
+  assert.throws(
+    () =>
+      parseReleaseReadiness(
+        current.replace(
+          'Exact `1.0.1` artifacts',
+          'Exact `1.0.0-rc.1` artifacts'
+        ),
+        candidate
+      ),
+    /RC-01 name changed/u
+  );
+  assert.throws(
+    () => parseReleaseReadiness(current + current, candidate),
+    /exactly one/u
+  );
+});
+
+test('1.0.1 binds the staged tarball and both native pin files before accepting any results', () => {
+  const allPass = current.replace(/\| (OPEN|PARTIAL) \|/gu, '| PASS |');
+  assert.equal(verifyReleaseReadiness(allPass, candidate).passCount, 42);
+  for (const label of ['npm', 'Office pins', 'Pdfium pins']) {
+    const marker = label + ' SHA-256 ';
+    const changed = allPass.replace(marker, marker + 'changed');
+    assert.throws(() => verifyReleaseReadiness(changed, candidate), /digest/u);
+  }
+  assert.throws(
+    () => verifyReleaseReadiness(allPass, { npmSha256: '0'.repeat(64) }),
+    /npm digest/u
+  );
+});

@@ -100,10 +100,11 @@ test('workflow jobs start with no grants and restrict manual builds to upstream 
       if (manual) {
         assert.ok(
           job.includes(
-            "    if: >-\n" +
+            '    if: >-\n' +
               "      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&\n" +
               '      github.event.repository.fork == false &&\n' +
-              "      github.ref == 'refs/heads/main'\n"
+              "      github.ref == 'refs/heads/main'" +
+              (publish ? " &&\n      inputs.release_ref == 'v1.0.1'\n" : '\n')
           ),
           `${path}:${name} must exclude forks and non-main dispatches`
         );
@@ -360,7 +361,7 @@ test('shared setup explicitly activates and installs the pinned package manager'
   );
 });
 
-test('publication requires a manual request, tag signature marker, digest and release environment', () => {
+test('publication requires a manual request, trusted tag signature, digest and release environment', () => {
   const source = read('.github/workflows/publish-npm.yml');
   assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
   assert.doesNotMatch(
@@ -377,16 +378,39 @@ test('publication requires a manual request, tag signature marker, digest and re
   );
   assert.match(source, /git describe --tags --exact-match HEAD/u);
   assert.match(source, /git cat-file -t "\$NFV_RELEASE_REF"/u);
-  assert.match(source, /BEGIN PGP SIGNATURE/u);
+  assert.ok(source.includes("inputs.release_ref == 'v1.0.1'"));
+  assert.ok(source.includes('vars.NFV_TAG_PUBLIC_KEY'));
+  assert.ok(source.includes('vars.NFV_TAG_FINGERPRINT'));
+  assert.ok(
+    source.includes('git verify-tag --raw "refs/tags/$NFV_RELEASE_REF"')
+  );
+  assert.ok(source.includes('VALIDSIG'));
+  assert.ok(source.includes('valid == 1 && !bad'));
+  assert.ok(
+    source.indexOf('git verify-tag') < source.indexOf('corepack yarn install')
+  );
+  assert.ok(
+    source.indexOf('verify-release-readiness.mjs') <
+      source.indexOf('corepack yarn install')
+  );
   assert.match(source, /node --version.+\.nvmrc/u);
   assert.match(source, /npm --version.+11\.19\.1/u);
   assert.match(source, /corepack --version.+0\.36\.0/u);
   assert.match(source, /runs-on: macos-latest/u);
   assert.match(source, /xcode-version: '26'/u);
-  assert.match(
-    source,
-    /node scripts\/verify-release-readiness\.mjs --file docs\/RELEASE_READINESS\.md/u
+  assert.ok(
+    source.includes('git fetch --no-tags --depth=1 origin "$GITHUB_SHA"')
   );
+  assert.ok(
+    source.includes('git show "$GITHUB_SHA:.github/RELEASE_READINESS_1.0.1.md"')
+  );
+  assert.ok(source.includes('== "Signed source $(git rev-parse HEAD)"'));
+  assert.ok(
+    source.includes(
+      'node scripts/verify-release-readiness.mjs --file "$register"'
+    )
+  );
+  assert.ok(source.includes('--npm-sha256 "$NFV_EXPECTED_SHA256"'));
   assert.match(source, /mktemp -d.+RUNNER_TEMP/u);
   assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
   assert.match(source, /npm_config_cache="\$cache_a" npm pack/u);

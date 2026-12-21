@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_ref:
-        description: Exact signed tag to publish, for example v1.0.0-rc.1
+        description: Exact signed tag to publish, v1.0.1
         required: true
         type: string
       expected_sha256:
@@ -35,7 +35,8 @@ jobs:
     if: >-
       github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&
       github.event.repository.fork == false &&
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      inputs.release_ref == 'v1.0.1'
     permissions:
       contents: read
       id-token: write
@@ -72,9 +73,8 @@ jobs:
           [[ "$NFV_CONFIRMATION" == "publish:${NFV_RELEASE_REF}:${NFV_EXPECTED_SHA256}" ]]
           [[ "$(git describe --tags --exact-match HEAD)" == "$NFV_RELEASE_REF" ]]
           [[ "$(git cat-file -t "$NFV_RELEASE_REF")" == tag ]]
-          git cat-file -p "$NFV_RELEASE_REF" | grep -q '^-----BEGIN PGP SIGNATURE-----$'
-          package_version=$(node -p "require('./package.json').version")
-          [[ "v${package_version}" == "$NFV_RELEASE_REF" ]]
+          [[ "$(git cat-file tag "refs/tags/$NFV_RELEASE_REF" | sed -n '3p')" == "tag $NFV_RELEASE_REF" ]]
+          [[ "$(git rev-parse "refs/tags/$NFV_RELEASE_REF^{commit}")" == "$(git rev-parse HEAD)" ]]
           [[ "$(node --version)" == "$(tr -d '\r\n' < .nvmrc)" ]]
           [[ "$(npm --version)" == "11.19.1" ]]
           [[ "$(corepack --version)" == "0.36.0" ]]
@@ -93,6 +93,41 @@ jobs:
             HOMEBREW_NO_AUTO_UPDATE=1 brew install gnupg
           fi
 
+      - name: Verify the tag against the release owner's public key
+        env:
+          NFV_RELEASE_REF: ${{ inputs.release_ref }}
+          NFV_TAG_PUBLIC_KEY: ${{ vars.NFV_TAG_PUBLIC_KEY }}
+          NFV_TAG_FINGERPRINT: ${{ vars.NFV_TAG_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          [[ "$NFV_TAG_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
+          [[ "$NFV_TAG_PUBLIC_KEY" == "-----BEGIN PGP PUBLIC KEY BLOCK-----"* ]]
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/tag-keyring.XXXXXX")
+          printf '%s\n' "$NFV_TAG_PUBLIC_KEY" | gpg --batch --quiet --import
+          git verify-tag --raw "refs/tags/$NFV_RELEASE_REF" 2> "$GNUPGHOME/status"
+          awk -v expected="$NFV_TAG_FINGERPRINT" '
+            $1 == "[GNUPG:]" && $2 == "VALIDSIG" && ($3 == expected || $NF == expected) { valid++ }
+            $1 == "[GNUPG:]" && $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG)$/ { bad++ }
+            END { exit !(valid == 1 && !bad) }
+          ' "$GNUPGHOME/status"
+          package_version=$(node -p "require('./package.json').version")
+          [[ "v${package_version}" == "$NFV_RELEASE_REF" ]]
+
+      - name: Require all gates for the approved package and native pins
+        env:
+          NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          # Public native resolution is checked after tagging. Only read the
+          # register from the dispatch commit. Keep the verifier and pins on the tag.
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          register=$(mktemp "$RUNNER_TEMP/release-review.XXXXXX")
+          git show "$GITHUB_SHA:.github/RELEASE_READINESS_1.0.1.md" > "$register"
+          [[ "$(grep '^Signed source ' "$register")" == "Signed source $(git rev-parse HEAD)" ]]
+          node scripts/verify-release-readiness.mjs --file "$register" \
+            --npm-sha256 "$NFV_EXPECTED_SHA256"
+
       - name: Install exact locked dependencies
         run: |
           set -euo pipefail
@@ -107,9 +142,6 @@ jobs:
 
       - name: Run release verification
         run: corepack yarn verify
-
-      - name: Require every 1.0 release gate to pass
-        run: node scripts/verify-release-readiness.mjs --file docs/RELEASE_READINESS.md
 
       - name: Reproduce and verify approved tarball
         id: package

@@ -57,6 +57,7 @@ recommended starting point.
 
 ## Decisions and release evidence
 
+- [1.0.1 registry readiness](../.github/RELEASE_READINESS_1.0.1.md) — local candidate and publication requirements.
 - [Release readiness](RELEASE_READINESS.md) — historical checklist for
   the separate-runtime release candidate. See [known limitations](KNOWN_LIMITATIONS.md)
   for the 1.0.0 phone checks.
