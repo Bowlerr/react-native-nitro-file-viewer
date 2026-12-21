@@ -163,15 +163,9 @@ test('packaging calls whole-resource helper and corresponding source includes it
     pkg.files.some((p) => p === 'tools' || p.startsWith('tools/')),
     false
   );
-  assert.equal(
-    pkg.files.includes(
-      '!scripts/libreoffice/package-ios-runtime-xcframework.sh'
-    ),
-    true
-  );
-  assert.equal(
-    pkg.files.includes('!scripts/libreoffice/package-corresponding-source.sh'),
-    true
+  assert.deepEqual(
+    pkg.files.filter((entry) => entry.startsWith('scripts/libreoffice')),
+    ['scripts/libreoffice/private_native_inventory.rb']
   );
   assert.equal(COPY_LIMITS.chunkBytes, 1048576);
 });

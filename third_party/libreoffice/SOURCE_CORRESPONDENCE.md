@@ -2,8 +2,11 @@
 
 This file states, for each LibreOffice/Collabora engine binary embedded under
 `native/`, the upstream revision it was built from and the project patches
-applied to it, and where each of those patches is in this package. It is an
-engineering record, not legal advice.
+applied to it. This engineering record describes the embedded 1.0.0 release.
+The smaller core package retains the runtime pins and notices. For the
+patches and checksum manifests, use the repository or the
+[corresponding-source archive](../../docs/THIRD_PARTY_NOTICES.md).
+This document is not legal advice.
 
 All three engines are built from Collabora Online commit
 `4fc9205507bc015076ef729ea33bde5fefff8c22`
@@ -74,7 +77,7 @@ with Xcode 27: a minimum of iOS 15.0, casts of CoreGraphics bitmap flags, and
 UniformTypeIdentifiers in place of the deprecated MobileCoreServices type
 constants.
 
-To check that every patch named by a manifest is present and unaltered:
+Run these checks from the repository root to verify the patch manifests.
 
 ```sh
 cd third_party/libreoffice

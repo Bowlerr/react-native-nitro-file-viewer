@@ -52,6 +52,10 @@ ceilings, safe regular-file shape, and sensitive-content checks.
 The core package excludes `.github/`, `.maestro/`, `example/`,
 `fixtures/`, `tests/`, `scripts/repository/`, `docs/assets/`, release
 administration, native producer tooling, binaries, evidence, and local state.
+Only the native inventory and Nitro preparation helpers ship from `scripts/`.
+Keep engine patches, their checksum manifests and Simulator build inputs in
+the checkout and corresponding source. The core package retains runtime
+pins, notices and source correspondence documentation.
 
 The [1.0.0 release archive](../README.md#installation) is distributed through
 GitHub Releases. It includes engine binaries and resources under `native/`.

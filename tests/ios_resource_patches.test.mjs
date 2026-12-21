@@ -92,9 +92,10 @@ test('both iOS builders apply the resource set before compiling and attestation 
 
 test('new resource patcher is excluded from the npm package like its siblings', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.ok(pkg.files.includes('!scripts/libreoffice/apply-ios-resource-patches.sh'));
-  assert.ok(read('scripts/verify-package-boundary.mjs')
-    .includes("  'scripts/libreoffice/apply-ios-resource-patches.sh',\n"));
+  assert.deepEqual(
+    pkg.files.filter((entry) => entry.startsWith('scripts/libreoffice')),
+    ['scripts/libreoffice/private_native_inventory.rb']
+  );
 });
 
 test('apply is idempotent, verify-only is pinned and read-only, and drift fails closed', (context) => {

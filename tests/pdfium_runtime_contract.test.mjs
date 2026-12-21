@@ -203,15 +203,9 @@ test('the consumer tarball keeps runtime metadata but excludes maintainers', () 
     'pdfium-runtime-1.0.0-rc.1-MIT-BSD-third-party-notices.txt';
 
   assert.ok(packageManifest.files.includes('third_party/pdfium-android'));
-  assert.ok(
-    packageManifest.files.includes(
-      '!scripts/android/package-pdfium-runtime-aar.sh'
-    )
-  );
-  assert.ok(
-    packageManifest.files.includes(
-      '!scripts/android/verify-pdfium-runtime-aar.sh'
-    )
+  assert.deepEqual(
+    packageManifest.files.filter((entry) => entry.startsWith('scripts/android')),
+    []
   );
   assert.ok(existsSync(resolve(PROJECT, requiredAsset)));
   assert.match(

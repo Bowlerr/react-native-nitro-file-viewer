@@ -39,11 +39,20 @@ test('package boundary accepts the intended source package', () => {
   assert.deepEqual(validatePackageReport(report()), []);
 });
 
-test('package boundary requires the iOS text helper and Android packaging inputs', () => {
+test('core package requires native build inputs, pins and notices', () => {
   for (const requiredPath of [
     'ios/NitroTextDocument.swift',
-    'third_party/libreoffice/android-packaging-patches.sha256',
-    'third_party/libreoffice/patches/0014-collabora-android-pin-ndk-r27b.patch',
+    'android/private-native-inventory.gradle',
+    'scripts/libreoffice/private_native_inventory.rb',
+    'nitrogen/generated/android/nitrofileviewer+autolinking.gradle',
+    'nitrogen/generated/ios/NitroFileViewer+autolinking.rb',
+    'third_party/libreoffice/distribution.env',
+    'third_party/libreoffice/runtime-artifacts.env',
+    'third_party/libreoffice/revision.env',
+    'third_party/pdfium-android/revision.env',
+    'third_party/libreoffice/SOURCE_CORRESPONDENCE.md',
+    'third_party/libreoffice/notices/LibreOffice-ICU-LICENSE.txt',
+    'docs/THIRD_PARTY_NOTICES.md',
   ]) {
     const packageReport = report();
     packageReport.files = packageReport.files.filter(
@@ -75,24 +84,44 @@ test('source package metadata pins the release candidate and supported React Nat
   );
 });
 
-test('consumer package excludes repository-only release tooling', () => {
-  const manifest = JSON.parse(
-    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
-  );
-  const maintainerOnlyFiles = [
-    'scripts/android/collect-runtime-security-evidence.mjs',
-    'scripts/libreoffice/apply-android-packaging-patches.sh',
-    'scripts/libreoffice/package-android-runtime-aar.sh',
+test('core package keeps build and release tooling in the checkout', () => {
+  const maintainerFiles = [
+    'scripts/android/collect-performance-evidence.mjs',
+    'scripts/libreoffice/generate-source-link-sbom.mjs',
     'scripts/libreoffice/package-ios-runtime-xcframework.sh',
-    'scripts/libreoffice/verify-android-maven-attestation.mjs',
-    'scripts/libreoffice/verify-runtime-sbom.mjs',
-    'scripts/libreoffice/write-security-build-metadata.sh',
+    'scripts/libreoffice/ios-runtime-stub/cokit_stub.cpp',
+    'scripts/verify-package-boundary.mjs',
+    'third_party/libreoffice/android-packaging-patches.sha256',
+    'third_party/libreoffice/patches/0014-collabora-android-pin-ndk-r27b.patch',
+    'third_party/libreoffice/ios-simulator-joined-source/approved-transforms.sha256',
   ];
-
-  for (const path of maintainerOnlyFiles) {
-    assert.ok(manifest.files.includes(`!${path}`));
-    assert.ok(!REQUIRED_FILES.includes(path));
+  const errors = validatePackageReport(report(maintainerFiles));
+  for (const path of maintainerFiles) {
+    assert.ok(errors.includes(`repository-only package path: ${path}`), path);
   }
+});
+
+test('core package enforces all four existing size and file limits', () => {
+  const packed = report();
+  while (packed.files.length < 358) {
+    packed.files.push({ path: `src/item-${packed.files.length}.ts`, size: 100 });
+  }
+  packed.entryCount = packed.files.length;
+  packed.size = 576 * 1024;
+  packed.unpackedSize = 3 * 1024 * 1024;
+  packed.files[0].size = 256 * 1024;
+  assert.deepEqual(validatePackageReport(packed), []);
+
+  packed.size++;
+  packed.unpackedSize++;
+  packed.files[0].size++;
+  packed.files.push({ path: 'src/extra.ts', size: 100 });
+  packed.entryCount++;
+  const errors = validatePackageReport(packed).join('\n');
+  assert.match(errors, /packed size 589,825 bytes exceeds 589,824/u);
+  assert.match(errors, /unpacked size 3,145,729 bytes exceeds 3,145,728/u);
+  assert.match(errors, /entry count 359 exceeds 358/u);
+  assert.match(errors, /262,145 bytes; maximum is 262,144 bytes/u);
 });
 
 test('example test signing requires no repository signing material', () => {
