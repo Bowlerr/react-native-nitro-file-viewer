@@ -33,8 +33,8 @@ CocoaPods.
 ### Security
 
 - Local-only sources: remote HTTP and HTTPS sources are rejected.
-- Bounded parser and resource budgets, external links inert by default,
-  Android PDF isolation, Android Office worker containment, and
+- Configurable parser and resource limits, external links inert by default,
+  Android PDF isolation, a separate Android Office worker sharing the app UID, and
   generation-owned temporary data.
 
 ### Licensing
@@ -46,9 +46,10 @@ CocoaPods.
 
 ### Known limitations
 
-- On iOS devices, Chinese text drawn by the LibreOffice-based engine appears
-  as empty boxes; Japanese and Korean are likely affected too. Android is not
-  affected. Found on 21 December 2026, after the archive was built.
+- On 21 December 2026 all fixture formats opened on an iPhone 12 and a
+  OnePlus 12. The Office engine drew Chinese text as empty boxes on the
+  iPhone. The same slide rendered correctly on the OnePlus. Japanese and
+  Korean were not checked.
 - Physical-device, accessibility, performance, and hostile-content checks are
   not complete. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and
   [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).

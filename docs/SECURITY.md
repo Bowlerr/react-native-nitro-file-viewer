@@ -89,10 +89,9 @@ Every source file, filename, MIME hint, embedded object, relationship, formula, 
   inert-load patch and physical offline verification remain essential
 - Explicit cancellation and native resource teardown
 - Native password prompts by default
-- No analytics, telemetry, or network dependency in the package's own code,
-  and no network feature is enabled or reachable through the viewer API. The
-  engine libraries do contain network code that the pinned configuration
-  never starts; see
+- The package's own code has no analytics or telemetry client. The viewer
+  API accepts local sources and exposes no network service. The engine
+  libraries contain network code. See
   [Cryptography, export questions and the iOS privacy manifest](#cryptography-export-questions-and-the-ios-privacy-manifest)
 - The Android library manifest declares no Internet or network-state
   permission. The example retains Internet only in Debug for Metro; its Release
@@ -219,9 +218,9 @@ Every source file, filename, MIME hint, embedded object, relationship, formula, 
 
 ## Password handling
 
-Native prompts do not put passwords in React state. Passwords are passed
-directly to the selected native engine, are never logged or persisted, and are
-released after the attempt. Both native prompts clear their secure input
+Native prompts keep passwords out of React state and pass them directly to
+the selected native engine. The viewer is designed to avoid logging or
+persisting them. Both native prompts clear their masked input
 control on submission. Native and host submissions are limited to 4,096 UTF-16
 code units and rejected before renderer dispatch when longer; Android's secure
 input control applies the same bound while typing. Android claims each request ID exactly once, converts
@@ -350,7 +349,7 @@ encryption questions and Google Play's export declarations for their own app.
   `libsmime3`, `libfreebl3`, `libsoftokn3`, `libnssckbi` and related
   libraries; iOS: linked statically). NSS includes symmetric ciphers, hashes,
   public-key algorithms and a TLS implementation. The viewer uses it to
-  decrypt password-protected documents; it makes no TLS connections.
+  decrypt password-protected documents. The viewer API has no TLS client.
   `libssl3.so` cannot simply be deleted: `liblo-native-code.so` lists it as
   a required library.
 - xmlsec with its NSS back end, and Argon2 (key derivation for encrypted
@@ -366,10 +365,10 @@ found in the shipped Android libraries. All of the above is used to open
 documents the user supplies with a password; the package does not encrypt
 user data or communications.
 
-**Network code in the engine.** No network feature is enabled or reachable
-through the viewer API, and remote sources are rejected before the engine is
-involved. The engine libraries nevertheless contain network code that the
-pinned configuration never starts. On iOS: libcurl, POCO Net (HTTP, FTP and
+**Network code in the engine.** The viewer rejects HTTP and HTTPS sources
+before calling the engine. Its configuration restricts external updates,
+but the device checks do not establish that all network paths are inert.
+The iOS libraries include libcurl, POCO Net (HTTP, FTP and
 SMTP clients and an HTTP server), the LanguageTool and translation clients,
 an OAuth2 loopback listener and the Impress remote-control service. On
 Android the engine was built without curl, POCO and the Impress remote, but
@@ -395,14 +394,10 @@ reason" API categories its code calls. The engine's static library calls
 | `NSPrivacyAccessedAPICategorySystemBootTime` | `35F9.1` (measuring elapsed time inside the app) |
 | `NSPrivacyAccessedAPICategoryDiskSpace` | `E174.1` (checking for enough space to write files) |
 
-The package collects no data and does no tracking. Apple reports a missing
-declaration against the app, so check the privacy report Xcode generates
-for your archive. An earlier build of this package declared no categories.
-
-Apple's documentation does not say that a `PrivacyInfo.xcprivacy` inside the
-resource bundle of a statically linked library is read. Add the same four
-entries (file timestamp `C617.1` and `3B52.1`, system boot time `35F9.1`,
-disk space `E174.1`) to your app's own privacy manifest.
+The manifest declares no data collection or tracking. Check the privacy
+report Xcode generates for your app archive. This project has not verified
+that the report includes all four reasons from the static library's resource
+bundle. Review any missing entries against your app's actual API use.
 
 ## Open at 1.0.0
 

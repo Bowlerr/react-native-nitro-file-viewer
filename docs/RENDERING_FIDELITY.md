@@ -6,10 +6,14 @@ that have actually been observed on a release device. Detection, successful
 parsing, or a host LibreOfficeKit tile does not by itself prove mobile visual
 fidelity.
 
-The viewer is intentionally static and read-only. It does not execute macros,
-scripts, formulas, external-data refreshes, transitions, animations, embedded
-applications, or remote media. Links are inert unless the host opts in to a
-bounded callback. Standalone image formats are not accepted.
+The viewer targets static, read-only display. The engine configuration
+restricts macros and external updates. Hostile-document checks remain open.
+The viewer offers no transition, animation or embedded application playback.
+Links are inert unless the host opts in to a bounded callback.
+Standalone image formats are not accepted.
+
+The 1.0.0 iOS engine lacks a CJK fallback font. See the
+[observed Chinese text issue](KNOWN_LIMITATIONS.md).
 
 ## Fidelity levels
 

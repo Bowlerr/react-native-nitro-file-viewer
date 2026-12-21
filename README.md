@@ -39,8 +39,8 @@ upload, edit, save, or redirect documents to another app.
 - **In-app and read-only** — no external viewer hand-off and no editing surface.
 - **Native data path** — document pages, cells, slides, and passwords do not
   need to cross the React Native bridge as serialized content.
-- **Security-oriented defaults** — copy and external links are off, parser and
-  cache budgets are bounded, and native password prompts are the default.
+- **Viewing defaults** — copy and external links are off. The viewer sets
+  parser and cache limits and uses native password prompts.
 - **One API across document families** — metadata, capabilities, search,
   navigation, zoom, lifecycle events, and typed errors.
 - **New Architecture first** — implemented as a Nitro View for iOS and Android.
@@ -62,7 +62,7 @@ build; the iOS captures use a Release simulator build.
   </tr>
   <tr>
     <td align="center"><img src="docs/assets/screenshots/readme/android-pdf.webp" alt="PDF navigation, zoom, and search on Android" width="220" /><br /><sub>PDF · zoom, thumbnails, search</sub></td>
-    <td align="center"><img src="docs/assets/screenshots/readme/android-encrypted-flow.webp" alt="Encrypted document flow on Android" width="220" /><br /><sub>Encrypted DOCX · secure retry flow</sub></td>
+    <td align="center"><img src="docs/assets/screenshots/readme/android-encrypted-flow.webp" alt="Encrypted document flow on Android" width="220" /><br /><sub>Encrypted DOCX · password retry</sub></td>
     <td align="center"><img src="docs/assets/screenshots/readme/ios-markdown-light.webp" alt="Markdown in light mode on iOS" width="220" /><br /><sub>iOS · native Markdown · light</sub></td>
   </tr>
   <tr>
@@ -92,7 +92,10 @@ can change what a particular file supports.
 | Delimited data | `.csv`, `.tsv`                           | Built in; streaming, virtualized native grid                           |
 | Presentations  | `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp` | Embedded LibreOfficeKit engine; unavailable in Lite mode               |
 
-See the [detailed format and encryption matrix](docs/FORMAT_SUPPORT.md) for
+On an iPhone 12, the 1.0.0 Office engine displayed Chinese text as empty
+boxes. The same slide rendered correctly on a OnePlus 12. See the
+[phone checks and known limitations](docs/KNOWN_LIMITATIONS.md) and the
+[detailed format and encryption matrix](docs/FORMAT_SUPPORT.md) for
 platform evidence, password variants, and known fidelity limits. Standalone
 images, arbitrary HTML/SVG, archives, audio, and video are intentionally out of
 scope.
@@ -100,14 +103,15 @@ scope.
 ## Requirements
 
 - React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
-- iOS 15.1 or newer
+- iOS 15.1 or newer (arm64 device or arm64 Simulator for the bundled engine)
 - Android API 24 or newer
 - `react-native-nitro-modules` exactly `0.37.1` for the 1.0.0 release archive
 - A native rebuild after installation; Nitro modules do not run in Expo Go
 - About 880 MB of download for the release archive, which carries the
   document engines for both platforms
 
-The source in this repository still declares Nitro Modules `^0.36.5`, the
+These are declared requirements. The full React Native and device matrix
+has not been tested with 1.0.0. The source declares Nitro Modules `^0.36.5`, the
 version it was developed and tested against (with React Native 0.87.0 and
 React 19.2.8). The 1.0.0 release archive was built against `0.37.1` and
 requires exactly that version; follow the archive's requirement when
@@ -284,7 +288,7 @@ the active load generation.
 
 ## Password-protected documents
 
-The default `passwordPrompt: 'native'` presents a secure native input and keeps
+The default `passwordPrompt: 'native'` presents a masked native field and keeps
 the password out of React state. Dismissing the prompt leaves a recoverable
 request that can be shown again:
 
@@ -381,22 +385,21 @@ URI for the host to validate and handle.
 The package is designed for local, read-only viewing, not as a complete
 sandbox for hostile files.
 
-- The package's own code has no downloader, uploader, analytics client or
-  cloud conversion path, and no network feature is enabled or reachable
-  through the viewer API. The engine libraries do contain network code that
-  the pinned configuration never starts; see
+- The viewer API provides no downloader, uploader, analytics or cloud
+  conversion. The engine libraries contain network code. Device network
+  capture is still pending. See
   [Cryptography, export questions and the iOS privacy manifest](docs/SECURITY.md#cryptography-export-questions-and-the-ios-privacy-manifest).
 - Remote source URLs are rejected and external document links are inert by
   default.
-- Source, hint, password, query, navigation, parser, allocation, and cache
-  inputs are bounded in JavaScript and native code.
+- JavaScript and native checks limit source size, metadata, passwords,
+  queries and navigation. Parser and cache coverage varies by renderer.
 - Android PDF work runs under an isolated UID. The Android Office worker is
   killable but shares the host UID and permissions; it is containment, not a
   permission sandbox.
 - iOS parser deadlines restore the UI but cannot forcibly preempt a native
   framework call that is already executing.
-- Temporary staged sources and regenerable caches are private, generation
-  owned, and removed on close or explicit cleanup.
+- The viewer uses app-private storage for staged sources and caches.
+  Closing the viewer triggers cleanup. A crash can interrupt it.
 - Macros, scripts, external document updates, and network hosts are disabled in
   the pinned engine configuration; physical hostile-content proof
   is still open.
@@ -410,9 +413,9 @@ or real password to a public issue.
 
 Rendering, parsing, search, page models, cell models, and slide models stay
 native. Large TXT and delimited files use disk-backed stores and bounded visible
-caches; PDF and presentation pages/thumbnails are lazy; memory-pressure events
-purge regenerable content. Resource budgets are configurable and enforced per
-load snapshot.
+caches. PDF and presentation pages and thumbnails load on demand.
+Memory-pressure handlers purge regenerable content. Each load captures the
+configured limits. A global ceiling for iOS tile memory remains unverified.
 
 The project maintains deterministic performance budgets and physical Android
 baseline evidence, but device-specific peak-memory, iOS performance, broad leak,
@@ -506,8 +509,9 @@ without one. Where the engine source can be downloaded is stated in
 works without signing in only once the repository is public. Still open:
 hostile-content and network-capture evidence, the physical accessibility,
 performance and leak matrices, and signed artifacts. The
-[release-readiness record](docs/RELEASE_READINESS.md) lists each check and
-what was still open when 1.0.0 was released.
+[historical release checklist](docs/RELEASE_READINESS.md) covers the earlier
+release candidate. See [known limitations](docs/KNOWN_LIMITATIONS.md) for
+the 1.0.0 phone checks.
 
 ## Community and support
 
