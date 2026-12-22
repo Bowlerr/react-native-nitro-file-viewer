@@ -165,11 +165,27 @@ NDK 27.1.12297006. Set `ANDROID_NDK_ROOT` to that NDK. Use the original
 Set `VIEWER_TGZ` to the tarball path and `FONT_ZIP` to
 `dependencies/Open_Sans.zip` from the extracted corresponding source.
 
+For iOS, use Xcode 27.2 with the 27.2 SDKs. Prepare the arm64 device and
+Simulator builds described in the [engine source record](third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
+through the 1.0.0 patch series. Keep the generated headers and unpacked
+build dependencies. Set `DEVICE_SOURCE` and `SIMULATOR_SOURCE` to the two
+`engine` directories and `DEVICE_BUILD` and `SIMULATOR_BUILD` to the
+respective directories containing `config_host` and `workdir`. For an
+in-tree build, the source and build directories are the same. Leave the
+1.0.1 patch unapplied. The rebuild script applies it to temporary copies.
+
 ```sh
 corepack yarn install --immutable
 corepack yarn verify
 work=$(mktemp -d)
-python3 scripts/stage-registry-runtimes.py "$VIEWER_TGZ" "$FONT_ZIP" "$work/stage"
+tar -xzf "$VIEWER_TGZ" -C "$work" package/native/ios/libreoffice
+python3 scripts/rebuild-ios-worksheet-runtime.py \
+  --device-source "$DEVICE_SOURCE" --device-build "$DEVICE_BUILD" \
+  --simulator-source "$SIMULATOR_SOURCE" --simulator-build "$SIMULATOR_BUILD" \
+  --framework "$work/package/native/ios/libreoffice/NitroFileViewerLibreOfficeRuntime.xcframework" \
+  --output "$work/ios-rebuild"
+python3 scripts/stage-registry-runtimes.py "$VIEWER_TGZ" "$FONT_ZIP" "$work/stage" \
+  --ios-rebuild "$work/ios-rebuild"
 npm pack --ignore-scripts --pack-destination "$work/stage"
 SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) \
   node scripts/generate-sbom.mjs --output "$work/stage/react-native-nitro-file-viewer-1.0.1.cdx.json"
@@ -177,9 +193,12 @@ SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) \
 
 The staging script verifies the 1.0.0 input, updates the four Android font
 records to match the shipped files, and creates a Maven AAR and a CocoaPods
-ZIP from the existing engines. It checks their digests against
+ZIP with both rebuilt iOS slices. It checks their digests against
 `third_party/libreoffice/runtime-artifacts.env`. The package version is 1.0.1.
-The original engine metadata inside the iOS ZIP still identifies 1.0.0.
+The rebuild must reproduce both original Calc objects for each platform
+and restore each original archive byte for byte in the reversal check.
+The ZIP includes the source patch in the bundle's notices. The old binding
+under `base-1.0.0/` and the input inventories are historical records.
 The npm package includes the exact podspec used for staging. Its ZIP
 URL is a proposed location for a future release. Staging never uploads
 files. Use the [1.0.1 Podfile declaration](README.md#installation) for

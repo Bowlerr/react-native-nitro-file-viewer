@@ -14,7 +14,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   resolve the Office runtimes through CocoaPods and Maven, with a separate
   Maven dependency for Android Pdfium. These packages are not published yet.
 - Use the same Nitro Modules and Nitrogen version (`0.37.1`) as the 1.0.0
-  archive. The viewer API and the engine binaries are unchanged.
+  archive. The viewer API and Android engine binaries are unchanged.
+- Allow explicit read-only navigation to hidden worksheets on iOS, including
+  returning to the original visible sheet. The iOS device and Simulator
+  libraries include the additional Calc patch in the source notice.
+- Restore the iOS viewport's rendered accessibility label when scrolling
+  interrupts the first tile notification and the visible content has painted.
 
 ## [1.0.0] - 2026-12-09
 
