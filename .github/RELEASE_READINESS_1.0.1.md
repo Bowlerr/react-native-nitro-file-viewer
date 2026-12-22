@@ -2,8 +2,8 @@
 
 **HOLD** — local testing only. This register covers the split package.
 The [historical register](../docs/RELEASE_READINESS.md) remains unchanged.
-All 36 unfinished items still require evidence. Three earlier passes
-also require new evidence or a decision for this distribution. A row
+All 36 unfinished items still require evidence. Two earlier passes
+also require new evidence for this distribution. A row
 marked PARTIAL identifies work done and the proof still required.
 Every row must pass before publication. A successful local build does
 not establish a device result, legal approval or permission to publish.
@@ -27,7 +27,7 @@ the actual ZIP contents and check source correspondence separately.
 
 | ID | Gate | State | Evidence and remaining work |
 | --- | --- | --- | --- |
-| DIST-01 | Distribution ADR | PARTIAL | [ADR 0004](../docs/adr/0004-default-libreoffice-runtime-distribution.md) describes the split package and local podspec. Confirm acceptance of the explicit Podfile declaration in place of Trunk publication. |
+| DIST-01 | Distribution ADR | PASS | The owner accepted the [1.0.1 distribution plan](../docs/adr/0004-default-libreoffice-runtime-distribution.md#101-candidate). iOS apps explicitly declare the bundled runtime podspec in their Podfile and run `pod install`. This requires no Trunk publication. Public installation checks remain under DIST-05. |
 | DIST-02 | Default Android install | PARTIAL | Clean npm and Yarn apps resolved both Android dependencies locally. Repeat from Maven Central with no repository override and exercise the app. |
 | DIST-03 | Four-ABI Android runtime | PASS | The pinned AAR contains the same 1.0.0 libraries for arm64-v8a, armeabi-v7a, x86 and x86_64. The staging replay and archive check verified all four ABIs. Runtime device coverage is tracked separately. |
 | DIST-04 | Android AAR and staged Maven repository | PARTIAL | Both Maven roots pass local integrity checks. Freeze current Central bundles, classifiers and checksums, obtain approvals, verify signatures and test public resolution. |
