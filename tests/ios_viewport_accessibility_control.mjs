@@ -82,6 +82,7 @@ for (const [source, text] of [
 }
 
 const tiledSymbols = [
+  '  private func revealIfVisibleContentPainted()',
   '  private func firstTileRendered()', '  func endTransitionCover()',
   '  private func finishVisibleContentReady()', '  private func markFirstTileRendered()',
   '  private func displayedSurfaceReplaced(', '  func restoreViewportAccessibilityLabel()',

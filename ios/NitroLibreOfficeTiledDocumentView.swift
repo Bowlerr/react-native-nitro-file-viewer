@@ -1093,8 +1093,15 @@ final class NitroLibreOfficeTiledDocumentView: UIScrollView, UIScrollViewDelegat
   }
 
   private func revealIfVisibleContentPainted() {
-    guard !revealScheduled, transitionCover != nil || !visibleContentReadyHandlers.isEmpty,
+    // A scroll or zoom can invalidate the first tile notification while its
+    // pixels remain on the live surface. Recover only from full coverage of
+    // the current viewport, keeping any transition cover in control of reveal.
+    let needsFirstTile = !displayedContentRendered && !renderedLabelPending && !renderingFailed
+    let needsReveal = transitionCover != nil || !visibleContentReadyHandlers.isEmpty
+    guard needsFirstTile || (needsReveal && !revealScheduled),
           visibleContentPainted() else { return }
+    if needsFirstTile { firstTileRendered() }
+    guard needsReveal, !revealScheduled else { return }
     revealScheduled = true
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
       guard let self else { return }
