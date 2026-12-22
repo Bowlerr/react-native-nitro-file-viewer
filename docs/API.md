@@ -161,9 +161,11 @@ the displayed worksheet name. Name matching prefers an exact match and then a
 case-insensitive match; unknown names and out-of-range indexes are rejected.
 The native XLS/XLSX/ODS viewer also exposes a horizontally virtualized tab
 strip populated with the same bounded worksheet-name metadata. Hidden sheets
-are omitted from that ordinary tab strip, but retain their original zero-based
-engine index and name: an explicit API call may navigate to one without
-renumbering the workbook.
+retain their original zero-based engine index and name and stay out of
+the tab strip. The 1.0.1 iOS runtime supports explicit navigation to
+them. Calc treats both `hidden` and `veryHidden` sheets as hidden.
+Sheet visibility does not restrict access to the data. Earlier runtimes
+and the Android engine may reject navigation to a hidden sheet.
 
 `search(query, scope?)` defaults to the whole `document` scope when `scope` is
 omitted. `goToWorksheet(indexOrName)` accepts the public numeric or string form

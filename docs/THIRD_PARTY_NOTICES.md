@@ -29,9 +29,10 @@ describes the engine patches and resource edits.
 For the 1.0.1 candidate the Android Office AAR carries the four engine
 notices in `assets/nitro-file-viewer/notices/`. The wrapper's Android assets
 carry the additional notices, including the NDK licence and source availability
-statement, in `assets/nitro-file-viewer/licenses/`. The iOS pod supplies the
-same resources bundle as the archive. The npm package includes the Nitro
-licence at the path listed below.
+statement, in `assets/nitro-file-viewer/licenses/`. The 1.0.1 iOS resource
+bundle adds `notices/ios-explicit-hidden-worksheet.patch` and a supplement
+to the source statement. Both iOS libraries use this additional Calc patch.
+The npm package includes the Nitro licence at the path listed below.
 
 Repository-only tooling has separate terms. The checkout includes the
 pinned Yarn CLI in `.yarn/releases/`, the Gradle wrapper JAR with its

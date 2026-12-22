@@ -8,6 +8,16 @@ patches and checksum manifests, use the repository or the
 [corresponding-source archive](../../docs/THIRD_PARTY_NOTICES.md).
 This document is not legal advice.
 
+For iOS 1.0.1, apply `ios-explicit-hidden-worksheet.patch` after the
+1.0.0 patches below. The runtime bundle includes this file in `notices/`.
+It changes only `sc/source/ui/unoobj/docuno.cxx` and
+`sc/source/ui/view/tabview3.cxx` in Calc. The repository's
+`scripts/rebuild-ios-worksheet-runtime.py` rebuilds both objects for
+device and Simulator and checks that restoring the original objects
+reproduces each base library exactly. The external 1.0.1 inventory
+and provenance identify the new libraries. The Android engines have
+no additional worksheet patch.
+
 All three engines use LibreOffice core 26.4.4.0 from Collabora Online
 commit [`4fc9205507bc015076ef729ea33bde5fefff8c22`](https://github.com/CollaboraOnline/online.mirror/commit/4fc9205507bc015076ef729ea33bde5fefff8c22).
 The [revision file](revision.env) records the Git remote, mirror and build
