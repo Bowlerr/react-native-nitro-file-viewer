@@ -460,7 +460,7 @@ async function measureTree(rootPath) {
   return { bytes, sha256: aggregate.digest('hex') };
 }
 
-async function measureArtifact(artifact, artifactRoot) {
+export async function measureArtifact(artifact, artifactRoot) {
   const resolvedRoot = resolve(artifactRoot);
   const artifactPath = resolve(resolvedRoot, artifact.path);
   const relativePath = relative(resolvedRoot, artifactPath);
