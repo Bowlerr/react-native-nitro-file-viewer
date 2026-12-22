@@ -134,18 +134,18 @@ Keep clean, separate revision/patch/NDK/ABI work trees. On macOS use `build-andr
 
 Merge only verified clean partials for all four release ABIs with `merge-android-runtimes.sh`; reject duplicate/mixed ABIs, headers/assets/notices, source/patch/NDK identities, links and special files. Package with `package-android-runtime-aar.sh`, then verify staged checksums, exact-file/source-link SBOMs, provenance, notices, Prefab/resources and reproducibility. The final native package must select exactly one app-owned `libc++_shared.so`, not collide transitive AAR copies.
 
-Build/assemble iOS on macOS with `build-ios-engine.sh` and `assemble-ios-runtime.sh`; package verified device and any separately verified real arm64 Simulator inputs with `package-ios-runtime-xcframework.sh`. Its x86_64 unavailable stub is not an Office engine. Matching slices must share source/patch identities. Assembly retains the generated static registry and relocatable archive list, exact resources/headers/notices, and direct-static NSS/SEED linkage while excluding the incompatible dynamic `libfreebl` facade. Changed layout fails verification. Default DWARF stripping retains code/global symbols; `NITRO_FILE_VIEWER_KEEP_ENGINE_DEBUG_SYMBOLS=1` is the separate symbolication-build option.
+For 1.0.1 use the repository's `scripts/rebuild-ios-worksheet-runtime.py` and `scripts/stage-registry-runtimes.py`. Both the device and Simulator slices are real arm64 engines. The older `package-ios-runtime-xcframework.sh` recipe includes an unavailable x86_64 stub and targets a different layout.
 
 ### Verify the final application
 
-Runtime validation is necessary but does not prove a final app's ABI/resource behavior. From the matching repository/support tools, verify iOS loaded slices, static COKit/bridge and system symbols, complete resource/notice bytes and absence of loose/dynamic engine inputs. Debug verification must inspect the actually referenced `<CFBundleExecutable>.debug.dylib` and reject unsafe or mismatched images.
+Verify the 1.0.1 stage with `scripts/verify-registry-runtimes.py` in the repository. Then check the linked app's architecture, static COKit, bridge and system symbols, resource and notice bytes and absence of loose or dynamic engine inputs. For Debug, inspect the referenced `<CFBundleExecutable>.debug.dylib` and reject mismatched images.
 
 ```sh
 scripts/libreoffice/verify-ios-release-app.sh \
   /absolute/verified-runtime-or-binary-pod /absolute/built.app device
 ```
 
-Use the release's matching Simulator verifier expectation for a Simulator build; inspect whether the actual slice is real or an unavailable stub. Never turn a stub check into rendering evidence.
+The legacy app check above expects a different Simulator layout and checks fewer device symbols with the arm64-only metadata. For 1.0.1 also verify the document-loading and protected-input entry points in the linked app, using the symbol list in that script. A Simulator stub cannot establish rendering coverage.
 
 On Android, run `verify-android-runtime.sh` and `verify-assembled-android-runtime.sh` for the built/assembled runtime, then check every final shared library's alignment and the final APK/AAB's selected C++ runtime. The bridge inherits the consumer root `ndkVersion` (supported fallback `27.1.12297006`), avoiding ambient producer changes. One STL alone is not ABI compatibility. The final APK/AAB command below requires the matching **full source checkout**: `scripts/android/verify-final-cxx-runtime-compatibility.mjs` is excluded from npm and is not in the build-support ZIP. Archiving these complete guides does not deliver every QA tool.
 
