@@ -1,9 +1,9 @@
 # 1.0.1 registry candidate
 
-**HOLD** — the split package has local build evidence and hosted core CI.
+**HOLD** — three groups failed in the [iPhone fixture run](#iphone-fixture-runs).
 The [historical register](../docs/RELEASE_READINESS.md) remains unchanged.
-Five of 42 checks pass. The remaining 37 include 32 partial results and
-five open checks. A row marked PARTIAL identifies work done and the proof
+Five of 42 checks pass. The remaining 37 include 33 partial results and
+four open checks. A row marked PARTIAL identifies work done and the proof
 still required.
 Every row must pass before publication. A successful local build does
 not establish a device result, legal approval or permission to publish.
@@ -38,11 +38,11 @@ the actual ZIP contents and check source correspondence separately.
 | DIST-09 | Offline cached native builds | PARTIAL | Gradle ran offline and Xcode used locally installed pods with automatic package resolution disabled. Demonstrate repeatable clean builds with the host fully disconnected for each required combination. |
 | API-01 | Public TypeScript API freeze | PASS | The current TypeScript API contract tests and four compiled examples pass. The public wrapper and native bindings are unchanged. |
 | COR-01 | Android exact RC fixture matrix | PARTIAL | The 40 fixtures pass integrity checks. Run the full Android device suite on this exact package and retain first attempts, retries and device logs. |
-| COR-02 | iOS exact RC fixture matrix | OPEN | The historical iPhone result belongs to another package. Bind all 11 groups and 40 fixtures to the current app and device. |
+| COR-02 | iOS exact RC fixture matrix | PARTIAL | The [iPhone 12 run](#iphone-fixture-runs) failed on hidden worksheet navigation, encrypted Writer input and ODT rendering. Require all 11 groups, 40 completed fixtures and the integrity checks to pass in a single full run on the final candidate. |
 | COR-03 | DOC/DOCX cross-platform gate | PARTIAL | Compare DOC and DOCX fidelity on the same fixtures in current iOS and Android builds. Earlier results provide context only. |
 | COR-04 | Full encrypted-format matrix | PARTIAL | The [six external PPT and PPS cases](#legacy-presentation-checks) passed twice in the standalone host test. Run the renderer and both physical device matrices, including failure handling and decrypted limits. |
 | COR-05 | Decrypted-inner structural limits | PARTIAL | All 28 host checks in the [decrypted Office limits suite](../tests/decrypted_office_limits.test.mjs) passed with the local engine sources. Resolve counts unavailable to the integration and confirm behavior on both platforms. |
-| COR-06 | Source immutability | PARTIAL | The 40-file manifest passed and all six external presentation inputs retained their original hashes across both host runs. Compare source bytes and stores before and after device use, recovery and cancellation. |
+| COR-06 | Source immutability | PARTIAL | All 40 files copied back from the iPhone matched the manifest after each full run and the focused recovery. All six external presentation inputs retained their original hashes across both host runs. Complete the before and after comparisons of device files and stores, including cancellation and Android coverage. |
 | SEC-01 | Active content remains inert | PARTIAL | Existing loader and preflight tests cover active content. Complete the physical inert-content review for the current engines. |
 | SEC-02 | Zero runtime network traffic | PARTIAL | Earlier Android observations covered a subset of traffic. Collect independent device-wide evidence across formats and platforms. |
 | SEC-03 | Android Office containment | PARTIAL | Review [the shared-UID worker boundary](../docs/ANDROID_OFFICE_CONTAINMENT_ASSESSMENT.md). Obtain explicit residual-risk acceptance or implement stronger isolation in a separate change. |
@@ -69,6 +69,35 @@ the actual ZIP contents and check source correspondence separately.
 | RC-01 | Exact `1.0.1` artifacts | PARTIAL | The identities above bind the local tarball and native pins. Complete the source, release evidence, signed tag, signed packages and external receipts for the same bytes. |
 | RC-02 | Size ceilings | PARTIAL | Rebuilt both 0.87 clients and measured nine retained artifacts per client. The [size proposals](../scripts/repository/release/README.md#preparing-the-101-measurements) allow zero growth and await review. Bind final measurements to the release evidence and obtain detached owner approval. |
 | RC-03 | Publication commands and release report | PARTIAL | The `npm-release` environment restricts deployments to `main` and requires owner approval with administrator bypass disabled. The public certificate and fingerprint match the local export. Confirm independent review, registry permissions, Central capacity and the first npm publication method. Complete the report and approvals before dispatch. |
+
+## iPhone fixture runs
+
+On 22 December 2026 a development-signed React Native 0.87 Release app
+ran on an iPhone 12 with the npm tarball above and a local runtime mirror.
+The first full run completed 37 of 40 fixtures. The Unicode PPSX input
+check failed and the test stopped before Unicode ODP. Both passed in a
+separate recovery run. The hidden workbook test looked for a button
+where the worksheet strip exposed a collection view cell.
+
+The full rerun at `190c8fa` passed eight of 11 groups with no skips.
+The completion check recorded 35 of 40 fixtures. All 350 installed
+package files matched the tarball before and after the test.
+
+The [corrected test](../example/ios/NitroFileViewerExampleUITests/OfficeDocumentRenderingUITests.swift#L681)
+found the single visible Summary tab and verified cell A1.
+After the app called `goToWorksheet(1)` the viewer reported
+`RENDERING_FAILED`. The test stopped before verifying Data 2026 or
+returning to Summary. The [API](../docs/API.md#L159) allows explicit
+navigation to a hidden worksheet. The failure needs investigation.
+
+The encrypted Writer group stopped on Unicode DOCX. After the app returned
+to the foreground the secure field's masked length differed from the
+expected length. The test stopped before submitting the retry and did
+not reach Unicode ODT. This result does not establish a decryption failure.
+
+The unencrypted Writer group timed out waiting 90 seconds for the ODT
+viewport. RTF did not run. Both Writer groups passed in the first full
+run. Keep each run's results separate.
 
 ## Legacy presentation checks
 
@@ -97,7 +126,7 @@ Rendering, slide fidelity and mobile behavior remain unverified for these cases.
 ## Hosted and local test coverage
 
 GitHub tested merge commit `7d6e803bb7c6b4b05a1162ecef1acfc09db6fd51`
-for [draft PR 1](https://github.com/Bowlerr/react-native-nitro-file-viewer/pull/1).
+for [PR 1](https://github.com/Bowlerr/react-native-nitro-file-viewer/pull/1).
 Its file tree matched the CI-01 commit. Hosted unit tests reported 1,515 passes,
 five skips and no failures. The four affected suites were rerun locally
 with the cached JSON dependency, patched engine sources, iOS verifier
@@ -106,11 +135,12 @@ using Node 24.22.3 and `--experimental-vm-modules`. The supplied index
 enables multiple cases in place of one skipped test. The local count
 overlaps the hosted total.
 
-Across 127 unit test files, 1,527 cases passed locally in batches. The
-local GPG agent failed to start in the iOS signing test. The two other
-tests requiring a disposable agent were excluded from the local rerun.
-All three passed in run 6. These tests use temporary keys and provide
-no release signatures.
+At `190c8fa`, 1,530 cases passed locally across 127 files in batches
+and isolated reruns. The first unit command stopped on a timeout.
+Two timing failures passed in isolation at their original limits.
+Tests requiring additional local inputs or a disposable signing agent
+also passed separately. These tests provide no release signatures.
+Type checking, lint, all four README examples and the package check passed.
 
 ## Android inventory comparison
 
