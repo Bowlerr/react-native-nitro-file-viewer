@@ -174,11 +174,16 @@ test('hidden worksheet completion follows the two bodies and same-app return', (
     'completion must be the last action'
   );
   const ordered = [
+    'let worksheetTabs = app.collectionViews["Worksheets"].cells',
+    'let summaryTab = worksheetTabs["Summary, worksheet 1 of 1"]',
+    'XCTAssertTrue(summaryTab.waitForExistence(timeout: 15))',
+    'XCTAssertEqual(worksheetTabs.count, 1)',
     'try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-first")',
     'try navigate("worksheet-second-button", to: "Data 2026", direction: .left)',
     'try verifyBody("Date", visit: "data-hidden")',
     'try navigate("worksheet-first-button", to: "Summary", direction: .right)',
     'try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-return")',
+    'XCTAssertTrue(summaryTab.isSelected)',
   ];
   let tail = flow.slice(0, completed.index);
   for (const step of ordered) {

@@ -687,7 +687,8 @@ class OfficeFormatMatrixUITests: XCTestCase {
 
     let toolbar = app.scrollViews["viewer-toolbar"]
     let viewport = element(label: "Rendered document viewport", in: app)
-    let summaryTab = app.buttons["Summary, worksheet 1 of 1"]
+    let worksheetTabs = app.collectionViews["Worksheets"].cells
+    let summaryTab = worksheetTabs["Summary, worksheet 1 of 1"]
     let renderFailure = app.staticTexts.matching(
       NSPredicate(format: "label BEGINSWITH %@", "RENDERING_FAILED:")
     ).firstMatch
@@ -725,7 +726,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     func verifyBody(_ value: String, visit: String) throws {
       try requireLiveViewport()
       XCTAssertTrue(summaryTab.waitForExistence(timeout: 15))
-      XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", worksheet ")).count, 1)
+      XCTAssertEqual(worksheetTabs.count, 1)
       try tap("cell-a1-button", direction: .left)
       try requireStatus("A1: \(value)")
       // Cell readback and navigation are functional evidence. Keep the actual
@@ -741,7 +742,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     try verifyBody("Date", visit: "data-hidden")
     try navigate("worksheet-first-button", to: "Summary", direction: .right)
     try verifyBody("Nitro File Viewer spreadsheet fixture", visit: "summary-return")
-    XCTAssertEqual(summaryTab.value as? String, "Selected")
+    XCTAssertTrue(summaryTab.isSelected)
     markFixtureCompleted("spreadsheet-hidden.xlsx")
   }
 
