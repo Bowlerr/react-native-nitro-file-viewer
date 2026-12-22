@@ -13,10 +13,12 @@ resolves the Office and Pdfium AARs through Maven Central. Since
 [CocoaPods Trunk became read-only](https://blog.cocoapods.org/Future-of-Xcodeproj/),
 the npm package carries the runtime podspec. The [Podfile declaration](../../README.md#installation)
 selects that local spec. CocoaPods checks the pinned archive digest.
-The ZIP contains real arm64 device and Simulator slices from 1.0.0.
-There is no Intel Simulator slice. The inventory and provenance for this
-ZIP are separate files. The older integration details below describe the
-original release candidate.
+The ZIP contains arm64 device and Simulator libraries based on 1.0.0.
+Each includes two rebuilt Calc objects for explicit navigation to hidden
+worksheets. The [source record](../../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
+identifies the additional iOS patch. There is no Intel Simulator slice.
+The inventory and provenance for this ZIP are separate files. The older
+integration details below describe the original release candidate.
 
 ## Context
 
