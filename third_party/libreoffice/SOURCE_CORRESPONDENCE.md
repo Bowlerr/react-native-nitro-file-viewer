@@ -257,7 +257,7 @@ as one archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`. It holds
 the same pristine engine archive and the dependency archives of the
 components that ship, without Liberation Sans Narrow, CppUnit and (since
 6 December 2026) Linux Libertine G; every
-patch and manifest in this directory, including `0018`, `0019` and
+patch and manifest for 1.0.0, including `0018`, `0019` and
 `nfv-presentation-query-source-projection.patch`; the 14 complete Simulator
 files and `ios-simulator-modified-files.patch`; the build scripts; the
 notices; and a `SHA256SUMS` file covering every other file. Since
@@ -266,7 +266,8 @@ would otherwise download itself: the source archive of the ANTLR 4 C++
 runtime, which is compiled into the engine, the ICU data archive, the
 language subtag registry, the prebuilt OpenSymbol font file, glm and meson.
 `BUILDING.md` in the set lists them with their checksums. The set is not
-recorded in `native/manifest.json`.
+recorded in `native/manifest.json`. The iOS 1.0.1 worksheet patch described
+above is supplied separately in the runtime bundle.
 
 `sourceBindings.availability` in `native/manifest.json` describes the older
 sealed set and asserts no hosted or public location. The download location
