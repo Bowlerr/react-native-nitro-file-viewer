@@ -8,12 +8,33 @@ private func enterPassword(
   file: StaticString,
   line: UInt
 ) {
-  field.tap()
   guard password.unicodeScalars.contains(where: { $0.value >= 0x80 }) else {
+    field.tap()
     field.typeText(password)
     return
   }
 
+  func waitForSecureLength(_ expected: Int) -> Bool {
+    let ready = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        guard app.state == .runningForeground, field.exists, field.isHittable else {
+          return false
+        }
+        guard let value = field.value else { return expected == 0 }
+        return (value as? String)?.count == expected
+      },
+      object: nil
+    )
+    return XCTWaiter.wait(for: [ready], timeout: 5) == .completed
+  }
+
+  // The rejection message can appear before the new field is ready for input.
+  guard waitForSecureLength(0) else {
+    XCUIDevice.shared.press(.home)
+    XCTFail("The retry field did not become ready and empty.", file: file, line: line)
+    return
+  }
+  field.tap()
   field.press(forDuration: 1.0)
   let paste = app.menuItems["Paste"]
   XCTAssertTrue(
@@ -44,6 +65,9 @@ private func enterPassword(
     allowPaste.tap()
   }
 
+  // Backgrounding clears the seeded pasteboard. Let the single paste finish
+  // first and keep the cleanup step even when the input never settles.
+  let pasteCompleted = waitForSecureLength(password.utf16.count)
   XCUIDevice.shared.press(.home)
   let backgrounded = XCTNSPredicateExpectation(
     predicate: NSPredicate { _, _ in
@@ -60,8 +84,20 @@ private func enterPassword(
   )
   app.activate()
   XCTAssertTrue(
+    pasteCompleted,
+    "The secure field did not reach the expected length before backgrounding.",
+    file: file,
+    line: line
+  )
+  XCTAssertTrue(
     field.waitForExistence(timeout: 5),
     "The secure password field did not survive E2E pasteboard clearing.",
+    file: file,
+    line: line
+  )
+  XCTAssertTrue(
+    waitForSecureLength(password.utf16.count),
+    "The secure field did not reach the expected length after activation.",
     file: file,
     line: line
   )

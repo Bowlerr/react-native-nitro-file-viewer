@@ -271,6 +271,53 @@ test('the XCTest adapter retains one focus, mismatch evidence, and a throwing fa
   assert.match(adapter, /throw FixtureURIEntryFailure\.mismatch/u);
 });
 
+test('Unicode secure entry waits for one paste across background cleanup', () => {
+  const entry = declaration(
+    uiTestSource,
+    /private func enterPassword\s*\(/u,
+    'secure input adapter'
+  );
+  const wait = declaration(
+    entry,
+    /func waitForSecureLength\s*\(/u,
+    'secure input wait'
+  );
+  assert.match(wait, /app\.state == \.runningForeground, field\.exists, field\.isHittable/u);
+  assert.match(wait, /guard let value = field\.value else \{ return expected == 0 \}/u);
+  assert.match(wait, /\(value as\? String\)\?\.count == expected/u);
+  assert.match(wait, /XCTWaiter\.wait\(for: \[ready\], timeout: 5\) == \.completed/u);
+
+  let remaining = entry;
+  for (const step of [
+    'field.typeText(password)',
+    'guard waitForSecureLength(0) else',
+    'XCUIDevice.shared.press(.home)',
+    'XCTFail(',
+    'return',
+    'field.tap()',
+    'field.press(forDuration: 1.0)',
+    'let pasteFrame = paste.frame',
+    '.withOffset(CGVector(dx: pasteFrame.midX, dy: pasteFrame.midY))',
+    '.tap()',
+    'allowPaste.tap()',
+    'let pasteCompleted = waitForSecureLength(password.utf16.count)',
+    'XCUIDevice.shared.press(.home)',
+    'app.state != .runningForeground',
+    'app.activate()',
+    'XCTAssertTrue(\n    pasteCompleted,',
+    'field.waitForExistence(timeout: 5)',
+    'XCTAssertTrue(\n    waitForSecureLength(password.utf16.count),',
+    'XCTAssertEqual(\n    (field.value as? String)?.count,\n    password.utf16.count,',
+  ]) {
+    const offset = remaining.indexOf(step);
+    assert.notEqual(offset, -1, `missing or misplaced secure input step: ${step}`);
+    remaining = remaining.slice(offset + step.length);
+  }
+  assert.equal([...entry.matchAll(/field\.press\(/gu)].length, 1);
+  assert.equal([...entry.matchAll(/\.withOffset\(/gu)].length, 1);
+  assert.doesNotMatch(entry, /\.delete\b|\.doubleTap\(|\.typeText\(String|UIPasteboard/u);
+});
+
 test('the focused Unicode presentation class stays limited to PPSX and ODP', () => {
   const focusedClass = declaration(
     uiTestSource,
