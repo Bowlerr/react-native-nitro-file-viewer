@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Stage 1.0.1 registry inputs offline from the released, hash-pinned 1.0.0 package."""
+"""Stage the 1.0.1 runtimes offline from the pinned 1.0.0 package and rebuilt iOS slices."""
 
 import argparse
 import hashlib
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tarfile
@@ -12,9 +13,10 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
+REGISTRY = runpy.run_path(str(Path(__file__).with_name("verify-registry-runtimes.py")))
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.0.1"
-RELEASE_SHA256 = "e924436faa7b81ab7564224f6d46ff0f32d4d2ce67e1cde0484ca9c20771a2fa"
+RELEASE_SHA256 = REGISTRY["RELEASE_SHA256"]
 POD = "NitroFileViewerLibreOfficeRuntime"
 AAR = "nitro-file-viewer-libreoffice-runtime"
 
@@ -120,27 +122,80 @@ def stage_android(native, font_source, output):
     }
 
 
-def stage_ios(native, output):
+def stage_ios(native: Path, output: Path, ios_rebuild: Path):
     runtime = native / "ios/libreoffice"
+    files = {}
+    for file in runtime.rglob("*"):
+        if file.is_symlink() or not (file.is_dir() or file.is_file()):
+            raise ValueError("Unexpected iOS base file type")
+        if file.is_file():
+            files[file.relative_to(runtime).as_posix()] = file
+    hashes = {name: sha(file) for name, file in files.items()}
+    REGISTRY["verify_ios_base"](hashes)
+
+    patch = REGISTRY["IOS_PATCH"]
+    patch_data = (ROOT / patch).read_bytes()
+    if not patch_data.strip():
+        raise ValueError("Empty iOS worksheet patch")
+    patch_hash = hashlib.sha256(patch_data).hexdigest()
+    metadata = files["engine-metadata.env"].read_bytes()
+    metadata = metadata.replace(b"RUNTIME_VERSION=1.0.0\n", b"RUNTIME_VERSION=1.0.1\n")
+    original = {key: value for key, (_, value) in REGISTRY["IOS_BASE_LIBRARIES"].items()}
+    rebuilt = {}
+    for identifier, (key, old) in REGISTRY["IOS_BASE_LIBRARIES"].items():
+        path = f"{identifier}/lib{POD}.a"
+        member = f"{POD}.xcframework/{path}"
+        if hashes[member] != old:
+            raise ValueError(f"Unexpected original {identifier} library")
+        replacement = ios_rebuild / path
+        if (ios_rebuild.is_symlink() or replacement.parent.is_symlink() or replacement.is_symlink()
+                or not replacement.is_file()):
+            raise ValueError(f"Expected a regular rebuilt {identifier} library")
+        with replacement.open("rb") as stream:
+            if stream.read(8) != b"!<arch>\n" or replacement.stat().st_size <= 8:
+                raise ValueError(f"Invalid rebuilt {identifier} archive")
+        new = sha(replacement)
+        if new in original.values() or new in rebuilt.values():
+            raise ValueError(f"Expected a distinct rebuilt {identifier} library")
+        rebuilt[identifier] = hashes[member] = new
+        files[member] = replacement
+        metadata = metadata.replace(f"{key}_LIBRARY_SHA256={old}\n".encode(),
+                                    f"{key}_LIBRARY_SHA256={new}\n".encode())
+    metadata += f"IOS_WORKSHEET_PATCH_SHA256={patch_hash}\n".encode()
+    info = REGISTRY["IOS_BUNDLE"] + "Info.plist"
+    notice = REGISTRY["IOS_NOTICE"]
+    edits = {
+        "engine-metadata.env": metadata,
+        info: files[info].read_bytes().replace(b"<string>1.0.0</string>", b"<string>1.0.1</string>"),
+        notice: files[notice].read_bytes() + REGISTRY["IOS_NOTE"],
+        REGISTRY["IOS_SUPPLEMENT"]: patch_data,
+    }
+    hashes.update({name: hashlib.sha256(data).hexdigest() for name, data in edits.items()})
+    # This binding describes the original 1.0.0 slices, not the rebuilt pair.
+    binding = REGISTRY["IOS_BASE_BINDING"]
+    files[binding] = files.pop("runtime-binding.json")
+    hashes[binding] = hashes.pop("runtime-binding.json")
+
     ios = output / "ios"
     ios.mkdir()
     name = f"{POD}-{VERSION}"
     archive = ios / f"{name}.zip"
-    # Preserve both arm64 slices and all shipped resources. Leave the original
-    # engine metadata and historical input inventories inside the archive.
+    # Preserve original modes, resources and historical input inventories.
+    # Build the ZIP directly so the extracted v1.0.0 tree stays unchanged.
     components = []
     with zipfile.ZipFile(archive, "x") as target:
-        for file in sorted(runtime.rglob("*")):
-            if file.is_dir():
-                continue
-            relative = file.relative_to(runtime).as_posix()
+        for relative in sorted(hashes):
             entry = zipfile.ZipInfo(relative, (2020, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
-            entry.external_attr = file.stat().st_mode << 16
-            with file.open("rb") as source, target.open(entry, "w") as dest:
-                shutil.copyfileobj(source, dest)
+            original_path = runtime / ("runtime-binding.json" if relative == binding else relative)
+            entry.external_attr = (original_path.stat().st_mode if relative in files else 0o100644) << 16
+            if relative in edits:
+                target.writestr(entry, edits[relative])
+            else:
+                with files[relative].open("rb") as source, target.open(entry, "w") as dest:
+                    shutil.copyfileobj(source, dest)
             components.append({"type": "file", "name": relative,
-                               "hashes": [{"alg": "SHA-256", "content": sha(file)}]})
+                               "hashes": [{"alg": "SHA-256", "content": hashes[relative]}]})
 
     with zipfile.ZipFile(archive) as packed:
         if packed.testzip() is not None:
@@ -157,8 +212,11 @@ def stage_ios(native, output):
     write_json(provenance, {
         "pod": POD, "version": VERSION, "archiveSha256": digest,
         "archiveSizeBytes": archive.stat().st_size, "runtimeSbomSha256": sha(sbom),
-        "sourcePackageSha256": RELEASE_SHA256, "engineVersion": "1.0.0",
+        "sourcePackageSha256": RELEASE_SHA256, "engineVersion": VERSION,
         "sourceDirectory": "package/native/ios/libreoffice",
+        "baseEngineVersion": "1.0.0", "baseCorrespondingSourceSha256": REGISTRY["SOURCE_SHA256"],
+        "baseLibrarySha256": original, "librarySha256": rebuilt,
+        "worksheetPatch": patch.as_posix(), "worksheetPatchSha256": patch_hash,
     })
     podspec = ios / f"{POD}.podspec"
     shutil.copyfile(ROOT / "third_party/libreoffice" / podspec.name, podspec)
@@ -173,6 +231,8 @@ def main():
     parser.add_argument("release", type=Path)
     parser.add_argument("font_source", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--ios-rebuild", required=True, type=Path,
+                        help="Directory containing the rebuilt ios-arm64 and ios-arm64-simulator libraries")
     args = parser.parse_args()
     if json.loads((ROOT / "package.json").read_bytes())["version"] != VERSION:
         raise ValueError("This staging recipe is specific to the 1.0.1 candidate")
@@ -193,7 +253,7 @@ def main():
                    env={**os.environ, "NFV_EXPECTED_PDFIUM_AAR_SHA256":
                         "24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625"})
     android = stage_android(native, args.font_source, output)
-    ios = stage_ios(native, output)
+    ios = stage_ios(native, output, args.ios_rebuild)
     pins = {"RUNTIME_VERSION": VERSION, **ios, **android}
     (output / "runtime-artifacts.env").write_text("".join(f"{k}={v}\n" for k, v in pins.items()))
     expected = (ROOT / "third_party/libreoffice/runtime-artifacts.env").read_text()

@@ -1,10 +1,13 @@
 """Offline checks for notice text and source mappings, using synthetic data only."""
 
 import hashlib
+import io
 import runpy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
 
 check = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-split-notices.py"))
 
@@ -46,6 +49,27 @@ class SplitNoticesTest(unittest.TestCase):
             archive.write_bytes(b"unverified")
             with self.assertRaisesRegex(ValueError, "published 1.0.0"):
                 check["source_inventory"](archive)
+
+    def test_ios_supplement_preserves_the_original_offer_and_supplies_the_exact_patch(self):
+        verify = check["check_ios_source"]
+        registry = check["REGISTRY"]
+        with tempfile.TemporaryDirectory() as temp, patch.dict(verify.__globals__, ROOT=Path(temp)):
+            notice = Path(temp) / "third_party/notices/SOURCE-AVAILABILITY.txt"
+            supplement = Path(temp) / registry["IOS_PATCH"]
+            for path in (notice, supplement):
+                path.parent.mkdir(parents=True)
+                path.write_text("fixture " + path.name)
+            statement = notice.read_bytes() + registry["IOS_NOTE"]
+            source = supplement.read_bytes()
+            for text, data in [(statement, source), (notice.read_bytes(), source), (statement, source + b"edit")]:
+                with ZipFile(io.BytesIO(), "w") as ios:
+                    ios.writestr(registry["IOS_NOTICE"], text)
+                    ios.writestr(registry["IOS_SUPPLEMENT"], data)
+                    if (text, data) == (statement, source):
+                        verify(ios)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "changed notice"):
+                            verify(ios)
 
     def test_font_and_archive_hashes_must_match(self):
         verify = check["check_links"]

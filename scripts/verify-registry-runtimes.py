@@ -13,6 +13,25 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.0.1"
 ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 NOTICES = ["LibreOffice-" + name for name in ("COPYING.txt", "LICENSE.txt", "LICENSE.html", "NOTICE.txt")]
+RELEASE_SHA256 = "e924436faa7b81ab7564224f6d46ff0f32d4d2ce67e1cde0484ca9c20771a2fa"
+SOURCE_SHA256 = "76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48"
+IOS_BASE_LIBRARIES = {
+    "ios-arm64": ("DEVICE", "ff6aad3711260ed1d690ca4e91f6d0b5b0ffb381bc4fa7a6d08cff0cecff386c"),
+    "ios-arm64-simulator": ("SIMULATOR", "ca0e6a739d286e4fea5d061829c77915a0867fac34e0317b587428e006bb8661"),
+}
+# SHA-256 of the sorted checksum ledger for all 2,248 v1.0.0 iOS files.
+IOS_BASE_LEDGER_SHA256 = "0b9cf4ed54f34e0e0a40026a69e0cb0fb580e00535266d1bf3212382ae5f4bf6"
+IOS_BUNDLE = "NitroFileViewerLibreOfficeResources.bundle/"
+IOS_BASE_BINDING = "base-1.0.0/runtime-binding.json"
+IOS_NOTICE = IOS_BUNDLE + "notices/SOURCE-AVAILABILITY.txt"
+IOS_PATCH = Path("third_party/libreoffice/patches/ios-explicit-hidden-worksheet.patch")
+IOS_SUPPLEMENT = IOS_BUNDLE + "notices/" + IOS_PATCH.name
+IOS_NOTE = (
+    "\niOS 1.0.1 source supplement\n\n"
+    f"Apply {IOS_PATCH.name} from this directory to the\n"
+    "1.0.0 engine source referenced above. It supplies the only engine source\n"
+    "change for the iOS 1.0.1 device and Simulator libraries.\n"
+).encode()
 
 
 def require(condition, message):
@@ -64,6 +83,12 @@ def verify_members(archive, expected, members):
             require(sha(stream) == digest, f"Archive member checksum mismatch: {name}")
 
 
+def verify_ios_base(members):
+    ledger = "".join(f"{members[name]}  {name}\n" for name in sorted(members))
+    require(hashlib.sha256(ledger.encode()).hexdigest() == IOS_BASE_LEDGER_SHA256,
+            "Expected the original v1.0.0 iOS file inventory")
+
+
 def verify_ios(directory, pod, pins, files):
     name = f"{pod}-{VERSION}"
     archive = directory / f"{name}.zip"
@@ -77,9 +102,16 @@ def verify_ios(directory, pod, pins, files):
 
     digest = files[archive]
     evidence = json.loads(provenance.read_bytes())
-    require(evidence["pod"] == pod and evidence["version"] == VERSION and
+    patch = (ROOT / IOS_PATCH).read_bytes()
+    patch_hash = hashlib.sha256(patch).hexdigest()
+    require(patch.strip() and evidence["pod"] == pod and evidence["version"] == VERSION and
             evidence["archiveSha256"] == digest and evidence["archiveSizeBytes"] == archive.stat().st_size and
-            evidence["runtimeSbomSha256"] == files[sbom] and evidence["engineVersion"] == "1.0.0",
+            evidence["runtimeSbomSha256"] == files[sbom] and evidence["engineVersion"] == VERSION and
+            evidence["baseEngineVersion"] == "1.0.0" and evidence["sourcePackageSha256"] == RELEASE_SHA256 and
+            evidence["sourceDirectory"] == "package/native/ios/libreoffice" and
+            evidence["baseCorrespondingSourceSha256"] == SOURCE_SHA256 and
+            evidence["worksheetPatch"] == IOS_PATCH.as_posix() and evidence["worksheetPatchSha256"] == patch_hash and
+            evidence["baseLibrarySha256"] == {key: value for key, (_, value) in IOS_BASE_LIBRARIES.items()},
             "iOS provenance mismatch")
     spec_text = spec.read_text()
     for field in (f"s.name = '{pod}'", f"s.version = '{VERSION}'", f":sha256 => '{digest}'",
@@ -94,18 +126,51 @@ def verify_ios(directory, pod, pins, files):
     require(len(expected) == len(bom["components"]), "Duplicate iOS SBOM file")
     with ZipFile(archive) as z:
         verify_members(z, expected, z.namelist())
-        meta = env(z.read("engine-metadata.env").decode())
-        require(meta["RUNTIME_VERSION"] == evidence["engineVersion"] and meta["SIMULATOR_SUPPORT"] == "arm64-real",
+        metadata = z.read("engine-metadata.env")
+        meta = env(metadata.decode())
+        require(meta["RUNTIME_VERSION"] == evidence["engineVersion"] and meta["SIMULATOR_SUPPORT"] == "arm64-real"
+                and meta["IOS_WORKSHEET_PATCH_SHA256"] == patch_hash,
                 "iOS engine metadata mismatch")
+        # Undo only the documented substitutions and compare every remaining
+        # byte and path with the original release ledger.
+        base = expected.copy()
+        require("runtime-binding.json" not in base and IOS_BASE_BINDING in base,
+                "The v1.0.0 runtime binding must be identified as historical")
+        base["runtime-binding.json"] = base.pop(IOS_BASE_BINDING)
+        require(base.pop(IOS_SUPPLEMENT) == patch_hash, "Incorrect iOS source supplement")
+        statement = (ROOT / "third_party/notices/SOURCE-AVAILABILITY.txt").read_bytes()
+        require(z.read(IOS_NOTICE) == statement + IOS_NOTE, "Incorrect iOS source statement")
+        base[IOS_NOTICE] = hashlib.sha256(statement).hexdigest()
+        info = IOS_BUNDLE + "Info.plist"
+        bundle = z.read(info)
+        fields = plistlib.loads(bundle)
+        require(fields["CFBundleVersion"] == fields["CFBundleShortVersionString"] == VERSION,
+                "Incorrect iOS resource bundle version")
+        base[info] = hashlib.sha256(bundle.replace(b"<string>1.0.1</string>", b"<string>1.0.0</string>")).hexdigest()
+        metadata = metadata.removesuffix(f"IOS_WORKSHEET_PATCH_SHA256={patch_hash}\n".encode())
+        metadata = metadata.replace(b"RUNTIME_VERSION=1.0.1\n", b"RUNTIME_VERSION=1.0.0\n")
         framework = f"{pod}.xcframework"
         slices = plistlib.loads(z.read(f"{framework}/Info.plist"))["AvailableLibraries"]
         require(len(slices) == 2 and {s["LibraryIdentifier"] for s in slices} == {"ios-arm64", "ios-arm64-simulator"},
                 "Expected arm64 device and Simulator libraries")
+        rebuilt = {}
         for entry in slices:
-            key = "SIMULATOR" if entry.get("SupportedPlatformVariant") == "simulator" else "DEVICE"
-            library = f"{framework}/{entry['LibraryIdentifier']}/{entry['LibraryPath']}"
-            require(entry["SupportedArchitectures"] == ["arm64"] and expected[library] == meta[f"{key}_LIBRARY_SHA256"],
+            identifier = entry["LibraryIdentifier"]
+            key, old = IOS_BASE_LIBRARIES[identifier]
+            library = f"{framework}/{identifier}/{entry['LibraryPath']}"
+            new = expected[library]
+            variant = "simulator" if key == "SIMULATOR" else None
+            require(entry.get("SupportedPlatformVariant") == variant and entry["SupportedArchitectures"] == ["arm64"]
+                    and new == meta[f"{key}_LIBRARY_SHA256"]
+                    and new not in evidence["baseLibrarySha256"].values() and new not in rebuilt.values(),
                     f"Invalid {key} library")
+            rebuilt[identifier] = new
+            base[library] = old
+            metadata = metadata.replace(f"{key}_LIBRARY_SHA256={new}\n".encode(),
+                                        f"{key}_LIBRARY_SHA256={old}\n".encode())
+        require(evidence["librarySha256"] == rebuilt, "iOS library provenance mismatch")
+        base["engine-metadata.env"] = hashlib.sha256(metadata).hexdigest()
+        verify_ios_base(base)
         resources = ["PrivacyInfo.xcprivacy", "share/registry/main.xcd", "program/bootstraprc", "services.rdb",
                      "notices/SOURCE-AVAILABILITY.txt", *("notices/" + name for name in NOTICES)]
         for path in resources:

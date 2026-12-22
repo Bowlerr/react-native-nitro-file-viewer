@@ -13,8 +13,8 @@ REGISTRY = runpy.run_path(str(Path(__file__).with_name("verify-registry-runtimes
 ROOT = REGISTRY["ROOT"]
 require = REGISTRY["require"]
 sha = REGISTRY["sha"]
-BUNDLE = "NitroFileViewerLibreOfficeResources.bundle/"
-SOURCE_SHA256 = "76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48"
+BUNDLE = REGISTRY["IOS_BUNDLE"]
+SOURCE_SHA256 = REGISTRY["SOURCE_SHA256"]
 PDFIUM = set("""
     abseil.txt agg23.txt bblanchon-pdfium-binaries-MIT.txt catapult.txt cpu_features.txt
     fast_float.txt freetype.txt icu.txt lcms.txt libjpeg_turbo.ijg libjpeg_turbo.md libopenjpeg.txt
@@ -42,7 +42,10 @@ def source_inventory(path):
     require(sorted(ledger) == sorted(f"{digest}  {name}" for name, digest in hashes.items()),
             "Incomplete or incorrect corresponding-source ledger")
     engine = ROOT / "third_party/libreoffice"
-    inputs = [*engine.rglob("*.patch"), *engine.rglob("*.sha256"), engine / "revision.env",
+    # The one new patch is supplied alongside the iOS source notice, outside
+    # the pinned 1.0.0 source archive. All historical inputs remain required.
+    patches = [p for p in engine.rglob("*.patch") if p != ROOT / REGISTRY["IOS_PATCH"]]
+    inputs = [*patches, *engine.rglob("*.sha256"), engine / "revision.env",
               engine / "ios-simulator-joined-source/ios-simulator-build-path-map.json"]
     require(len(inputs) == 39, "Expected 28 patches, nine manifests, the revision and the Simulator map")
     for item in inputs:
@@ -55,6 +58,14 @@ def source_inventory(path):
 
 def check_text(data, expected, name):
     require(data.strip() and data == expected, "Missing or changed notice: " + name)
+
+
+def check_ios_source(ios):
+    statement = (ROOT / "third_party/notices/SOURCE-AVAILABILITY.txt").read_bytes()
+    notice = REGISTRY["IOS_NOTICE"]
+    supplement = REGISTRY["IOS_SUPPLEMENT"]
+    check_text(ios.read(notice), statement + REGISTRY["IOS_NOTE"], notice)
+    check_text(ios.read(supplement), (ROOT / REGISTRY["IOS_PATCH"]).read_bytes(), supplement)
 
 
 def check_notices(package, office, pdfium, ios, sources):
@@ -96,9 +107,7 @@ def check_notices(package, office, pdfium, ios, sources):
                          ("Android-NDK-r27b-libcxx-LICENSE.txt", "android-ndk/Android-NDK-r27b-libcxx-LICENSE.txt")]:
         expected = (ROOT / "third_party/notices" / name).read_bytes()
         compare(name, package.extractfile("package/" + wrapper + name).read(), expected, source)
-    statement = "SOURCE-AVAILABILITY.txt"
-    check_text(ios.read(BUNDLE + "notices/" + statement), (ROOT / "third_party/notices" / statement).read_bytes(),
-               statement)
+    check_ios_source(ios)
 
     for name in REGISTRY["NOTICES"]:
         android = office.read("assets/nitro-file-viewer/notices/" + name)
@@ -186,7 +195,8 @@ def verify(stage, source_tar):
             print(f"Matched {len(fonts)} fonts across {len(links)} inventories. Historical removals: {len(removed)}.")
     if not sources:
         print("Source archive comparison skipped. Supply --source-tar for the 1.0.0 source check.")
-    print("Notice checks passed. The source statement refers to 1.0.0. No licence or relinking approval inferred.")
+    print("Notice checks passed for the 1.0.0 source statement and iOS 1.0.1 patch supplement. "
+          "No licence or relinking approval inferred.")
 
 
 if __name__ == "__main__":
