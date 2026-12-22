@@ -1,0 +1,100 @@
+diff --git a/engine/sc/source/ui/unoobj/docuno.cxx b/engine/sc/source/ui/unoobj/docuno.cxx
+--- a/engine/sc/source/ui/unoobj/docuno.cxx
++++ b/engine/sc/source/ui/unoobj/docuno.cxx
+@@ -644,7 +644,7 @@
+             OUString::fromUtf8(COKIT_POST_IMPORT_LIVE_CELL_LIMIT_ERROR), nullptr);
+ }
+ 
+-void ScModelObj::setPart( int nPart, bool /*bAllowChangeFocus*/ )
++void ScModelObj::setPart( int nPart, bool bAllowChangeFocus )
+ {
+     ScViewData* pViewData = ScDocShell::GetViewData();
+     if (!pViewData)
+@@ -655,6 +655,18 @@
+         return;
+ 
+     ScDocument& rDocument = pViewData->GetDocument();
++#if defined(IOS)
++    if (nPart < 0 || nPart >= rDocument.GetTableCount())
++        return;
++    const SCTAB nRequested = static_cast<SCTAB>(nPart);
++    if (!rDocument.HasTable(nRequested))
++        return;
++    // Temporary tile paints must not request a hidden sheet or change its RTL state.
++    if (!bAllowChangeFocus && !rDocument.IsVisible(nRequested) && !rDocument.IsSheetViewHolder(nRequested))
++        return;
++#else
++    (void)bAllowChangeFocus;
++#endif
+ 
+     if (SdrView* pDrawView = pViewData->GetViewShell()->GetScDrawView())
+         pDrawView->SetNegativeX(comphelper::COKit::isActive() &&
+diff --git a/engine/sc/source/ui/view/tabview3.cxx b/engine/sc/source/ui/view/tabview3.cxx
+--- a/engine/sc/source/ui/view/tabview3.cxx
++++ b/engine/sc/source/ui/view/tabview3.cxx
+@@ -1893,8 +1893,34 @@
+     PaintExtras();
+ }
+ 
++#if defined(IOS)
++// One-shot handoff to SetTabNo. Consume before any callback can re-enter Calc.
++static thread_local bool gbExplicitKitTab = false;
++#endif
++
+ void ScTabView::SelectTabPage( const sal_uInt16 nTab )
+ {
++#if defined(IOS)
++    // Only ScModelObj::setPart enters here. Hidden sheets have no tab button,
++    // so the previous visible button can still appear selected on the way back.
++    ScDocument& rDoc = aViewData.GetDocument();
++    const SCTAB nTarget = static_cast<SCTAB>(nTab - 1);
++    const SCTAB nCurrent = aViewData.GetTabNumber();
++    if (comphelper::COKit::isActive() && aViewData.GetViewShell()->IsKitReadOnlyView()
++        && (!rDoc.IsVisible(nTarget)
++            || (!rDoc.IsVisible(nCurrent) && !rDoc.IsSheetViewHolder(nCurrent))))
++    {
++        if (nTarget != nCurrent)
++        {
++            gbExplicitKitTab = true;
++            SetTabNo(nTarget);
++            if (aViewData.GetTabNumber() == nTarget)
++                aViewData.GetViewShell()->viewCallback(COKitCallbackType::SET_PART,
++                                                       OString::number(nTarget));
++        }
++        return;
++    }
++#endif
+     pTabControl->SwitchToPageId( nTab );
+ }
+ 
+@@ -1902,6 +1928,11 @@
+ 
+ void ScTabView::SetTabNo( SCTAB nTab, bool bNew, bool bExtendSelection, bool bSameTabButMoved )
+ {
++#if defined(IOS)
++    const bool bExplicitKitTab = std::exchange(gbExplicitKitTab, false);
++#else
++    constexpr bool bExplicitKitTab = false;
++#endif
+     ScTabViewShell* pViewShell = aViewData.GetViewShell();
+     pViewShell->SetTabChangeInProgress(true);
+ 
+@@ -1942,7 +1973,7 @@
+     SCTAB nOldPos = nTab;
+ 
+     // Search for next visible
+-    while (!rDoc.IsVisible(nTab) && !rDoc.IsSheetViewHolder(nTab))
++    while (!bExplicitKitTab && !rDoc.IsVisible(nTab) && !rDoc.IsSheetViewHolder(nTab))
+     {
+         bool bUp = (nTab>=nOldPos);
+         if (bUp)
+@@ -2012,7 +2043,8 @@
+                 break;
+         }
+     }
+-    if (bAllSelected && !bNew)
++    // Select exactly one sheet even when the tab bar lacks a button for it.
++    if (bExplicitKitTab || (bAllSelected && !bNew))
+         // #i6327# if all tables are selected, a selection event (#i6330#) will deselect all
+         // (not if called with bNew to update settings)
+         bExtendSelection = false;

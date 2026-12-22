@@ -1,0 +1,143 @@
+// The Node test inserts the actual patch at the marked slots, in diff order.
+#include <cassert>
+#include <utility>
+
+using SCTAB = short;
+using sal_uInt16 = unsigned short;
+namespace comphelper::COKit {
+bool active = true;
+bool isActive() { return active; }
+}
+namespace OString {
+int number(int value) { return value; }
+}
+enum class COKitCallbackType { SET_PART };
+
+struct ScDocument {
+    int GetTableCount() const { return 6; }
+    bool HasTable(SCTAB n) const { return n >= 0 && n < 5; }
+    bool IsVisible(SCTAB n) const { return n == 0 || n == 3; }
+    bool IsSheetViewHolder(SCTAB n) const { return n == 4; }
+    void SetVisible(SCTAB, bool) = delete;
+};
+
+struct ScTabView {
+    ScDocument doc;
+    SCTAB current = 0;
+    int button = 1;
+    int callbacks = 0;
+    int selected = 0;
+    int ordinaryRequests = 0;
+    bool readOnly = true;
+    bool refuse = false;
+
+    ScDocument& GetDocument() { return doc; }
+    ScTabView* GetViewShell() { return this; }
+    bool IsKitReadOnlyView() const { return readOnly; }
+    SCTAB GetTabNumber() const { return current; }
+    void viewCallback(COKitCallbackType, int part) {
+        assert(part == current);
+        ++callbacks;
+    }
+
+    // The tab control ignores missing pages and already-selected buttons.
+    void SwitchToPageId(sal_uInt16 id) {
+        ++ordinaryRequests;
+        if (id != button && doc.IsVisible(id - 1)) {
+            button = id;
+            SetTabNo(id - 1);
+        }
+    }
+
+    void SelectTabPage(sal_uInt16 nTab);
+    void SetTabNo(SCTAB nTab);
+};
+
+struct ScModelObj {
+    ScTabView view;
+    void setPart(int nPart, bool allowChangeFocus = true);
+};
+
+// PATCH: ScModelObj::setPart signature
+{
+    ScDocument& rDocument = view.doc;
+// PATCH: validate the requested part before drawing
+    if (rDocument.IsSheetViewHolder(nPart))
+        view.SetTabNo(nPart);
+    else
+        view.SelectTabPage(nPart + 1);
+}
+
+// PATCH: one-shot state
+void ScTabView::SelectTabPage(sal_uInt16 nTab) {
+    [[maybe_unused]] auto& aViewData = *this;
+// PATCH: explicit read-only navigation
+    SwitchToPageId(nTab);
+}
+
+void ScTabView::SetTabNo(SCTAB nTab) {
+// PATCH: consume the request before Calc can reject it
+    if (refuse)
+        return;
+    ScDocument& rDoc = doc;
+// PATCH: skip hidden sheets during ordinary navigation
+        ++nTab;
+    current = nTab;
+
+    // Calc normally treats an invisible sheet as already in the selection.
+    bool bExtendSelection = !rDoc.IsVisible(nTab);
+    const bool bAllSelected = false;
+    const bool bNew = false;
+// PATCH: force a single selection
+        bExtendSelection = false;
+    selected = bExtendSelection ? -1 : nTab;
+    if (rDoc.IsVisible(nTab))
+        button = nTab + 1;
+}
+
+int main() {
+    ScModelObj model;
+    auto& view = model.view;
+    model.setPart(1);
+#if defined(IOS)
+    assert(view.current == 1 && view.selected == 1 && view.callbacks == 1);
+    assert(view.button == 1 && !view.doc.IsVisible(1));
+    model.setPart(1);
+    assert(view.callbacks == 1);
+    model.setPart(2);
+    assert(view.current == 2 && view.selected == 2 && view.callbacks == 2);
+    model.setPart(0);
+    assert(view.current == 0 && view.selected == 0 && view.callbacks == 3);
+    assert(view.ordinaryRequests == 0);
+
+    model.setPart(-1);
+    model.setPart(5);      // missing table inside the part count
+    model.setPart(6);
+    model.setPart(65537);  // would narrow to hidden tab 1
+    model.setPart(1, false); // temporary tile rendering
+    assert(view.current == 0 && view.callbacks == 3 && view.ordinaryRequests == 0);
+
+    view.refuse = true;
+    model.setPart(2);
+    assert(view.current == 0 && view.callbacks == 3);
+    view.refuse = false;
+#else
+    assert(view.current == 0 && view.ordinaryRequests == 1 && view.callbacks == 0);
+#endif
+    // Even a refused request must consume its one-shot permission.
+    view.SetTabNo(1);
+    assert(view.current == 3);
+    model.setPart(0);
+    assert(view.current == 0);
+    int before = view.ordinaryRequests;
+    view.readOnly = false;
+    model.setPart(1);
+    assert(view.current == 0 && view.ordinaryRequests == before + 1);
+    view.readOnly = true;
+    comphelper::COKit::active = false;
+    model.setPart(1);
+    assert(view.current == 0 && view.ordinaryRequests == before + 2);
+    comphelper::COKit::active = true;
+    model.setPart(4);
+    assert(view.current == 4); // existing Calc sheet-view holder path
+}
