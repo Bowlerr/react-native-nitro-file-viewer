@@ -30,7 +30,7 @@ the actual ZIP contents and check source correspondence separately.
 | DIST-01 | Distribution ADR | PASS | The owner accepted the [1.0.1 distribution plan](../docs/adr/0004-default-libreoffice-runtime-distribution.md#101-candidate). iOS apps explicitly declare the bundled runtime podspec in their Podfile and run `pod install`. This requires no Trunk publication. Public installation checks remain under DIST-05. |
 | DIST-02 | Default Android install | PARTIAL | Four clean clients resolved both Android dependencies locally and built arm64 Release APKs and App Bundles. Repeat from Maven Central with no repository override and exercise the app. |
 | DIST-03 | Four-ABI Android runtime | PASS | The pinned AAR contains the same 1.0.0 libraries for arm64-v8a, armeabi-v7a, x86 and x86_64. The staging replay and archive check verified all four ABIs. Runtime device coverage is tracked separately. |
-| DIST-04 | Android AAR and staged Maven repository | PARTIAL | Both Maven roots pass local integrity checks. The earlier signing tools pin a different combined Maven tree. Prepare and review the new Central classifiers, checksums and signing inputs, then test public resolution. |
+| DIST-04 | Android AAR and staged Maven repository | PARTIAL | Both Maven POMs matched the staged coordinates. All six Gradle digests and both file sizes matched the AARs. The earlier signing tools pin a different combined Maven tree. Prepare and review the Central classifiers, checksums and signing inputs, then test public resolution. |
 | DIST-05 | Default iOS install | PARTIAL | CocoaPods 1.16.2 resolved the packaged spec with a local ZIP mirror. Confirm the actual HTTPS source with an empty cache and a signed device build. |
 | DIST-06 | iOS XCFramework and resource archive | PARTIAL | Both arm64 slices passed platform and entry point checks. Release apps passed device-target linkage and resource checks. Review the whole-archive linker limitation below and complete the new signing packet, hosting and runtime tests. |
 | DIST-07 | npm package boundary | PARTIAL | 350 files, 579,019 packed and 2,878,254 unpacked bytes. The Nitro licence and runtime podspec ship in the package. Hosted staging and release-owner acceptance remain. |
@@ -40,13 +40,13 @@ the actual ZIP contents and check source correspondence separately.
 | COR-01 | Android exact RC fixture matrix | PARTIAL | The 40 fixtures pass integrity checks. Run the full Android device suite on this exact package and retain first attempts, retries and device logs. |
 | COR-02 | iOS exact RC fixture matrix | OPEN | The historical iPhone result belongs to another package. Bind all 11 groups and 40 fixtures to the current app and device. |
 | COR-03 | DOC/DOCX cross-platform gate | PARTIAL | Compare DOC and DOCX fidelity on the same fixtures in current iOS and Android builds. Earlier results provide context only. |
-| COR-04 | Full encrypted-format matrix | PARTIAL | Host checks cover encrypted documents. The 40-file manifest lacks the six additional encrypted Apache POI PPT and PPS cases. Obtain approved fixtures and complete both device matrices, including failure handling and decrypted limits. |
-| COR-05 | Decrypted-inner structural limits | PARTIAL | Retain the host limit checks. Resolve counts unavailable to the engine integration and verify behavior on hostile inputs on both platforms. |
-| COR-06 | Source immutability | PARTIAL | The fixture manifest passes locally. Compare externally observed source bytes and stores before and after device use, recovery and cancellation. |
+| COR-04 | Full encrypted-format matrix | PARTIAL | The [six external PPT and PPS cases](#legacy-presentation-checks) passed twice in the standalone host test. Run the renderer and both physical device matrices, including failure handling and decrypted limits. |
+| COR-05 | Decrypted-inner structural limits | PARTIAL | All 28 host checks in the [decrypted Office limits suite](../tests/decrypted_office_limits.test.mjs) passed with the local engine sources. Resolve counts unavailable to the integration and confirm behavior on both platforms. |
+| COR-06 | Source immutability | PARTIAL | The 40-file manifest passed and all six external presentation inputs retained their original hashes across both host runs. Compare source bytes and stores before and after device use, recovery and cancellation. |
 | SEC-01 | Active content remains inert | PARTIAL | Existing loader and preflight tests cover active content. Complete the physical inert-content review for the current engines. |
 | SEC-02 | Zero runtime network traffic | PARTIAL | Earlier Android observations covered a subset of traffic. Collect independent device-wide evidence across formats and platforms. |
 | SEC-03 | Android Office containment | PARTIAL | Review [the shared-UID worker boundary](../docs/ANDROID_OFFICE_CONTAINMENT_ASSESSMENT.md). Obtain explicit residual-risk acceptance or implement stronger isolation in a separate change. |
-| SEC-04 | Password secrecy and cleanup | PARTIAL | Repeat the complete encrypted-format cleanup, logging and traffic checks on both platforms, including wrong input and concurrent viewers. |
+| SEC-04 | Password secrecy and cleanup | PARTIAL | The standalone presentation test checked rejected inputs and mode 0600 temporary copies. Both runs left the output directory empty. Complete cleanup, logging, traffic and concurrent viewer checks across encrypted formats on both devices. |
 | SEC-05 | Malformed/oversized/encrypted corpus | PARTIAL | Retain the malformed-input host checks. Complete the reviewed device corpus and decrypted limit coverage. |
 | SEC-06 | Sixty-minute fuzz campaigns | PARTIAL | All eight harness files matched the August 2026 records. Both detector sources and all six bridge production files differed from the archived inputs. The three earlier results do not establish coverage for these bytes. |
 | SEC-07 | Runtime vulnerability gate | PARTIAL | Reconcile current native inventories with dated advisory reports, scan-environment evidence and reviewed dispositions. Prior reports do not cover the new packages. |
@@ -63,12 +63,69 @@ the actual ZIP contents and check source correspondence separately.
 | LIFE-02 | Cancellation/concurrency/recovery | PARTIAL | Host tests cover cancellation and late callbacks. Repeat simultaneous use, cancellation, cache pressure, restore and recovery on the required devices. |
 | COMP-01 | React Native version matrix | PARTIAL | Local builds covered React Native 0.82.1 with React 19.1.1 and 0.87.0 with React 19.2.8. Both used Nitro Modules 0.37.1. Complete the declared matrix and runtime checks. |
 | COMP-02 | OS/device matrix | PARTIAL | Complete the OS, architecture, device and simulator matrix, including minimum supported versions. Unsigned builds establish no device result. |
-| CI-01 | Core hosted CI | PASS | [CI run 5](https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/runs/50946730884) passed lint, package verification and the Android and iOS Lite jobs for `722127bc6dd8823562bb00fafcf1ebdeb8343037`. The PR test merge had the same tree as the candidate. Repeat for any change to the release source. Full engine checks remain under CI-02. |
+| CI-01 | Core hosted CI | PASS | [CI run 6](https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/runs/51036436931) passed lint, package verification and both Lite builds for `d249e830534036cb80dfbd8a5fefc530e99d7a5d`. All four jobs checked out the same [test merge](#hosted-and-local-test-coverage). Repeat on the final source. Full engine checks remain under CI-02. |
 | CI-02 | Controlled engine CI | OPEN | No self-hosted runner was registered during the review. The manual engine job requires a Linux x64 runner labelled `libreoffice-android` with the SDK and attested NDK. Controlled CI and an independent clean native reproduction remain outstanding. |
-| CI-03 | Binary integrity automation | PARTIAL | The offline verifiers checked 29 staged checksums, both Android artifacts, iOS, ledgers and notices. Final APKs and App Bundles passed the C++ runtime checks. Complete hosted verification, trusted signatures and public download comparisons. |
+| CI-03 | Binary integrity automation | PARTIAL | All 29 staged checksums passed. The [Android inventory comparison](#android-inventory-comparison) accounted for all Office AAR files and the four Pdfium libraries. Both iOS slices and final Android C++ runtime checks passed locally. Complete hosted verification, trusted signatures and public download comparisons. |
 | RC-01 | Exact `1.0.1` artifacts | PARTIAL | The identities above bind the local tarball and native pins. Complete the source, release evidence, signed tag, signed packages and external receipts for the same bytes. |
 | RC-02 | Size ceilings | PARTIAL | Rebuilt both 0.87 clients and measured nine retained artifacts per client. The [size proposals](../scripts/repository/release/README.md#preparing-the-101-measurements) allow zero growth and await review. Bind final measurements to the release evidence and obtain detached owner approval. |
 | RC-03 | Publication commands and release report | PARTIAL | The `npm-release` environment restricts deployments to `main` and requires owner approval with administrator bypass disabled. The public certificate and fingerprint match the local export. Confirm independent review, registry permissions, Central capacity and the first npm publication method. Complete the report and approvals before dispatch. |
+
+## Legacy presentation checks
+
+On macOS arm64, the [standalone test](../tests/legacy_ppt_crypto_test.cpp)
+passed all six cases in each of two runs. The implementation and header
+matched the npm tarball above byte for byte. Inputs were read-only copies
+of three [Apache POI slideshows](https://github.com/apache/poi/tree/ecfbf38970c73cc48e33dab65238af509dfbe74a/test-data/slideshow)
+and three identical copies with the PPS extension. These are three
+distinct documents. They remain separate from the 40 tracked fixtures.
+
+The following SHA-256 digests identify the originals in test order.
+
+```text
+b2f7f4881af9b3ac11a941b4496478ff4b219288774a268741785f88a29b6cb1
+8d0dd9f53317a720687cf5234af0c021fab665194b09b9bb56a3f71b495bf45a
+c722abeb35a155040e49dd0963a360928050aca2419d46e3210e7fbd18f120d3
+```
+
+The test checked size and time limits, temporary file permissions and
+source preservation. It exercised missing, incorrect and valid passwords.
+The test itself removes each successful output. Application cleanup after
+a viewer closes still needs verification. No compatible desktop renderer
+was available for the [host bridge run](../scripts/fixtures/run_host_bridge_integration.sh).
+Rendering, slide fidelity and mobile behavior remain unverified for these cases.
+
+## Hosted and local test coverage
+
+GitHub tested merge commit `7d6e803bb7c6b4b05a1162ecef1acfc09db6fd51`
+for [draft PR 1](https://github.com/Bowlerr/react-native-nitro-file-viewer/pull/1).
+Its file tree matched the CI-01 commit. Hosted unit tests reported 1,515 passes,
+five skips and no failures. The four affected suites were rerun locally
+with the cached JSON dependency, patched engine sources, iOS verifier
+copies and worksheet reference index. All 55 tests passed with no skips
+using Node 24.22.3 and `--experimental-vm-modules`. The supplied index
+enables multiple cases in place of one skipped test. The local count
+overlaps the hosted total.
+
+Across 127 unit test files, 1,527 cases passed locally in batches. The
+local GPG agent failed to start in the iOS signing test. The two other
+tests requiring a disposable agent were excluded from the local rerun.
+All three passed in run 6. These tests use temporary keys and provide
+no release signatures.
+
+## Android inventory comparison
+
+The Office runtime inventory describes inputs before AAR packaging.
+Of its 1,944 entries, 1,930 matched by content after path mapping. One
+additional entry duplicated the engine metadata. The remaining 13 hashes
+matched the original UI files in the iOS archive. Reapplying the
+[editor comment filter](../scripts/libreoffice/package-android-runtime-aar.sh#L103-L111)
+reproduced each Android file exactly. The packager also generates the
+Android manifest, distribution metadata and two Prefab files. This accounts
+for all 1,947 files in the Office AAR.
+
+The four Pdfium library hashes matched their ABI entries. Both AARs
+declared minimum API 24. These local checks do not establish Central
+acceptance or independent build provenance.
 
 ## Rechecking the candidate
 
@@ -99,10 +156,19 @@ The older XCFramework check omits a definition marked `[no dead strip]`
 and expects a different Simulator layout. Review the actual slices and
 linker flags before accepting the archive.
 
-Repacking reproduced the npm digest above. Regenerating the CycloneDX
-inventory with the CI-01 commit time (`2026-12-22T01:38:40.000Z`) changed
-only its timestamp. Its SHA-256 was
+Repacking all 350 files with mode 0644 reproduced the npm digest above.
+A private checkout with file mode 0600 changed the archive digest despite
+identical file contents. Use a private parent directory and the original
+checkout modes when comparing archives.
+
+The CycloneDX inventory generated locally for the
+[run 5 commit](https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/runs/50946730884)
+had SHA-256
 `cfd257cb6f17b0b27442581177aea0cecdd4095b8515425c05e1bae4ffb1d764`.
+Regenerating it with the run 6 commit time
+(`2026-12-22T10:32:29.000Z`) changed only its timestamp. The resulting
+SHA-256 was `f4de94e158b94511e58e1fc5ebf1c05757411fb0fbbd90a2fc14e37ffddfbb64`.
+
 Reopening the retained 0.87.0 outputs and remeasuring them reproduced
 all 18 sizes and digests and both pending proposals. Repeat against the
 final signed inputs.
