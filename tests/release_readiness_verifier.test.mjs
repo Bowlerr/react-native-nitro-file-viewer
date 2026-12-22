@@ -94,7 +94,7 @@ test('readiness verifier rejects invalid state and empty evidence', () => {
 
 const current = readFileSync('.github/RELEASE_READINESS_1.0.1.md', 'utf8');
 const candidate = {
-  npmSha256: '062a130fc9677e2bf8507f9b96fab1202a1f963f7d19413e27d6d91166553892',
+  npmSha256: 'c3498b2eb9beb2c187de39c1f5b6623af2f0ad19defa1bfae30c9e4cc4f40d58',
 };
 
 test('1.0.1 retains the 42 requirements and cannot inherit historical approvals', () => {
