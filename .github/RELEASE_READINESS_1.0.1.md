@@ -2,8 +2,8 @@
 
 **HOLD** — local testing only. This register covers the split package.
 The [historical register](../docs/RELEASE_READINESS.md) remains unchanged.
-All 36 unfinished items still require evidence. Two earlier passes
-also require new evidence for this distribution. A row
+Of the 36 previously unfinished items, 35 still require evidence.
+Two earlier passes also require new evidence for this distribution. A row
 marked PARTIAL identifies work done and the proof still required.
 Every row must pass before publication. A successful local build does
 not establish a device result, legal approval or permission to publish.
@@ -63,12 +63,12 @@ the actual ZIP contents and check source correspondence separately.
 | LIFE-02 | Cancellation/concurrency/recovery | PARTIAL | Host tests cover cancellation and late callbacks. Repeat simultaneous use, cancellation, cache pressure, restore and recovery on the required devices. |
 | COMP-01 | React Native version matrix | PARTIAL | React Native 0.87.0, React 19.2.8 and Nitro Modules 0.37.1 are the local test combination. Cover the remaining declared versions, including 0.82.1, on both platforms. |
 | COMP-02 | OS/device matrix | PARTIAL | Complete the OS, architecture, device and simulator matrix, including minimum supported versions. Unsigned builds establish no device result. |
-| CI-01 | Core hosted CI | PARTIAL | The hosted success on main predates 1.0.1. Require passing hosted jobs against the exact candidate commit. |
+| CI-01 | Core hosted CI | PASS | [CI run 5](https://github.com/Bowlerr/react-native-nitro-file-viewer/actions/runs/50946730884) passed lint, package verification and the Android and iOS Lite jobs for `722127bc6dd8823562bb00fafcf1ebdeb8343037`. The PR test merge had the same tree as the candidate. Repeat for any change to the release source. Full engine checks remain under CI-02. |
 | CI-02 | Controlled engine CI | OPEN | Controlled engine CI and an independent clean native reproduction are outstanding. Repacking existing binaries cannot demonstrate an engine rebuild. |
 | CI-03 | Binary integrity automation | PARTIAL | The offline archive verifier checks both Android artifacts, iOS, ledgers and notices. Complete hosted verification, trusted signatures and public download comparisons. |
 | RC-01 | Exact `1.0.1` artifacts | PARTIAL | The identities above bind the local tarball and native pins. Complete the source, release evidence, signed tag, signed packages and external receipts for the same bytes. |
 | RC-02 | Size ceilings | PARTIAL | The npm package is below 576 KiB. Review the nine unsigned size measurements per client against a fresh baseline and retain detached release-owner approval. Historical ceilings cannot approve this version. |
-| RC-03 | Publication commands and release report | PARTIAL | Complete the current release report and review the publication sequence below. Record registry permissions, hosted checks, independent review and approvals before dispatch. |
+| RC-03 | Publication commands and release report | PARTIAL | The `npm-release` environment restricts deployments to `main` and requires owner approval with administrator bypass disabled. The public certificate and fingerprint match the local export. Confirm independent review, registry permissions, Central capacity and the first npm publication method. Complete the report and approvals before dispatch. |
 
 ## Rechecking the candidate
 
