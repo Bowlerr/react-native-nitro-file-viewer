@@ -398,7 +398,8 @@ for ios_rebuild_patch in \
   0021-ios-presentation-query.patch \
   0022-ios-cjk-font-fallback.patch \
   0023-ios-xcode-27-coregraphics-flag-casts.patch \
-  0024-ios-uniform-type-identifiers.patch; do
+  0024-ios-uniform-type-identifiers.patch \
+  ios-explicit-hidden-worksheet.patch; do
   cp "$repository_root/third_party/libreoffice/patches/$ios_rebuild_patch" \
     "$temporary_root/$ios_rebuild_patch"
 done
@@ -446,6 +447,8 @@ mkdir -p \
   "$support_root/tools" \
   "$support_root/docs/adr"
 cp -R "$repository_root/scripts/libreoffice" "$support_root/scripts/"
+cp "$repository_root/scripts/rebuild-ios-worksheet-runtime.py" \
+   "$repository_root/scripts/verify-registry-runtimes.py" "$support_root/scripts/"
 cp -R "$repository_root/third_party/libreoffice" "$support_root/third_party/"
 mkdir -p "$support_root/tools/libreoffice"
 for simulator_overlay_file in \
@@ -514,6 +517,7 @@ for artifact in \
   "0022-ios-cjk-font-fallback.patch" \
   "0023-ios-xcode-27-coregraphics-flag-casts.patch" \
   "0024-ios-uniform-type-identifiers.patch" \
+  "ios-explicit-hidden-worksheet.patch" \
   "nfv-presentation-query-source-projection.patch" \
   "security-patches.sha256" \
   "android-compatibility-patches.sha256" \

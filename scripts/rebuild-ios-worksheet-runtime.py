@@ -87,7 +87,13 @@ def rebuild(platform, source, build, framework, output):
             if digest(obj) != digest(scratch / obj.name):
                 raise ValueError(f"{platform} compiler did not reproduce {obj.name}")
 
-        subprocess.run(["git", "apply", "--whitespace=error", PATCH], cwd=scratch, check=True)
+        # Keep git apply rooted in the scratch copy even for an output directory
+        # inside a checkout. Otherwise Git can skip paths outside the subfolder.
+        env = os.environ.copy()
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+            env.pop(key, None)
+        env["GIT_CEILING_DIRECTORIES"] = str(output)
+        subprocess.run(["git", "apply", "--whitespace=error", PATCH], cwd=scratch, env=env, check=True)
         patched = compile_calc(source, build, platform, tree, scratch / "after")
         archive = scratch / LIBRARY
         shutil.copyfile(original, archive)
