@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Compare the split 1.0.1 notices and font inventories offline, without extracting files."""
+
+import argparse
+import hashlib
+import json
+import runpy
+import tarfile
+from pathlib import Path
+from zipfile import ZipFile
+
+REGISTRY = runpy.run_path(str(Path(__file__).with_name("verify-registry-runtimes.py")))
+ROOT = REGISTRY["ROOT"]
+require = REGISTRY["require"]
+sha = REGISTRY["sha"]
+BUNDLE = "NitroFileViewerLibreOfficeResources.bundle/"
+SOURCE_SHA256 = "76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48"
+PDFIUM = set("""
+    abseil.txt agg23.txt bblanchon-pdfium-binaries-MIT.txt catapult.txt cpu_features.txt
+    fast_float.txt freetype.txt icu.txt lcms.txt libjpeg_turbo.ijg libjpeg_turbo.md libopenjpeg.txt
+    libpng.txt libunwind.txt llvm-libc.txt pdfium.txt simdutf.txt zlib.txt
+""".split())
+# The original iOS source-link files predate these removals. Only these exact
+# historical records may be absent from the shipped bundle.
+REMOVED = {"resources/share/fonts/truetype/" + name for name in """
+    LiberationSansNarrow-Bold.ttf LiberationSansNarrow-BoldItalic.ttf
+    LiberationSansNarrow-Italic.ttf LiberationSansNarrow-Regular.ttf
+    LinBiolinum_R_G.ttf LinBiolinum_RB_G.ttf LinBiolinum_RI_G.ttf
+    LinLibertine_DR_G.ttf LinLibertine_R_G.ttf LinLibertine_RB_G.ttf
+    LinLibertine_RBI_G.ttf LinLibertine_RI_G.ttf LinLibertine_RZ_G.ttf LinLibertine_RZI_G.ttf
+""".split()}
+
+
+def source_inventory(path):
+    with path.open("rb") as stream:
+        require(sha(stream) == SOURCE_SHA256, "Expected the published 1.0.0 corresponding source")
+    with tarfile.open(path, "r:") as archive:
+        prefix = "nitro-file-viewer-1.0.0-corresponding-source/"
+        files = {m.name[len(prefix):]: m for m in archive if m.isfile() and m.name.startswith(prefix)}
+        ledger = archive.extractfile(files.pop("SHA256SUMS")).read().decode().splitlines()
+        hashes = {name: sha(archive.extractfile(member)) for name, member in files.items()}
+    require(sorted(ledger) == sorted(f"{digest}  {name}" for name, digest in hashes.items()),
+            "Incomplete or incorrect corresponding-source ledger")
+    engine = ROOT / "third_party/libreoffice"
+    inputs = [*engine.rglob("*.patch"), *engine.rglob("*.sha256"), engine / "revision.env",
+              engine / "ios-simulator-joined-source/ios-simulator-build-path-map.json"]
+    require(len(inputs) == 39, "Expected 28 patches, nine manifests, the revision and the Simulator map")
+    for item in inputs:
+        name = "build/" + item.relative_to(ROOT).as_posix()
+        require(hashes.get(name) == hashlib.sha256(item.read_bytes()).hexdigest(),
+                "Source bundle differs from " + name)
+    print(f"Verified {len(hashes)} source ledger entries and {len(inputs)} local engine inputs.")
+    return hashes
+
+
+def check_text(data, expected, name):
+    require(data.strip() and data == expected, "Missing or changed notice: " + name)
+
+
+def check_notices(package, office, pdfium, ios, sources):
+    # Keep bytes exact, including line endings. Never emit notice contents.
+    def compare(name, data, expected, source=None):
+        check_text(data, expected, name)
+        if sources is not None and source:
+            require(sources.get("notices/" + source) == hashlib.sha256(data).hexdigest(),
+                    "Source notice mismatch: " + source)
+
+    wrapper = "android/src/main/assets/nitro-file-viewer/licenses/"
+    for name in ("LICENSE", "third_party/pdfium-android/LICENSE", "docs/THIRD_PARTY_NOTICES.md",
+                 "third_party/libreoffice/SOURCE_CORRESPONDENCE.md", "third_party/notices/Nitro-0.37.1-LICENSE.txt"):
+        source = "nitro/" + Path(name).name if name.startswith("third_party/notices/") else None
+        compare(name, package.extractfile("package/" + name).read(), (ROOT / name).read_bytes(), source)
+
+    supplements = ROOT / "third_party/libreoffice/notices"
+    paths = sorted(supplements.glob("LibreOffice-*.txt"))
+    require(len(paths) == 7, "Expected seven Office licence supplements")
+    for path in paths:
+        name = path.name
+        expected = path.read_bytes()
+        compare(name, package.extractfile("package/third_party/libreoffice/notices/" + name).read(),
+                expected, "libreoffice/" + name)
+        if name != "LibreOffice-CoinMP-LICENSE.txt":
+            supplement = BUNDLE + "notices/supplemental/" + name.replace("LibreOffice-", "Supplement-")
+            check_text(ios.read(supplement), expected, supplement)
+
+    names = {p.name for p in (ROOT / wrapper).glob("*.txt")}
+    actual = [m.name for m in package if m.name.startswith("package/" + wrapper) and m.isfile()]
+    require(sorted(actual) == sorted("package/" + wrapper + n for n in names), "Android notice inventory mismatch")
+    for name in names:
+        data = package.extractfile("package/" + wrapper + name).read()
+        check_text(data, (ROOT / wrapper / name).read_bytes(), name)
+        if (supplements / name).is_file():
+            check_text(data, (supplements / name).read_bytes(), name)
+
+    for name, source in [("SOURCE-AVAILABILITY.txt", "SOURCE-AVAILABILITY.txt"),
+                         ("Android-NDK-r27b-libcxx-LICENSE.txt", "android-ndk/Android-NDK-r27b-libcxx-LICENSE.txt")]:
+        expected = (ROOT / "third_party/notices" / name).read_bytes()
+        compare(name, package.extractfile("package/" + wrapper + name).read(), expected, source)
+    statement = "SOURCE-AVAILABILITY.txt"
+    check_text(ios.read(BUNDLE + "notices/" + statement), (ROOT / "third_party/notices" / statement).read_bytes(),
+               statement)
+
+    for name in REGISTRY["NOTICES"]:
+        android = office.read("assets/nitro-file-viewer/notices/" + name)
+        apple = ios.read(BUNDLE + "notices/" + name)
+        require(android.strip() and apple.strip(), "Empty engine notice: " + name)
+        if name in ("LibreOffice-LICENSE.html", "LibreOffice-NOTICE.txt"):
+            check_text(office.read("assets/" + name.removeprefix("LibreOffice-").lower()), android, name)
+        if sources is not None:
+            location = "android/" if name.startswith("LibreOffice-LICENSE") else ""
+            require(sources["notices/libreoffice/" + location + name] == hashlib.sha256(android).hexdigest()
+                    and sources["notices/libreoffice/" + name] == hashlib.sha256(apple).hexdigest(),
+                    "Source engine notice mismatch: " + name)
+
+    prefix = "assets/nitro-file-viewer/pdfium/notices/"
+    require(sorted(f[len(prefix):] for f in pdfium.namelist() if f.startswith(prefix)) == sorted(PDFIUM),
+            "Pdfium notice inventory mismatch")
+    for name in PDFIUM:
+        data = pdfium.read(prefix + name)
+        require(data.strip(), "Empty Pdfium notice: " + name)
+        if sources is not None:
+            require(sources["notices/pdfium/" + name] == hashlib.sha256(data).hexdigest(),
+                    "Source Pdfium notice mismatch: " + name)
+
+
+def check_links(bom, fonts, removed, sources):
+    components = {c["bom-ref"]: c for c in bom["components"]}
+    edges = {d["ref"]: d["dependsOn"] for d in bom["dependencies"]}
+    require(len(components) == len(bom["components"]) and len(edges) == len(bom["dependencies"]),
+            "Duplicate source-link reference")
+    records = {ref: c for ref, c in components.items() if ref.startswith("runtime-font:")}
+    expected = set(fonts) | removed
+    require(not removed.intersection(fonts) and len(records) == len(expected)
+            and {c["name"] for c in records.values()} == expected, "Font inventory mismatch")
+    for ref, font in records.items():
+        name = font["name"]
+        if name in removed:
+            continue
+        require(font["hashes"] == [{"alg": "SHA-256", "content": fonts[name]}], "Font hash mismatch: " + name)
+        labels = [p["value"] for p in font["properties"] if p["name"] == "nitro-file-viewer:source-components"]
+        require(len(edges.get(ref, [])) == 1, "Missing or ambiguous font source: " + name)
+        target = edges[ref][0]
+        require(target in components, "Unknown font source: " + name)
+        source = components[target]
+        require(labels == [source["name"]], "Incorrect font source: " + name)
+        if name.endswith("/opens___.ttf"):
+            require(labels == ["collabora-online"], "Wrong OpenSymbol source")
+        else:
+            props = {p["name"]: p["value"] for p in source["properties"]}
+            require(target.startswith("source-archive:") and source["name"].startswith("font_")
+                    and props.get("nitro-file-viewer:distribution-status") == "packaged-resource",
+                    "Font must reference a packaged resource: " + name)
+        if "OpenSans_Condensed-" in name:
+            require(labels == ["font_opensans"], "Wrong Open Sans source")
+
+    if sources is None:
+        return
+    for ref, source in components.items():
+        if not ref.startswith("source-archive:"):
+            continue
+        props = {p["name"]: p["value"] for p in source["properties"]}
+        if props.get("nitro-file-viewer:distribution-status") not in ("linked-code", "packaged-resource"):
+            continue
+        if removed and source["name"] in ("font_liberation_narrow", "font_libertineg"):
+            continue
+        path = "dependencies/" + props["nitro-file-viewer:source-archive"]
+        require(path in sources and source["hashes"] == [{"alg": "SHA-256", "content": sources[path]}],
+                "Source dependency mismatch: " + path)
+
+
+def verify(stage, source_tar):
+    REGISTRY["verify"](stage)
+    sources = source_inventory(source_tar) if source_tar else None
+    with tarfile.open(next(stage.glob("*.tgz"))) as package, \
+            ZipFile(next(stage.glob("maven/**/*libreoffice*.aar"))) as office, \
+            ZipFile(next(stage.glob("maven/**/*pdfium*.aar"))) as pdfium, \
+            ZipFile(next((stage / "ios").glob("*.zip"))) as ios:
+        check_notices(package, office, pdfium, ios, sources)
+        android_links = [f"assets/nitro-file-viewer/source-link/{abi}.cdx.json" for abi in REGISTRY["ABIS"]]
+        ios_links = [f"sbom/{arch}/source-link.cdx.json" for arch in ("ios-arm64", "ios-arm64-simulator")]
+        for archive, links, removed in [(office, android_links, set()), (ios, ios_links, REMOVED)]:
+            fonts = {n.replace(BUNDLE, "resources/", 1): sha(archive.open(n)) for n in archive.namelist()
+                     if n.lower().endswith((".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"))}
+            for link in links:
+                check_links(json.loads(archive.read(link)), fonts, removed, sources)
+            print(f"Matched {len(fonts)} fonts across {len(links)} inventories. Historical removals: {len(removed)}.")
+    if not sources:
+        print("Source archive comparison skipped. Supply --source-tar for the 1.0.0 source check.")
+    print("Notice checks passed. The source statement refers to 1.0.0. No licence or relinking approval inferred.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", type=Path)
+    parser.add_argument("--source-tar", type=Path)
+    args = parser.parse_args()
+    verify(args.stage, args.source_tar)

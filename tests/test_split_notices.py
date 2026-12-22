@@ -1,0 +1,93 @@
+"""Offline checks for notice text and source mappings, using synthetic data only."""
+
+import hashlib
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+
+check = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-split-notices.py"))
+
+
+class SplitNoticesTest(unittest.TestCase):
+    def setUp(self):
+        self.name = "resources/share/fonts/truetype/OpenSans_Condensed-Bold.ttf"
+        self.fonts = {self.name: hashlib.sha256(b"test font").hexdigest()}
+        digest = hashlib.sha256(b"test archive").hexdigest()
+        self.sources = {"dependencies/Open_Sans.zip": digest}
+        self.source = {
+            "bom-ref": "source-archive:open", "name": "font_opensans",
+            "hashes": [{"alg": "SHA-256", "content": digest}],
+            "properties": [
+                {"name": "nitro-file-viewer:source-archive", "value": "Open_Sans.zip"},
+                {"name": "nitro-file-viewer:distribution-status", "value": "packaged-resource"},
+            ],
+        }
+        self.font = {
+            "bom-ref": "runtime-font:bold", "name": self.name,
+            "hashes": [{"alg": "SHA-256", "content": self.fonts[self.name]}],
+            "properties": [{"name": "nitro-file-viewer:source-components", "value": "font_opensans"}],
+        }
+        self.bom = {
+            "components": [self.source, self.font],
+            "dependencies": [{"ref": "runtime-font:bold", "dependsOn": ["source-archive:open"]}],
+        }
+
+    def test_notice_bytes_are_exact_and_nonempty(self):
+        verify = check["check_text"]
+        verify(b"notice\n", b"notice\n", "fixture")
+        for data, expected in [(b"notice", b"notice\n"), (b" ", b" "), (b"", b"")]:
+            with self.assertRaisesRegex(ValueError, "notice: fixture"):
+                verify(data, expected, "fixture")
+
+    def test_unpinned_sources_rejected_before_opening_tar(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "example.tar"
+            archive.write_bytes(b"unverified")
+            with self.assertRaisesRegex(ValueError, "published 1.0.0"):
+                check["source_inventory"](archive)
+
+    def test_font_and_archive_hashes_must_match(self):
+        verify = check["check_links"]
+        verify(self.bom, self.fonts, set(), self.sources)
+        for sources in ({}, {"dependencies/Open_Sans.zip": "0" * 64}):
+            with self.assertRaisesRegex(ValueError, "Source dependency mismatch"):
+                verify(self.bom, self.fonts, set(), sources)
+        with self.assertRaisesRegex(ValueError, "Font hash mismatch"):
+            verify(self.bom, {self.name: "0" * 64}, set(), self.sources)
+
+    def test_only_historical_removals_may_be_missing(self):
+        verify = check["check_links"]
+        removed = next(iter(check["REMOVED"]))
+        self.bom["components"].append(dict(self.font, name=removed, **{"bom-ref": "runtime-font:removed"}))
+        verify(self.bom, self.fonts, {removed}, self.sources)
+        for fonts, ignored in [(self.fonts, set()), ({}, {removed}), ({**self.fonts, removed: "0" * 64}, {removed})]:
+            with self.assertRaisesRegex(ValueError, "Font inventory mismatch"):
+                verify(self.bom, fonts, ignored, self.sources)
+
+    def test_ambiguous_or_missing_source_links_fail(self):
+        verify = check["check_links"]
+        edge = self.bom["dependencies"][0]
+        for edges in ([], [edge, edge], [dict(edge, dependsOn=[])], [dict(edge, dependsOn=edge["dependsOn"] * 2)]):
+            with self.assertRaises(ValueError):
+                verify(dict(self.bom, dependencies=edges), self.fonts, set(), None)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            verify(dict(self.bom, components=[self.source, self.font, self.font]), self.fonts, set(), None)
+
+    def test_open_sans_cannot_be_attributed_to_the_removed_font(self):
+        self.source["name"] = "font_liberation_narrow"
+        self.font["properties"][0]["value"] = "font_liberation_narrow"
+        with self.assertRaisesRegex(ValueError, "Wrong Open Sans source"):
+            check["check_links"](self.bom, self.fonts, set(), None)
+
+    def test_font_cannot_reference_a_build_only_or_unknown_archive(self):
+        self.source["properties"][1]["value"] = "build-only"
+        with self.assertRaisesRegex(ValueError, "packaged resource"):
+            check["check_links"](self.bom, self.fonts, set(), None)
+        self.bom["dependencies"][0]["dependsOn"] = ["unknown"]
+        with self.assertRaisesRegex(ValueError, "Unknown font source"):
+            check["check_links"](self.bom, self.fonts, set(), None)
+
+
+if __name__ == "__main__":
+    unittest.main()
