@@ -120,7 +120,7 @@ let nextContainerTag = 3001;
 
 export async function createExample(
   sourcePath = path.join(repo, 'example/src/App.tsx'),
-  { wrapperSourcePath = wrapperPath, nativeMethods = {} } = {}
+  { wrapperSourcePath = wrapperPath, nativeMethods = {}, e2eFixtureUriRoot } = {}
 ) {
   const hosts = new Map();
   const calls = [];
@@ -218,6 +218,7 @@ export async function createExample(
   const tag = nextContainerTag++;
   const element = React.createElement(app.default, {
     benchmarkUri: 'file:///initial.pdf',
+    e2eFixtureUriRoot,
   });
   async function commit(action) {
     action?.();

@@ -303,12 +303,9 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
         )
       }
 
-      sourceInput.tap()
-      sourceInput.typeKey("a", modifierFlags: .command)
-      sourceInput.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
-      sourceInput.typeText(" ")
-      XCTAssertEqual(sourceInput.value as? String, " ")
-      app.buttons["source-open-button"].tap()
+      let close = app.buttons["source-close-button"]
+      XCTAssertTrue(close.waitForExistence(timeout: 5))
+      close.tap()
       let viewerSurface = app.descendants(matching: .any)["viewer-surface"]
       let closed = XCTNSPredicateExpectation(
         predicate: NSPredicate(format: "exists == false"),
@@ -317,8 +314,9 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
       XCTAssertEqual(
         XCTWaiter.wait(for: [closed], timeout: 30),
         .completed,
-        "Clearing the source did not close the native viewer session."
+        "Closing the fixture did not remove the viewer surface."
       )
+      XCTAssertTrue(app.descendants(matching: .any)["empty-state"].waitForExistence(timeout: 5))
     }
   }
 

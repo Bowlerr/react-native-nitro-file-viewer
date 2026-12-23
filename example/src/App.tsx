@@ -170,6 +170,22 @@ export default function App({
     setPage(undefined);
   }, []);
 
+  const replaceSource = useCallback(
+    (resolvedUri: string) => {
+      requestedSourceUriRef.current = resolvedUri;
+      cancelScheduledBenchmarkAction();
+      setCapabilities(undefined);
+      setMetadata(undefined);
+      setReloadPaginationVisible(false);
+      resetPageNavigation();
+      setSlide(1);
+      setSlideCount(0);
+      setPasswordRetryAvailable(false);
+      setActiveUri(resolvedUri);
+    },
+    [cancelScheduledBenchmarkAction, resetPageNavigation]
+  );
+
   const openDraftUri = useCallback(() => {
     uriInputRef.current?.blur();
     Keyboard.dismiss();
@@ -187,17 +203,18 @@ export default function App({
       setStatus('Same source retained');
       return;
     }
-    requestedSourceUriRef.current = resolvedUri;
-    cancelScheduledBenchmarkAction();
-    setCapabilities(undefined);
-    setMetadata(undefined);
-    setReloadPaginationVisible(false);
-    resetPageNavigation();
-    setSlide(1);
-    setSlideCount(0);
-    setPasswordRetryAvailable(false);
-    setActiveUri(resolvedUri);
-  }, [cancelScheduledBenchmarkAction, e2eFixtureUriRoot, resetPageNavigation]);
+    replaceSource(resolvedUri);
+  }, [e2eFixtureUriRoot, replaceSource]);
+
+  const closeFixture = useCallback(() => {
+    replaceSource(EMPTY_URI);
+    draftUriRef.current = EMPTY_URI;
+    setDraftUri(EMPTY_URI);
+    searchQueryRef.current = '';
+    setSearchQuery('');
+    setZoom(undefined);
+    setStatus('No document open');
+  }, [replaceSource]);
 
   const handleDraftUriChange = useCallback((uri: string) => {
     draftUriRef.current = uri;
@@ -652,6 +669,13 @@ export default function App({
               testID="source-open-button"
               onPress={openDraftUri}
             />
+            {e2eFixtureUriRoot !== undefined && !benchmarkMode && activeUri ? (
+              <ToolbarButton
+                label="Close"
+                testID="source-close-button"
+                onPress={closeFixture}
+              />
+            ) : null}
           </View>
           <Text
             accessibilityLiveRegion="polite"
