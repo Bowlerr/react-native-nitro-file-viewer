@@ -623,7 +623,7 @@ function run(harness, overrides = {}) {
   );
 }
 
-async function waitForExactFileContents(path, expected, timeoutMs = 5_000) {
+async function waitForExactFileContents(path, expected, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (existsSync(path) && readFileSync(path, 'utf8').trim() === expected) {
@@ -1074,7 +1074,9 @@ test('queues a launch-window signal and terminates the runner before cleanup', a
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
-    await waitForExactFileContents(harness.innerLifecycle, 'running');
+    // The mock coordinator starts multiple subprocesses before it can signal
+    // readiness. Keep that startup allowance separate from the shutdown limit.
+    await waitForExactFileContents(harness.innerLifecycle, 'running', 30_000);
     assert.equal(child.kill('SIGTERM'), true);
     const outcome = await new Promise((resolvePromise, rejectPromise) => {
       const timeout = setTimeout(() => {
