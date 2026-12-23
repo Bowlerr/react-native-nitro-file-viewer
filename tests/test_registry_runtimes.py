@@ -67,6 +67,32 @@ class RegistryRuntimesTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify(archive, bad, archive.namelist())
 
+    def test_office_inventory_covers_final_ui_assets_and_merged_metadata(self):
+        mapping = {
+            "assets/notebookbar.ui": "assets/notebookbar.ui",
+            "notices/notice": "assets/nitro-file-viewer/notices/notice",
+            "engine-metadata.env": "assets/nitro-file-viewer/engine-metadata.env",
+            "assets/nitro-file-viewer/engine-metadata.env": "assets/nitro-file-viewer/engine-metadata.env",
+            "include/COKit.h": "prefab/modules/cokit/include/COKit.h",
+            "jniLibs/arm64-v8a/example.so": "jni/arm64-v8a/example.so",
+        }
+        verify = check["verify_office_payload"]
+        with ZipFile(io.BytesIO(), "w") as archive:
+            for name in set(mapping.values()) | {"AndroidManifest.xml", "prefab/prefab.json",
+                                                  "prefab/modules/cokit/module.json",
+                                                  "assets/nitro-file-viewer/distribution.env"}:
+                archive.writestr(name, b"fixture")
+            rows = [{"name": name, "hashes": [{"content": digest}]} for name in mapping]
+            self.assertEqual(verify(archive, rows), {"jni/arm64-v8a/example.so"})
+            for index in [0, 3]:
+                changed = rows.copy()
+                changed[index] = dict(rows[index], hashes=[{"content": "0" * 64}])
+                with self.assertRaises(ValueError):
+                    verify(archive, changed)
+            for wrong in [rows[1:], rows + [rows[0]]]:
+                with self.assertRaises(ValueError):
+                    verify(archive, wrong)
+
 
 class IosRebuildTest(unittest.TestCase):
     def setUp(self):
@@ -84,9 +110,9 @@ class IosRebuildTest(unittest.TestCase):
         self.spec.write_text("placeholder")
         notice = self.root / "third_party/notices/SOURCE-AVAILABILITY.txt"
         notice.parent.mkdir()
-        notice.write_text("1.0.0 source\n")
+        notice.write_text("1.0.1 source\n")
         bundle = check["IOS_BUNDLE"]
-        members = {"runtime-binding.json": b"historical binding", check["IOS_NOTICE"]: notice.read_bytes(),
+        members = {"runtime-binding.json": b"historical binding", check["IOS_NOTICE"]: b"1.0.0 source\n",
                    bundle + "Info.plist": plistlib.dumps({"CFBundleVersion": "1.0.0",
                                                          "CFBundleShortVersionString": "1.0.0"})}
         for name in ["PrivacyInfo.xcprivacy", "share/registry/main.xcd", "program/bootstraprc", "services.rdb",
@@ -120,6 +146,7 @@ class IosRebuildTest(unittest.TestCase):
         self.originals = members
         ledger = "".join(f"{hashlib.sha256(members[name]).hexdigest()}  {name}\n" for name in sorted(members))
         overrides = {"ROOT": self.root, "IOS_BASE_LIBRARIES": self.base,
+                     "BASE_NOTICE_SHA256": hashlib.sha256(members[check["IOS_NOTICE"]]).hexdigest(),
                      "IOS_BASE_LEDGER_SHA256": hashlib.sha256(ledger.encode()).hexdigest()}
         for scope in (stage["stage_ios"].__globals__, stage["REGISTRY"], check["verify_ios"].__globals__,
                       stage["REGISTRY"]["verify_ios_base"].__globals__):
@@ -143,6 +170,7 @@ class IosRebuildTest(unittest.TestCase):
             self.assertEqual(meta["RUNTIME_VERSION"], "1.0.1")
             self.assertEqual(meta["IOS_WORKSHEET_PATCH_SHA256"], stage["sha"](self.patch))
             self.assertEqual(archive.read(check["IOS_SUPPLEMENT"]), self.patch.read_bytes())
+            self.assertEqual(archive.read(check["IOS_NOTICE"]), b"1.0.1 source\n" + check["IOS_NOTE"])
             for key, (member, path) in self.libraries.items():
                 self.assertEqual(archive.read(member), path.read_bytes())
                 self.assertEqual(meta[f"{key}_LIBRARY_SHA256"], stage["sha"](path))

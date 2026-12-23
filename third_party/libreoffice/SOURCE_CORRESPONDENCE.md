@@ -8,15 +8,28 @@ patches and checksum manifests, use the repository or the
 [corresponding-source archive](../../docs/THIRD_PARTY_NOTICES.md).
 This document is not legal advice.
 
-For iOS 1.0.1, apply `ios-explicit-hidden-worksheet.patch` after the
-1.0.0 patches below. The runtime bundle includes this file in `notices/`.
+## Source for the 1.0.1 packages
+
+Get the [base archive and patch](../notices/SOURCE-AVAILABILITY.txt)
+and verify their SHA-256 digests. Start with the archive's `BUILDING.md`
+and apply the 1.0.0 patches for the target platform as listed below.
+Android uses those engine libraries unchanged.
+
+For an iOS source build, apply `ios-explicit-hidden-worksheet.patch`
+once after the base patches. The runtime includes it in `notices/`.
 It changes only `sc/source/ui/unoobj/docuno.cxx` and
 `sc/source/ui/view/tabview3.cxx` in Calc. The repository's
-`scripts/rebuild-ios-worksheet-runtime.py` rebuilds both objects for
-device and Simulator and checks that restoring the original objects
-reproduces each base library exactly. The external 1.0.1 inventory
-and provenance identify the new libraries. The Android engines have
-no additional worksheet patch.
+`scripts/rebuild-ios-worksheet-runtime.py` provides an incremental route.
+Use the device and Simulator source and build directories from a configured
+1.0.0 build, including the generated headers and unpacked dependencies.
+Pass the original XCFramework from the
+[1.0.0 viewer archive](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
+as `--framework`. Leave the base patches in place and omit the worksheet patch
+when preparing those inputs. The script applies the extra patch in a scratch directory and checks
+that restoring the original objects reproduces each base library exactly.
+The external 1.0.1 inventory and provenance identify the new libraries.
+
+## Base engine sources
 
 All three engines use LibreOffice core 26.4.4.0 from Collabora Online
 commit [`4fc9205507bc015076ef729ea33bde5fefff8c22`](https://github.com/CollaboraOnline/online.mirror/commit/4fc9205507bc015076ef729ea33bde5fefff8c22).

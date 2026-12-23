@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.homepage = 'https://github.com/Bowlerr/react-native-nitro-file-viewer'
   s.license = { :type => 'MPL-2.0', :file => 'NitroFileViewerLibreOfficeResources.bundle/notices/LibreOffice-LICENSE.txt' }
   s.author = 'Chris Bowler'
-  s.source = { :http => "#{s.homepage}/releases/download/v1.0.1/NitroFileViewerLibreOfficeRuntime-1.0.1.zip", :sha256 => '610b801169944a7098291a4c3bbb3daba1c135398e84316f14d5c4d255c1e4ec' }
+  s.source = { :http => "#{s.homepage}/releases/download/v1.0.1/NitroFileViewerLibreOfficeRuntime-1.0.1.zip", :sha256 => '55b263fc5bfbaae0238e8a8055b5b6389d8a4899d1d60818272a64def4c5de95' }
   s.platform = :ios, '15.1'
   s.vendored_frameworks = 'NitroFileViewerLibreOfficeRuntime.xcframework'
   s.resources = 'NitroFileViewerLibreOfficeResources.bundle'

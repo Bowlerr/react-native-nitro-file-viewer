@@ -2235,6 +2235,7 @@ make_android_partial() {
   printf '%s\n' 'bootstrap' > "$runtime/assets/program/bootstraprc"
   printf '%s\n' 'services' > "$runtime/assets/program/services.rdb"
   printf '%s\n' 'registry' > "$runtime/assets/share/registry/main.xcd"
+  printf '%s\n' '<!-- interface-local-resource-path fixture -->' '<interface/>' > "$runtime/assets/fixture.ui"
   printf '%s\n' 'fonts' > "$runtime/assets/unpack/etc/fonts/fonts.conf"
   printf '%s\n' 'licence asset' > "$runtime/assets/license.html"
   printf '%s\n' 'notice asset' > "$runtime/assets/notice.txt"
@@ -2530,6 +2531,41 @@ if ! cmp -s "$aar_one" "$aar_two"; then
   echo "Identical Android runtime inputs did not produce a reproducible AAR." >&2
   exit 1
 fi
+
+# Standalone Maven recipients must get the source statement and supplements.
+# The shipped inventory must describe the sanitised UI, even on a fresh stage.
+"$repository_root/scripts/libreoffice/package-android-runtime-aar.sh" \
+  "$release_runtime" "$maven_repository_one" 1.0.1 >/dev/null
+split_runtime="$maven_repository_one/$group_path/$ANDROID_RUNTIME_ARTIFACT/1.0.1/$ANDROID_RUNTIME_ARTIFACT-1.0.1"
+python3 - "$repository_root" "$aar_one" "$split_runtime" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+root, legacy, stem = sys.argv[1:]
+third_party = Path(root) / 'third_party'
+notices = 'assets/nitro-file-viewer/notices/'
+with ZipFile(legacy) as archive:
+    assert notices + 'SOURCE-AVAILABILITY.txt' not in archive.namelist()
+with ZipFile(stem + '.aar') as archive:
+    files = {'notices/SOURCE-AVAILABILITY.txt': third_party / 'notices/SOURCE-AVAILABILITY.txt'}
+    supplements = list((third_party / 'libreoffice/notices').glob('LibreOffice-*-LICENSE.txt'))
+    assert len(supplements) == 7
+    supplements.append(third_party / 'notices/Android-NDK-r27b-libcxx-LICENSE.txt')
+    files.update(('notices/supplemental/' + path.name, path) for path in supplements)
+    inventory = json.loads(Path(stem + '-sbom.cdx.json').read_bytes())
+    hashes = {row['name']: row['hashes'][0]['content'] for row in inventory['components']}
+    for name, path in files.items():
+        data = archive.read('assets/nitro-file-viewer/' + name)
+        assert data == path.read_bytes() and data, name
+        assert hashes[name] == hashlib.sha256(data).hexdigest(), name
+    ui = archive.read('assets/fixture.ui')
+    assert ui == b'<interface/>\n'
+    assert hashes['assets/fixture.ui'] == hashlib.sha256(ui).hexdigest()
+PY
+
 for staged_file in \
   "$aar_one" \
   "$maven_repository_one/$artifact_relative/$ANDROID_RUNTIME_ARTIFACT-$runtime_version.pom" \

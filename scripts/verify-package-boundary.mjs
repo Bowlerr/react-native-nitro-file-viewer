@@ -183,6 +183,8 @@ export const REQUIRED_FILES = [
   'third_party/libreoffice/notices/LibreOffice-libpng-LICENSE.txt',
   'third_party/libreoffice/notices/LibreOffice-libtiff-LICENSE.txt',
   'third_party/notices/Nitro-0.37.1-LICENSE.txt',
+  'third_party/notices/SOURCE-AVAILABILITY.txt',
+  'android/src/main/assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt',
   'third_party/pdfium-android/LICENSE',
   'third_party/pdfium-android/README.md',
   'third_party/pdfium-android/revision.env',

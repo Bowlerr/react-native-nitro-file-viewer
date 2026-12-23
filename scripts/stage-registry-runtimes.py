@@ -167,7 +167,7 @@ def stage_ios(native: Path, output: Path, ios_rebuild: Path):
     edits = {
         "engine-metadata.env": metadata,
         info: files[info].read_bytes().replace(b"<string>1.0.0</string>", b"<string>1.0.1</string>"),
-        notice: files[notice].read_bytes() + REGISTRY["IOS_NOTE"],
+        notice: (ROOT / "third_party/notices/SOURCE-AVAILABILITY.txt").read_bytes() + REGISTRY["IOS_NOTE"],
         REGISTRY["IOS_SUPPLEMENT"]: patch_data,
     }
     hashes.update({name: hashlib.sha256(data).hexdigest() for name, data in edits.items()})

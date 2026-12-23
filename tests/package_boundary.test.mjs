@@ -55,6 +55,8 @@ test('core package requires native build inputs, pins and notices', () => {
     'third_party/libreoffice/SOURCE_CORRESPONDENCE.md',
     'third_party/libreoffice/notices/LibreOffice-ICU-LICENSE.txt',
     'third_party/notices/Nitro-0.37.1-LICENSE.txt',
+    'third_party/notices/SOURCE-AVAILABILITY.txt',
+    'android/src/main/assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt',
     'docs/THIRD_PARTY_NOTICES.md',
   ]) {
     const packageReport = report();

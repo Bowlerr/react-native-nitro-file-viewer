@@ -22,6 +22,7 @@ IOS_BASE_LIBRARIES = {
 }
 # SHA-256 of the sorted checksum ledger for all 2,248 v1.0.0 iOS files.
 IOS_BASE_LEDGER_SHA256 = "0b9cf4ed54f34e0e0a40026a69e0cb0fb580e00535266d1bf3212382ae5f4bf6"
+BASE_NOTICE_SHA256 = "35456a98e8c488360b460939e4830b37985c54d29a208b38ad88c1b881de0b9e"
 IOS_BUNDLE = "NitroFileViewerLibreOfficeResources.bundle/"
 IOS_BASE_BINDING = "base-1.0.0/runtime-binding.json"
 IOS_NOTICE = IOS_BUNDLE + "notices/SOURCE-AVAILABILITY.txt"
@@ -29,9 +30,8 @@ IOS_PATCH = Path("third_party/libreoffice/patches/ios-explicit-hidden-worksheet.
 IOS_SUPPLEMENT = IOS_BUNDLE + "notices/" + IOS_PATCH.name
 IOS_NOTE = (
     "\niOS 1.0.1 source supplement\n\n"
-    f"Apply {IOS_PATCH.name} from this directory to the\n"
-    "1.0.0 engine source referenced above. It supplies the only engine source\n"
-    "change for the iOS 1.0.1 device and Simulator libraries.\n"
+    f"This directory also contains {IOS_PATCH.name},\n"
+    "the additional source change for the device and Simulator libraries.\n"
 ).encode()
 
 
@@ -141,7 +141,7 @@ def verify_ios(directory, pod, pins, files):
         require(base.pop(IOS_SUPPLEMENT) == patch_hash, "Incorrect iOS source supplement")
         statement = (ROOT / "third_party/notices/SOURCE-AVAILABILITY.txt").read_bytes()
         require(z.read(IOS_NOTICE) == statement + IOS_NOTE, "Incorrect iOS source statement")
-        base[IOS_NOTICE] = hashlib.sha256(statement).hexdigest()
+        base[IOS_NOTICE] = BASE_NOTICE_SHA256
         info = IOS_BUNDLE + "Info.plist"
         bundle = z.read(info)
         fields = plistlib.loads(bundle)
@@ -178,6 +178,38 @@ def verify_ios(directory, pod, pins, files):
             require(z.getinfo("NitroFileViewerLibreOfficeResources.bundle/" + path).file_size, f"Empty {path}")
 
 
+def verify_office_payload(archive, components):
+    # The runtime SBOM retains the input layout. Packaging moves these files
+    # and emits the manifest, distribution binding and Prefab descriptors.
+    root = "assets/nitro-file-viewer/"
+    generated = {"AndroidManifest.xml", root + "distribution.env", "prefab/prefab.json",
+                 "prefab/modules/cokit/module.json"}
+    expected = {}
+    seen = set()
+    for row in components:
+        name = row["name"]
+        require(name not in seen, f"Duplicate Android SBOM file: {name}")
+        seen.add(name)
+        if name.startswith("jniLibs/"):
+            member = "jni/" + name.removeprefix("jniLibs/")
+        elif name.startswith("include/"):
+            member = "prefab/modules/cokit/" + name
+        elif name.startswith("assets/"):
+            member = name
+        else:
+            member = root + name
+        digest = row["hashes"][0]["content"]
+        # Both metadata copies map to one asset and must be identical.
+        if member in expected:
+            require(member == root + "engine-metadata.env" and expected[member] == digest,
+                    f"Conflicting Android SBOM files: {member}")
+        expected[member] = digest
+    members = archive.namelist()
+    require(len(set(members)) == len(members) and generated <= set(members), "Invalid Android AAR layout")
+    verify_members(archive, expected, set(members) - generated)
+    return {name for name in expected if name.startswith("jni/")}
+
+
 def verify_android(maven, group, artifact, version, pins, files, pdfium=False):
     directory = maven / group.replace(".", "/") / artifact / version
     stem = f"{artifact}-{version}"
@@ -207,21 +239,23 @@ def verify_android(maven, group, artifact, version, pins, files, pdfium=False):
         require(metadata["RUNTIME_VERSION"] == version, f"Bad {artifact} version")
         if pdfium:
             expected = {f"jni/{abi}/libpdfium.so": digest for abi, digest in evidence["nativeLibraries"].items()}
+            verify_members(z, expected, [name for name in z.namelist() if name.startswith("jni/")])
+            libraries = set(expected)
             notices = ["pdfium.txt", "bblanchon-pdfium-binaries-MIT.txt"]
         else:
             require(metadata["RUNTIME_SBOM_SHA256"] == files[sbom] == evidence["runtimeSbomSha256"],
                     "Office SBOM binding mismatch")
-            expected = {c["name"].replace("jniLibs/", "jni/", 1): c["hashes"][0]["content"]
-                        for c in json.loads(sbom.read_bytes())["components"] if c["name"].startswith("jniLibs/")}
-            notices = NOTICES
+            libraries = verify_office_payload(z, json.loads(sbom.read_bytes())["components"])
+            notices = [*NOTICES, "SOURCE-AVAILABILITY.txt", "supplemental/Android-NDK-r27b-libcxx-LICENSE.txt"]
+            notices.extend("supplemental/" + path.name for path in
+                           (ROOT / "third_party/libreoffice/notices").glob("LibreOffice-*.txt"))
             for path in ("assets/program/bootstraprc", "assets/program/services.rdb", "assets/share/registry/main.xcd"):
                 require(z.getinfo(path).file_size, f"Empty {path}")
         for notice in notices:
             require(z.getinfo(base + "notices/" + notice).file_size, f"Empty {notice}")
         library = "libpdfium.so" if pdfium else "liblo-native-code.so"
-        require({f"jni/{abi}/{library}" for abi in ABIS} <= expected.keys() and
-                {name.split("/")[1] for name in expected} == ABIS, f"Incorrect ABI set for {artifact}")
-        verify_members(z, expected, [name for name in z.namelist() if name.startswith("jni/")])
+        require({f"jni/{abi}/{library}" for abi in ABIS} <= libraries and
+                {name.split("/")[1] for name in libraries} == ABIS, f"Incorrect ABI set for {artifact}")
 
 
 def verify_package_bom(bom, name, digest, expected):

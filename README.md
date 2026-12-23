@@ -554,16 +554,15 @@ pinned CommonMark parser is BSD-2-Clause. The Android PDF runtime is assembled
 from the MIT-licensed `bblanchon/pdfium-binaries` distribution and retains
 PDFium's BSD-3-Clause, Apache-2.0, and other permissive third-party notices
 inside the resolved AAR and Android assets. The LibreOffice/Collabora engine
-and the libraries, fonts and data built into it keep their own licences:
-mainly the Mozilla Public License 2.0, with Mozilla Public License 1.1,
+and the libraries, fonts and data built into it retain their own licences.
+These include Mozilla Public License 2.0, Mozilla Public License 1.1,
 Apache-2.0, BSD, MIT, SIL Open Font License and other permissive terms.
-Nothing that is only under the GNU GPL or LGPL ships. An app that contains the
-engines is therefore not "MIT-only": it must carry the notices and tell its
-users where the engine source can be obtained.
-[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every
-component and what an app must do. That document is an engineering record.
-No qualified legal review of this package was done; the owner decided on
-6 December 2026 to release it without one.
+Apps that include the engines need to carry the notices and tell users how
+to get the matching source. For 1.0.1 this includes the base archive and,
+on iOS, the extra worksheet patch. See the
+[app instructions and source links](docs/THIRD_PARTY_NOTICES.md#source-code-availability).
+No qualified legal review was done. The owner's decision on 6 December 2026
+to distribute 1.0.0 without one applied to that release alone.
 
 The engine is a modified build of the Collabora Online / LibreOffice core.
 LibreOffice, The Document Foundation and Collabora are names and marks of
