@@ -502,6 +502,7 @@ if [[ "$status" == 0 ]]; then
     "UNICODE_HELPER_APK_SHA256=$reported_helper_sha" \
     "CANDIDATE_TARBALL_SHA256=$reported_candidate_sha" \
     'INSTALL_MODE=streamed-and-verified' \
+    'EXAMPLE_INITIAL_STATE=cleared' \
     "INSTALLED_APK_SHA256=$reported_app_sha" \
     "INSTALLED_UNICODE_HELPER_SHA256=$reported_helper_sha" \
     'MAESTRO_SCOPE=android-office-documents' \
@@ -1195,6 +1196,20 @@ test('rejects inner evidence that drifts from an explicitly pinned identity', ()
     assert.match(outerResult, /^RESULT=FAILED$/mu);
     assert.match(outerResult, /^INNER_BINDING_STATUS=SEMANTIC_MISMATCH$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('rejects reset evidence when a fresh installation was required', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, { NFV_E2E_REQUIRE_FRESH_INSTALL: '1' });
+    assert.equal(result.status, 74, `${result.stdout}\n${result.stderr}`);
+    const receipt = readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8');
+    assert.match(receipt, /^INNER_BINDING_STATUS=SEMANTIC_MISMATCH$/mu);
+    assert.match(receipt, /^CLEANUP_RESULT=PASS$/mu);
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

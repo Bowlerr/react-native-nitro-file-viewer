@@ -42,6 +42,10 @@ function createHarness(release = '1.0.0-rc.1') {
 const args = process.argv.slice(2);
 if (args[0] === 'manifest' && args[1] === 'debuggable') {
   process.stdout.write('false\n');
+} else if (args[0] === 'manifest' && args[1] === 'application-id') {
+  process.stdout.write('nitrofileviewer.example\n');
+} else if (args[0] === 'manifest' && args[1] === 'print') {
+  process.stdout.write('<application android:allowBackup="' + process.env.NFV_TEST_BACKUP + '" />\n');
 } else if (args[0] === 'manifest' && args[1] === 'permissions') {
   process.stdout.write('android.permission.VIBRATE\n');
 } else if (args[0] === 'dex' && args[1] === 'packages') {
@@ -116,6 +120,8 @@ else if (command[0] === 'shell' && command[1] === 'getprop') {
     'ro.build.fingerprint': 'synthetic/fingerprint',
   };
   process.stdout.write((values[property] || '') + '\n');
+} else if (command.join(' ') === 'shell pm list packages -u --user 0 nitrofileviewer.example') {
+  process.stdout.write('package:nitrofileviewer.example\n');
 } else if (command[0] === 'install') {
   process.stderr.write('synthetic install refusal\n');
   process.exit(42);
@@ -325,6 +331,35 @@ test('rejects unsafe or missing candidate tarballs', () => {
     }
   } finally {
     rmSync(harness.temporaryRoot, { force: true, recursive: true });
+  }
+});
+
+test('fresh install refuses backups and retained package records before installation', () => {
+  for (const backup of ['true', 'false']) {
+    const harness = createHarness('1.0.1');
+    const runId = `fresh-inputs-${process.pid}-${backup}`;
+    const evidenceRoot = join(
+      projectRoot,
+      '.artifacts',
+      `android-office-document-physical-test-device-${runId}`
+    );
+    try {
+      const result = run(harness, {
+        NFV_E2E_REQUIRE_FRESH_INSTALL: '1',
+        NFV_TEST_BACKUP: backup,
+        NFV_E2E_CANDIDATE_TARBALL: harness.candidatePath,
+        NFV_E2E_RUN_ID: runId,
+        NFV_E2E_UNICODE_INPUT_APK: harness.helperPath,
+      });
+      assert.equal(result.status, 65, result.stderr);
+      assert.match(
+        result.stderr,
+        backup === 'true' ? /backups disabled/u : /no retained package data/u
+      );
+    } finally {
+      rmSync(evidenceRoot, { force: true, recursive: true });
+      rmSync(harness.temporaryRoot, { force: true, recursive: true });
+    }
   }
 });
 

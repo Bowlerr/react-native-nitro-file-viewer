@@ -18,6 +18,7 @@ required_forward_port=56001
 required_device_tcp_port=5555
 required_maestro_endpoint=localhost:56001
 normal_owner_bridge=${NFV_E2E_NORMAL_ADB_BRIDGE:-0}
+require_fresh_install=${NFV_E2E_REQUIRE_FRESH_INSTALL:-0}
 expected_app_apk_sha256=${NFV_E2E_EXPECTED_APP_APK_SHA256:-}
 expected_helper_apk_sha256=${NFV_E2E_EXPECTED_UNICODE_HELPER_APK_SHA256:-}
 expected_candidate_sha256=${NFV_E2E_EXPECTED_CANDIDATE_TARBALL_SHA256:-}
@@ -66,6 +67,10 @@ if [[ "${NFV_E2E_TOOLING_EDIT_FREEZE:-}" != 1 ]]; then
 fi
 if [[ "$normal_owner_bridge" != 0 && "$normal_owner_bridge" != 1 ]]; then
   echo 'NFV_E2E_NORMAL_ADB_BRIDGE must be 0 or 1' >&2
+  exit 64
+fi
+if [[ "$require_fresh_install" != 0 && "$require_fresh_install" != 1 ]]; then
+  echo 'NFV_E2E_REQUIRE_FRESH_INSTALL must be 0 or 1' >&2
   exit 64
 fi
 # Only the normal server may discover USB in bridge mode, including after an
@@ -656,7 +661,7 @@ bind_inner_evidence() {
   local evidence_relative_path
   local report_name
   local required_line
-  local required_line_count
+  local expected_state=cleared
   local matrix_device_id=$physical_serial
   if [[ "$normal_owner_bridge" == 1 ]]; then
     matrix_device_id=$required_maestro_endpoint
@@ -691,6 +696,9 @@ bind_inner_evidence() {
       inner_binding_status=RESULT_FAILED
       return 1
     fi
+    if [[ "$require_fresh_install" == 1 ]]; then
+      expected_state=verified-fresh-install
+    fi
     for required_line in \
       "DEVICE_SERIAL=$physical_serial" \
       'TARGET_KIND=physical' \
@@ -702,6 +710,7 @@ bind_inner_evidence() {
       "UNICODE_HELPER_APK_SHA256=$expected_helper_apk_sha256" \
       "CANDIDATE_TARBALL_SHA256=$expected_candidate_sha256" \
       'INSTALL_MODE=streamed-and-verified' \
+      "EXAMPLE_INITIAL_STATE=$expected_state" \
       "INSTALLED_APK_SHA256=$expected_app_apk_sha256" \
       "INSTALLED_UNICODE_HELPER_SHA256=$expected_helper_apk_sha256" \
       "MAESTRO_SCOPE=$maestro_scope" \
@@ -711,8 +720,8 @@ bind_inner_evidence() {
       "FLOW_REPORT_COUNT=$expected_flow_report_count" \
       "FLOW_SCREENSHOT_COUNT=$expected_flow_screenshot_count" \
       "FLOW_EVIDENCE_FILE_COUNT=$expected_flow_evidence_file_count"; do
-      required_line_count=$(grep -Fxc "$required_line" "$inner_evidence_root/result.env" || true)
-      if [[ "$required_line_count" != 1 ]]; then
+      if [[ $(grep -Ec "^${required_line%%=*}=" "$inner_evidence_root/result.env" || true) != 1 ||
+            $(grep -Fxc "$required_line" "$inner_evidence_root/result.env" || true) != 1 ]]; then
         inner_binding_status=SEMANTIC_MISMATCH
         return 1
       fi
@@ -1352,6 +1361,7 @@ printf '%s\n' \
   "DEVICE_TCP_PORT=$required_device_tcp_port" \
   "LOCK_ROOT=$lock_root" \
   "SOURCE_APP_APK=$source_app_apk" \
+  "REQUIRE_FRESH_INSTALL=$require_fresh_install" \
   "SOURCE_UNICODE_HELPER_APK=$source_unicode_helper_apk" \
   "SOURCE_CANDIDATE_TARBALL=$source_candidate_tarball" \
   "RUN_INPUTS=$run_inputs_policy" \
@@ -1599,6 +1609,7 @@ NFV_E2E_EXPECTED_PHYSICAL_SERIAL="$physical_serial" \
 NFV_E2E_NORMAL_ADB_BRIDGE="$normal_owner_bridge" \
 NFV_E2E_BRIDGE_DEVICE_ID="$required_maestro_endpoint" \
 NFV_E2E_PREINSTALLED_EXACT=0 \
+NFV_E2E_REQUIRE_FRESH_INSTALL="$require_fresh_install" \
 NFV_E2E_TOOLING_EDIT_FREEZE=1 \
 NFV_E2E_RUN_ID="$run_id" \
 NFV_E2E_UNICODE_INPUT_APK="$unicode_helper_apk" \
