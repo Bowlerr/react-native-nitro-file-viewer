@@ -5,7 +5,7 @@
   "supportDefinitions": [
     {
       "path": "scripts/e2e/run-maestro-matrix.mjs",
-      "sha256": "c87ed878b695452ff357a3187e2a3c1ebe7635113c935d40d00b0e8517f9176a"
+      "sha256": "481eab174db5f895df8efaf26e6664a5a44e396b3fccc9caf2de4b95f3a1cf5a"
     },
     {
       "path": ".maestro/subflows/open-local-document.yaml",
@@ -13,7 +13,7 @@
     },
     {
       "path": "scripts/e2e/android-unicode-accessibility-evidence.mjs",
-      "sha256": "c2622df79ec8c2dc0a87af62023f146b0c27564be2d2f6536717264cc42eafc9"
+      "sha256": "689e8a97e618e5699c06be8832e626d3e2d2cfb8d459762dd63e69f922cadc71"
     }
   ],
   "flowDefinitions": [
@@ -55,22 +55,22 @@
     {
       "kind": "maestro",
       "path": ".maestro/pdf-navigation-android.yaml",
-      "sha256": "42ce93e3cf9db5b1ff622e6f87f9b59ec3d62cada95e20a3c78be27a62312177"
+      "sha256": "a61ffa29e123e71611365b78eb870ff5f0683c6ede071478745ab3066552e24f"
     },
     {
       "kind": "maestro",
       "path": ".maestro/presentation-hidden-navigation.yaml",
-      "sha256": "1723714da0ac1ab06896fc5206e22a29b855ac56624985ecb77f794b405a718a"
+      "sha256": "63e4720d341de37d97379a6450aecf8a638c4cba0947164dc57eac909c6d55bf"
     },
     {
       "kind": "maestro",
       "path": ".maestro/presentation-navigation.yaml",
-      "sha256": "fd223f683141efcc785b1d025ce51a176a03b5d819094a68ba0c00e0bb08e5c1"
+      "sha256": "d9a8077d26c17d176dd270b0496afa97c8238336cb74e4e14f1a3d4cac08a9da"
     },
     {
       "kind": "maestro",
       "path": ".maestro/presentation-show-navigation.yaml",
-      "sha256": "f665e8482ec6d5ba44d25d5ba479b31b0e472f2bd9d5a1ccea59d4894efcb5db"
+      "sha256": "01c3d4c6c11b13c5ce79f07bd4f14b55dbeab73fdd65d6698b0d54bcaf009026"
     },
     {
       "kind": "maestro",
