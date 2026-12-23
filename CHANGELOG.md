@@ -21,6 +21,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Restore the iOS viewport's rendered accessibility label when scrolling
   interrupts the first tile notification and the visible content has painted.
 
+### Known Android limitations in 1.0.1
+
+- Explicit navigation to a hidden XLSX worksheet can stop the Office renderer.
+- Android checks for PPTX, PPSX and ODP files protected with Unicode passwords
+  timed out while verifying slide rendering after search. All three files
+  opened and returned a search result.
+
+Fixes are targeted for 1.0.2. See the
+[Android guidance](docs/KNOWN_LIMITATIONS.md#android-limitations-in-101).
+
 ## [1.0.0] - 2026-12-09
 
 First release. It is distributed as a release archive (`.tgz`) attached to the

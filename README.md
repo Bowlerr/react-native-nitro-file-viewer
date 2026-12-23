@@ -120,6 +120,11 @@ The 1.0.1 npm and Yarn package is in preparation. Android requires two
 Maven Central artifacts and iOS requires a hosted runtime ZIP. Until these
 are available, use the complete 1.0.0 archive below.
 
+In the 1.0.1 candidate on Android, navigating to a hidden XLSX sheet can
+stop the Office renderer. For PPTX, PPSX and ODP files protected with
+Unicode passwords, tests could not confirm that slides finished drawing
+after search. See [Android limitations](docs/KNOWN_LIMITATIONS.md#android-limitations-in-101).
+
 <details>
 <summary>1.0.1 candidate only — planned iOS setup</summary>
 

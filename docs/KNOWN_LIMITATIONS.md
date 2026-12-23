@@ -1,8 +1,24 @@
 # Known limitations
 
-Runtime passes below apply to the artifacts they were run on; most predate
-the 1.0.0 release archive. Complete physical-device matrices for the 1.0.0
-archive remain pending.
+## Android limitations in 1.0.1
+
+The following Android issues are targeted for 1.0.2.
+
+- **Hidden XLSX worksheets.** Calling `goToWorksheet()` for a hidden sheet
+  can stop the Office renderer. In the affected workbook, the viewer
+  reported `RENDERING_FAILED` through `onError`. Use the visible worksheet
+  tabs and avoid programmatic jumps to hidden sheets.
+- **Search in protected presentations.** The PPTX, PPSX and ODP files
+  tested with Unicode passwords opened and returned a search result. In
+  each case, the Android test timed out after 150 seconds waiting for the
+  updated slide to finish drawing. This leaves the final display unverified.
+  If your app captures slides, do not use `onSearchResult` alone to decide
+  when to capture the updated view.
+
+## 1.0.0 phone checks
+
+The following checks cover the 1.0.0 archive. Full device testing remains
+incomplete.
 
 On 21 December 2026 the 1.0.0 archive was checked on an iPhone 12 (iOS 18.5)
 and a OnePlus 12 (Android 15). Every fixture format opened on both phones,
