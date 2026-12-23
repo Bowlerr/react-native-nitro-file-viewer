@@ -264,11 +264,13 @@ else if (command[0] === 'shell' && command[1] === 'getprop') {
   else if (command[2] === 'window' && command[3] === 'policy') {
     const locked = process.env.NFV_FAKE_LOCKED === '1';
     const value = process.env.NFV_FAKE_NUMERIC_LOCK === '1' ? (locked ? '1' : '0') : (locked ? 'true' : 'false');
-    process.stdout.write('mShowingLockscreen=' + value + '\n');
+    if (process.env.NFV_FAKE_TRUST_ONLY !== '1') {
+      process.stdout.write('mShowingLockscreen=' + value + '\n');
+    }
   } else if (command[2] === 'trust') {
     const locked = process.env.NFV_FAKE_LOCKED === '1';
     const value = process.env.NFV_FAKE_NUMERIC_LOCK === '1' ? (locked ? '1' : '0') : (locked ? 'true' : 'false');
-    process.stdout.write('deviceLocked=' + value + '\n');
+    process.stdout.write((process.env.NFV_FAKE_TRUST_LINE ?? 'deviceLocked=' + value) + '\n');
   } else process.exit(95);
 } else if (
   command[0] === 'shell' &&
@@ -895,6 +897,40 @@ test('rejects existing localhost forward ownership before touching a device', ()
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);
+  }
+});
+
+test('accepts a comma-delimited Android trust field as the only unlock proof', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, {
+      NFV_FAKE_TRUST_ONLY: '1',
+      NFV_FAKE_TRUST_LINE: 'trusted=0, deviceLocked=0, strongAuthRequired=0',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('rejects comma-delimited locked or malformed Android trust fields', () => {
+  for (const [line, message] of [
+    ['deviceLocked=1, trusted=0', /device is locked/u],
+    ['deviceLocked=01, trusted=0', /no affirmative unlocked-state proof/u],
+  ]) {
+    const harness = createHarness();
+    try {
+      const result = run(harness, {
+        NFV_FAKE_TRUST_ONLY: '1',
+        NFV_FAKE_TRUST_LINE: line,
+      });
+      assert.equal(result.status, 75, result.stderr);
+      assert.match(result.stderr, message);
+      assert.doesNotMatch(readFileSync(harness.adbLog, 'utf8'), /tcpip 5555/u);
+    } finally {
+      cleanupHarness(harness);
+    }
   }
 });
 

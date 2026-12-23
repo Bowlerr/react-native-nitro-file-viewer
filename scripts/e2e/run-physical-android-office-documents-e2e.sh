@@ -1436,8 +1436,9 @@ window_policy_dump=$(adb_selected shell dumpsys window policy)
 trust_dump=$(adb_selected shell dumpsys trust)
 lock_state_dump="${window_policy_dump}"$'\n'"${trust_dump}"
 awake_state_pattern='(^|[[:space:]])mWakefulness=Awake([[:space:]]|$)|(^|[[:space:]])Wakefulness:[[:space:]]*Awake([[:space:]]|$)'
-locked_state_pattern='(^|[[:space:]])(mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(true|1)([[:space:]]|$)'
-unlocked_state_pattern='(^|[[:space:]])(mShowingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(false|0)([[:space:]]|$)'
+# Android trust dumps can list multiple fields on a comma-separated line.
+locked_state_pattern='(^|[[:space:],])(mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(true|1)([[:space:],]|$)'
+unlocked_state_pattern='(^|[[:space:],])(mShowingLockscreen|isStatusBarKeyguard|deviceLocked|mKeyguardShowing)=(false|0)([[:space:],]|$)'
 printf '%s\n' "$power_dump" | \
   grep -E 'mWakefulness=|Wakefulness:' \
   > "$outer_evidence_root/preflight/power-state.txt" || true
