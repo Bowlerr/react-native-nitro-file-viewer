@@ -874,6 +874,8 @@ export default function App({
               <View style={styles.searchToolbar} testID="viewer-search-toolbar">
                 <TextInput
                   accessibilityLabel="Search document"
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   onChangeText={handleSearchQueryChange}
                   onSubmitEditing={searchDocument}
                   placeholder="Search"

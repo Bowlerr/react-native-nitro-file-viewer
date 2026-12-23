@@ -7,13 +7,7 @@ private func enterPassword(
   in app: XCUIApplication,
   file: StaticString,
   line: UInt
-) {
-  guard password.unicodeScalars.contains(where: { $0.value >= 0x80 }) else {
-    field.tap()
-    field.typeText(password)
-    return
-  }
-
+) throws {
   func waitForSecureLength(_ expected: Int) -> Bool {
     let ready = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in
@@ -29,12 +23,22 @@ private func enterPassword(
   }
 
   // The rejection message can appear before the new field is ready for input.
+  let requiresPaste = password.unicodeScalars.contains(where: { $0.value >= 0x80 })
   guard waitForSecureLength(0) else {
-    XCUIDevice.shared.press(.home)
+    if requiresPaste { XCUIDevice.shared.press(.home) }
     XCTFail("The retry field did not become ready and empty.", file: file, line: line)
-    return
+    throw FixtureEntryFailure.mismatch
   }
   field.tap()
+  if !requiresPaste {
+    field.typeText(password)
+    guard waitForSecureLength(password.utf16.count) else {
+      XCTFail("The secure field did not receive the complete retry input.", file: file, line: line)
+      throw FixtureEntryFailure.mismatch
+    }
+    return
+  }
+
   field.press(forDuration: 1.0)
   let paste = app.menuItems["Paste"]
   XCTAssertTrue(
@@ -122,16 +126,22 @@ private func configureE2EPasswordPasteboard(
     Data(password.utf8).base64EncodedString()
 }
 
-// Only repairs test input before Open. It never retries a document operation.
-private func deliverExactFixtureURI(
+private enum FixtureField {
+  case uri, search
+}
+
+// Repair test input before Open or Find. Never retry a document operation.
+private func deliverExactFixtureText(
   _ expected: String,
+  for field: FixtureField,
   read: () -> String,
   clear: (Int) -> Void,
   type: (String) -> Void,
   wait: (String) -> Bool,
   reportMismatch: (Int, String) -> Void
 ) -> Bool {
-  guard expected.hasPrefix("fixture://"), expected.utf16.count <= 256 else {
+  guard !expected.isEmpty, expected.utf16.count <= 256,
+        field != .uri || expected.hasPrefix("fixture://") else {
     return false
   }
   for attempt in 1...3 {
@@ -148,7 +158,18 @@ private func deliverExactFixtureURI(
           continue
         }
       }
-      type(expected)
+      if field == .uri && attempt == 1 {
+        type(expected)
+      } else {
+        // Pace searches and URI repairs. A burst can leave punctuation out
+        // of order even when the total length is correct.
+        var prefix = ""
+        for character in expected {
+          type(String(character))
+          prefix.append(character)
+          guard read() == prefix || (wait(prefix) && read() == prefix) else { break }
+        }
+      }
     }
     if wait(expected) && read() == expected { return true }
     reportMismatch(attempt, read())
@@ -156,12 +177,13 @@ private func deliverExactFixtureURI(
   return false
 }
 
-private enum FixtureURIEntryFailure: Error {
+private enum FixtureEntryFailure: Error {
   case mismatch
 }
 
-private func enterVerifiedFixtureURI(
-  _ uri: String,
+private func enterVerifiedFixtureText(
+  _ kind: FixtureField,
+  _ expected: String,
   into field: XCUIElement,
   file: StaticString,
   line: UInt
@@ -171,21 +193,24 @@ private func enterVerifiedFixtureURI(
     return value == field.placeholderValue ? "" : value
   }
   let reportMismatch: (Int, String) -> Void = { attempt, actual in
-    XCTContext.runActivity(named: "Fixture URI entry mismatch \(attempt)") { activity in
-      let attachment = XCTAttachment(string: "Expected: \(uri)\nActual: \(actual.prefix(512))")
+    XCTContext.runActivity(named: "\(kind) entry mismatch \(attempt)") { activity in
+      guard kind == .uri else { return }
+      let attachment = XCTAttachment(string: "Expected: \(expected)\nActual: \(actual.prefix(512))")
       attachment.lifetime = .keepAlways
       activity.add(attachment)
     }
   }
-  // Repeated taps can reposition the caret. Keep focus while clearing a failed
-  // delivery, and prove the field is empty before typing again.
+  // Focus once. Only move the caret when clearing an existing value.
   field.tap()
   let initial = read()
-  if !initial.isEmpty && initial != uri { reportMismatch(0, initial) }
-  let delivered = deliverExactFixtureURI(
-    uri,
+  if !initial.isEmpty && initial != expected { reportMismatch(0, initial) }
+  let delivered = deliverExactFixtureText(
+    expected,
+    for: kind,
     read: read,
     clear: { count in
+      // A misplaced trailing character can sit beyond the insertion point.
+      field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
       field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
     },
     type: { field.typeText($0) },
@@ -199,75 +224,9 @@ private func enterVerifiedFixtureURI(
     reportMismatch: reportMismatch
   )
   guard delivered else {
-    XCTFail("Fixture URI entry failed before Open. Expected \(uri); actual \(read()).", file: file, line: line)
-    throw FixtureURIEntryFailure.mismatch
+    XCTFail("XCUITest could not enter the complete \(kind) value.", file: file, line: line)
+    throw FixtureEntryFailure.mismatch
   }
-}
-
-private func normalizedSearchFieldValue(_ field: XCUIElement) -> String {
-  let value = field.value as? String ?? ""
-  return value == "Search" ? "" : value
-}
-
-private func waitForTextFieldValue(
-  _ expectedValue: String,
-  in field: XCUIElement,
-  timeout: TimeInterval = 2
-) -> Bool {
-  let expectation = XCTNSPredicateExpectation(
-    predicate: NSPredicate { object, _ in
-      guard let field = object as? XCUIElement else { return false }
-      return normalizedSearchFieldValue(field) == expectedValue
-    },
-    object: field
-  )
-  return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
-}
-
-private func enterVerifiedSearchQuery(
-  _ query: String,
-  into field: XCUIElement,
-  file: StaticString,
-  line: UInt
-) {
-  for _ in 0..<3 {
-    field.tap()
-    let normalizedValue = normalizedSearchFieldValue(field)
-    if normalizedValue != query {
-      let existingCount = normalizedValue.count
-      if existingCount > 0 {
-        field.typeText(
-          String(
-            repeating: XCUIKeyboardKey.delete.rawValue,
-            count: existingCount + query.count
-          )
-        )
-        guard waitForTextFieldValue("", in: field) else { continue }
-      }
-
-      var deliveredPrefix = ""
-      var deliveredExactly = true
-      for character in query {
-        field.typeText(String(character))
-        deliveredPrefix.append(character)
-        if !waitForTextFieldValue(deliveredPrefix, in: field) {
-          deliveredExactly = false
-          break
-        }
-      }
-      guard deliveredExactly else { continue }
-    }
-
-    if waitForTextFieldValue(query, in: field) { return }
-  }
-
-  XCTAssertEqual(
-    normalizedSearchFieldValue(field),
-    query,
-    "XCUITest did not deliver the complete search query.",
-    file: file,
-    line: line
-  )
 }
 
 final class OfficeDocumentRenderingUITests: XCTestCase {
@@ -326,7 +285,8 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
     // Reuse one process so replacement and close exercise native teardown.
     for _ in 0..<3 {
       for fixture in fixtures {
-        try enterVerifiedFixtureURI(
+        try enterVerifiedFixtureText(
+          .uri,
           "fixture://\(fixture.fileName)",
           into: sourceInput,
           file: #filePath,
@@ -432,7 +392,7 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
       file: file,
       line: line
     )
-    try enterVerifiedFixtureURI("fixture://\(fileName)", into: sourceInput, file: file, line: line)
+    try enterVerifiedFixtureText(.uri, "fixture://\(fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
 
     if let password {
@@ -502,7 +462,7 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
     )
     let retryAlert = app.alerts["Password required"]
     let retryField = retryAlert.secureTextFields["Document password"]
-    enterPassword(password, into: retryField, in: app, file: file, line: line)
+    try enterPassword(password, into: retryField, in: app, file: file, line: line)
     retryAlert.buttons["Open"].tap()
   }
 
@@ -524,7 +484,7 @@ final class OfficeDocumentRenderingUITests: XCTestCase {
       toolbar.swipeLeft()
     }
     XCTAssertTrue(searchInput.isHittable, file: file, line: line)
-    enterVerifiedSearchQuery(query, into: searchInput, file: file, line: line)
+    try enterVerifiedFixtureText(.search, query, into: searchInput, file: file, line: line)
 
     let findButton = app.buttons["search-find-button"]
     for _ in 0..<4 where !findButton.isHittable {
@@ -877,7 +837,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
 
     let sourceInput = app.textFields["source-uri-input"]
     XCTAssertTrue(sourceInput.waitForExistence(timeout: 15), file: file, line: line)
-    try enterVerifiedFixtureURI("fixture://\(fixture.fileName)", into: sourceInput, file: file, line: line)
+    try enterVerifiedFixtureText(.uri, "fixture://\(fixture.fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
 
     if let password = fixture.password {
@@ -896,7 +856,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
       XCTAssertTrue(
         element(label: "Ready · \(fixture.format)", in: app)
           .waitForExistence(timeout: 90),
-        "The native RTF renderer did not become ready.",
+        "The native \(fixture.format) renderer did not become ready for \(fixture.fileName).",
         file: file,
         line: line
       )
@@ -985,7 +945,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     app.launch()
     let sourceInput = app.textFields["source-uri-input"]
     XCTAssertTrue(sourceInput.waitForExistence(timeout: 15), file: file, line: line)
-    try enterVerifiedFixtureURI("fixture://\(fileName)", into: sourceInput, file: file, line: line)
+    try enterVerifiedFixtureText(.uri, "fixture://\(fileName)", into: sourceInput, file: file, line: line)
     app.buttons["source-open-button"].tap()
     XCTAssertTrue(
       element(label: readyLabel, in: app).waitForExistence(timeout: 90),
@@ -1020,7 +980,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
       line: line
     )
     let retryField = retryAlert.secureTextFields["Document password"]
-    enterPassword(password, into: retryField, in: app, file: file, line: line)
+    try enterPassword(password, into: retryField, in: app, file: file, line: line)
     retryAlert.buttons["Open"].tap()
   }
 
@@ -1174,7 +1134,7 @@ class OfficeFormatMatrixUITests: XCTestCase {
     XCTAssertTrue(searchInput.waitForExistence(timeout: 30), file: file, line: line)
     makeHittable(searchInput, in: toolbar, direction: .right)
     XCTAssertTrue(searchInput.isHittable, file: file, line: line)
-    enterVerifiedSearchQuery(query, into: searchInput, file: file, line: line)
+    try enterVerifiedFixtureText(.search, query, into: searchInput, file: file, line: line)
     let find = app.buttons["search-find-button"]
     makeHittable(find, in: toolbar, direction: .left)
     XCTAssertTrue(find.isHittable, file: file, line: line)

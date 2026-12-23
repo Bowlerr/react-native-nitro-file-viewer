@@ -151,10 +151,16 @@ function stringArrayArgument(source, name) {
   return stringLiterals(match[1]);
 }
 
+const fieldKind = declaration(
+  uiTestSource,
+  /private enum FixtureField\s*\{/u,
+  'fixture field kind'
+);
+
 const deliveryFunction = declaration(
   uiTestSource,
-  /private func deliverExactFixtureURI\(\s*_ expected: String,\s*read: \(\) -> String,\s*clear: \(Int\) -> Void,\s*type: \(String\) -> Void,\s*wait: \(String\) -> Bool,\s*reportMismatch: \(Int, String\) -> Void\s*\) -> Bool\s*\{/u,
-  'deliverExactFixtureURI function'
+  /private func deliverExactFixtureText\(\s*_ expected: String,\s*for field: FixtureField,\s*read: \(\) -> String,\s*clear: \(Int\) -> Void,\s*type: \(String\) -> Void,\s*wait: \(String\) -> Bool,\s*reportMismatch: \(Int, String\) -> Void\s*\) -> Bool\s*\{/u,
+  'deliverExactFixtureText function'
 );
 
 test('hidden worksheet completion follows the two bodies and same-app return', () => {
@@ -216,7 +222,7 @@ test('hidden worksheet completion follows the two bodies and same-app return', (
 test('fixture URI delivery has bounded, fail-closed source semantics', () => {
   assert.match(
     deliveryFunction,
-    /guard expected\.hasPrefix\("fixture:\/\/"\), expected\.utf16\.count <= 256 else/u
+    /guard !expected\.isEmpty, expected\.utf16\.count <= 256,\s*field != \.uri \|\| expected\.hasPrefix\("fixture:\/\/"\) else/u
   );
   assert.match(deliveryFunction, /for attempt in 1\.\.\.3/u);
   assert.match(deliveryFunction, /guard current\.utf16\.count <= 512 else/u);
@@ -237,8 +243,9 @@ test('fixture URI delivery has bounded, fail-closed source semantics', () => {
   );
 });
 
-test('all three fixture entry points verify the complete URI before Open', () => {
+test('all four fixture entry points verify the complete URI before Open', () => {
   const entryPoints = [
+    ['replacement', /func testRepeatedSourceReplacementAndClose\s*\(/u],
     ['assertWordDocument', /private func assertWordDocument\s*\(/u],
     ['assertFixture', /private func assertFixture\s*\(/u],
     ['openFixture', /private func openFixture\s*\(/u],
@@ -246,7 +253,9 @@ test('all three fixture entry points verify the complete URI before Open', () =>
 
   for (const [name, pattern] of entryPoints) {
     const body = declaration(uiTestSource, pattern, `${name} entry point`);
-    const verification = body.indexOf('try enterVerifiedFixtureURI(');
+    const verification = body.search(
+      /try enterVerifiedFixtureText\(\s*\.uri,/u
+    );
     const open = body.indexOf('app.buttons["source-open-button"].tap()');
     assert.notEqual(verification, -1, `${name} must verify its fixture URI`);
     assert.notEqual(open, -1, `${name} must contain its Open action`);
@@ -260,18 +269,31 @@ test('all three fixture entry points verify the complete URI before Open', () =>
 test('the XCTest adapter retains one focus, mismatch evidence, and a throwing failure', () => {
   const adapter = declaration(
     uiTestSource,
-    /private func enterVerifiedFixtureURI\s*\(/u,
-    'enterVerifiedFixtureURI adapter'
+    /private func enterVerifiedFixtureText\s*\(/u,
+    'enterVerifiedFixtureText adapter'
   );
 
   assert.equal([...adapter.matchAll(/field\.tap\(\)/gu)].length, 1);
-  assert.match(adapter, /let delivered = deliverExactFixtureURI\(/u);
+  assert.match(adapter, /deliverExactFixtureText\(\s*expected,\s*for: kind,/u);
   assert.match(adapter, /attachment\.lifetime = \.keepAlways/u);
   assert.match(adapter, /guard delivered else/u);
-  assert.match(adapter, /throw FixtureURIEntryFailure\.mismatch/u);
+  assert.match(adapter, /throw FixtureEntryFailure\.mismatch/u);
 });
 
-test('Unicode secure entry waits for one paste across background cleanup', () => {
+test('search confirms exact input before either Find action', () => {
+  const calls = uiTestSource.split(
+    'try enterVerifiedFixtureText(.search, query,'
+  );
+  assert.equal(calls.length, 3);
+  for (const after of calls.slice(1)) {
+    assert.match(
+      after,
+      /^[^\n]+\n\s+let (?:find|findButton) = app\.buttons\["search-find-button"\]/u
+    );
+  }
+});
+
+test('typed and pasted retry input must arrive before the test submits it', () => {
   const entry = declaration(
     uiTestSource,
     /private func enterPassword\s*\(/u,
@@ -282,19 +304,31 @@ test('Unicode secure entry waits for one paste across background cleanup', () =>
     /func waitForSecureLength\s*\(/u,
     'secure input wait'
   );
-  assert.match(wait, /app\.state == \.runningForeground, field\.exists, field\.isHittable/u);
-  assert.match(wait, /guard let value = field\.value else \{ return expected == 0 \}/u);
+  assert.match(
+    wait,
+    /app\.state == \.runningForeground, field\.exists, field\.isHittable/u
+  );
+  assert.match(
+    wait,
+    /guard let value = field\.value else \{ return expected == 0 \}/u
+  );
   assert.match(wait, /\(value as\? String\)\?\.count == expected/u);
-  assert.match(wait, /XCTWaiter\.wait\(for: \[ready\], timeout: 5\) == \.completed/u);
+  assert.match(
+    wait,
+    /XCTWaiter\.wait\(for: \[ready\], timeout: 5\) == \.completed/u
+  );
 
   let remaining = entry;
   for (const step of [
-    'field.typeText(password)',
     'guard waitForSecureLength(0) else',
     'XCUIDevice.shared.press(.home)',
     'XCTFail(',
-    'return',
+    'throw FixtureEntryFailure.mismatch',
     'field.tap()',
+    'field.typeText(password)',
+    'guard waitForSecureLength(password.utf16.count) else',
+    'throw FixtureEntryFailure.mismatch',
+    'return',
     'field.press(forDuration: 1.0)',
     'let pasteFrame = paste.frame',
     '.withOffset(CGVector(dx: pasteFrame.midX, dy: pasteFrame.midY))',
@@ -310,12 +344,27 @@ test('Unicode secure entry waits for one paste across background cleanup', () =>
     'XCTAssertEqual(\n    (field.value as? String)?.count,\n    password.utf16.count,',
   ]) {
     const offset = remaining.indexOf(step);
-    assert.notEqual(offset, -1, `missing or misplaced secure input step: ${step}`);
+    assert.notEqual(
+      offset,
+      -1,
+      `missing or misplaced secure input step: ${step}`
+    );
     remaining = remaining.slice(offset + step.length);
   }
+  assert.equal(
+    [
+      ...uiTestSource.matchAll(
+        /try enterPassword\([^\n]+\n\s*retryAlert\.buttons\["Open"\]\.tap\(\)/gu
+      ),
+    ].length,
+    2
+  );
   assert.equal([...entry.matchAll(/field\.press\(/gu)].length, 1);
   assert.equal([...entry.matchAll(/\.withOffset\(/gu)].length, 1);
-  assert.doesNotMatch(entry, /\.delete\b|\.doubleTap\(|\.typeText\(String|UIPasteboard/u);
+  assert.doesNotMatch(
+    entry,
+    /\.delete\b|\.doubleTap\(|\.typeText\(String|UIPasteboard/u
+  );
 });
 
 test('the focused Unicode presentation class stays limited to PPSX and ODP', () => {
@@ -388,7 +437,7 @@ test(
 
     writeFileSync(
       probeSource,
-      `import Foundation\n\n${deliveryFunction}\n\n${String.raw`
+      `import Foundation\n\n${fieldKind}\n\n${deliveryFunction}\n\n${String.raw`
 private func check(
   _ condition: @autoclosure () -> Bool,
   _ message: String
@@ -403,6 +452,7 @@ private final class FieldHarness {
   var waitCalls: [String] = []
   var mismatches: [(attempt: Int, actual: String)] = []
   var clearSucceeds = true
+  var firstDelivery: String?
   var typeReplacement: String?
   var waitOverride: Bool?
 
@@ -410,9 +460,10 @@ private final class FieldHarness {
     self.value = value
   }
 
-  func deliver(_ expected: String) -> Bool {
-    deliverExactFixtureURI(
+  func deliver(_ expected: String, for field: FixtureField = .uri) -> Bool {
+    deliverExactFixtureText(
       expected,
+      for: field,
       read: { self.value },
       clear: { count in
         self.clearCalls.append(count)
@@ -420,7 +471,8 @@ private final class FieldHarness {
       },
       type: { text in
         self.typeCalls.append(text)
-        self.value = self.typeReplacement ?? text
+        self.value = self.firstDelivery ?? self.typeReplacement ?? (self.value + text)
+        self.firstDelivery = nil
       },
       wait: { candidate in
         self.waitCalls.append(candidate)
@@ -502,6 +554,31 @@ private enum FixtureURIProbe {
       check(!field.deliver(expected), "a lying expected-value wait must be rejected")
       check(field.typeCalls.count == 3, "a lying wait must not exceed three attempts")
       check(field.value != expected, "the final read must remain independently wrong")
+    }
+
+    do {
+      let field = FieldHarness("fixture://document.docx")
+      let target = "fixture://spreadsheet.xlsx"
+      field.firstDelivery = "fixture//spreadsheet.xlsx:"
+      check(field.deliver(target), "repair the misplaced colon before opening")
+      check(field.clearCalls.count == 2, "clear the old path and the reordered value")
+      check(field.typeCalls == [target] + target.map { String($0) }, "pace the repair")
+      check(field.value == target, "accept only the complete original target")
+    }
+
+    do {
+      let field = FieldHarness("Alph ")
+      check(field.deliver("Alpha", for: .search), "a partial search must be cleared")
+      check(field.typeCalls == ["A", "l", "p", "h", "a"], "pace search input after clearing")
+      check(field.waitCalls == ["", "Alpha"], "verify both empty and exact states")
+    }
+
+    do {
+      let field = FieldHarness("")
+      field.typeReplacement = "Alpha "
+      check(!field.deliver("Alpha", for: .search), "an extra space must fail the search")
+      check(field.typeCalls == ["A", "A", "A"], "stop each attempt on a wrong prefix")
+      check(field.clearCalls.count == 2, "clear the partial entry before each repair")
     }
 
     do {
