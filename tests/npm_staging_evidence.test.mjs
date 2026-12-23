@@ -67,6 +67,7 @@ function fixture(
     runner = { os: 'darwin', architecture: 'arm64' },
     toolchain = { node: 'v24.22.3', npm: '11.19.1', corepack: '0.36.0' },
     reactNativePeer = reactNativePeerRange,
+    github,
   } = {}
 ) {
   const sourceSha = 'a'.repeat(40);
@@ -126,11 +127,12 @@ function fixture(
           boundTarballSha256: tarballSha256,
         },
         github: {
-          repository: 'example/repository',
+          repository: 'Bowlerr/react-native-nitro-file-viewer',
           runId: '1',
           runAttempt: '1',
           workflowRef:
-            'example/repository/.github/workflows/stage.yml@refs/heads/main',
+            'Bowlerr/react-native-nitro-file-viewer/.github/workflows/stage-npm-release-candidate.yml@refs/heads/main',
+          ...github,
         },
       },
       null,
@@ -149,6 +151,35 @@ function fixture(
   write(root, 'SHA256SUMS', sums);
   return { archiveName, sourceSha, tarballSha256 };
 }
+
+test('1.0.1 staging rejects a different repository, workflow, branch or run identity even with matching checksums', (t) => {
+  for (const [field, value] of [
+    ['repository', 'another/repository'],
+    [
+      'workflowRef',
+      'Bowlerr/react-native-nitro-file-viewer/.github/workflows/ci.yml@refs/heads/main',
+    ],
+    [
+      'workflowRef',
+      'Bowlerr/react-native-nitro-file-viewer/.github/workflows/stage-npm-release-candidate.yml@refs/heads/review',
+    ],
+    ['runId', '0'],
+    ['runAttempt', '1.5'],
+    ['runAttempt', 1],
+  ]) {
+    const root = mkdtempSync(join(tmpdir(), 'nfv-stage-origin-'));
+    t.after(() => rmSync(root, { force: true, recursive: true }));
+    const expected = fixture(root, { github: { [field]: value } });
+    assert.deepEqual(
+      verifyNpmStagingEvidence({
+        evidenceRoot: root,
+        expectedSha256: expected.tarballSha256,
+        expectedSourceSha: expected.sourceSha,
+      }),
+      [`provenance GitHub ${field} is invalid`]
+    );
+  }
+});
 
 for (const release of ['1.0.0-rc.1', '1.0.0', '1.0.1']) {
   test(`npm staging binds ${release} to its exact runner and toolchain`, (t) => {

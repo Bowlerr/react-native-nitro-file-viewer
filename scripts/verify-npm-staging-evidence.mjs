@@ -254,14 +254,33 @@ export function verifyNpmStagingEvidence({
     );
   }
   const github = provenance.github;
-  for (const field of ['repository', 'runId', 'runAttempt', 'workflowRef']) {
+  if (!isPlainObject(github)) {
+    errors.push('provenance GitHub metadata is missing');
+  } else if (provenance.release === '1.0.1') {
+    const repository = 'Bowlerr/react-native-nitro-file-viewer';
+    if (github.repository !== repository)
+      errors.push('provenance GitHub repository is invalid');
     if (
-      !isPlainObject(github) ||
-      typeof github[field] !== 'string' ||
-      github[field].trim() === '' ||
-      containsControlCharacter(github[field])
-    ) {
-      errors.push(`provenance GitHub ${field} is invalid`);
+      github.workflowRef !==
+      `${repository}/.github/workflows/stage-npm-release-candidate.yml@refs/heads/main`
+    )
+      errors.push('provenance GitHub workflowRef is invalid');
+    for (const field of ['runId', 'runAttempt']) {
+      if (
+        typeof github[field] !== 'string' ||
+        !/^[1-9][0-9]*$/u.test(github[field])
+      )
+        errors.push(`provenance GitHub ${field} is invalid`);
+    }
+  } else {
+    for (const field of ['repository', 'runId', 'runAttempt', 'workflowRef']) {
+      if (
+        typeof github[field] !== 'string' ||
+        github[field].trim() === '' ||
+        containsControlCharacter(github[field])
+      ) {
+        errors.push(`provenance GitHub ${field} is invalid`);
+      }
     }
   }
 
