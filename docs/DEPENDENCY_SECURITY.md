@@ -292,10 +292,9 @@ this keeps the Android security identity unchanged while making curl 8.21.0's
 intentional CPiOS no-OpenSSL configuration explicit and reproducible. The iOS
 identity also binds the shared deterministic bundled-ZXing configure patch.
 The August analysis attributed the inputs it examined for four Android
-ABIs and the iOS arm64 runtime. The historical `SEC-07` gate remains
-`PARTIAL` until the current Android and iOS artifacts
-pass online and network-disabled scans with zero unresolved critical/high
-findings. A future qualified,
+ABIs and the iOS arm64 runtime. Current Android and iOS artifacts still
+require online and network-disabled scans with zero unresolved critical
+or high findings. A future qualified,
 approved VEX may add reachability context, but it must not erase the raw scan.
 
 A post-restart reproduction on 2026-08-26 reran the pinned scanner image

@@ -423,11 +423,10 @@ Version 1.0.0 was released with the items below still open.
   ICO/VP8X/VP8/VP8L WebP/classic-TIFF header set
 - Coverage-guided malformed-input corpora for every renderer. The project-owned
   iOS and Android detectors still run 512 deterministic mutations plus short
-  production-instrumented coverage-guided campaigns in CI. Fresh source-bound
-  60-minute Android detector, iOS ASan detector, and project-owned C++ bridge
-  campaigns now pass with zero findings or current reproducers under the three
-  `campaign-20260828T213302Z` roots documented in
-  [Parser mutation and fuzz testing](FUZZING.md), closing SEC-06 only. They do
+  production-instrumented coverage-guided campaigns in CI.
+  The August 2026 Android detector, iOS ASan detector and C++ bridge
+  campaigns reported zero findings for the tested sources. See
+  [Parser mutation and fuzz testing](FUZZING.md) for their scope. They do
   not replace renderer/engine campaigns, hostile mobile execution, decrypted-
   inner-limit work, or persistent minimized corpora. The
   pinned LibreOffice filter harness now provides a bounded disposable process,

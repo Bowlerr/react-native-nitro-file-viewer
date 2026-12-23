@@ -173,9 +173,8 @@ from the same read-only database contains 38. Seven candidates are
 dispositioned as wrong product, unshipped utility, or uncompiled optional
 SQLite FTS5 code. The other 33 match the retained curl 8.14.1 binaries,
 including 16 rated critical/high by NVD. The source pin now requires curl
-8.21.0 through the cumulative security manifest. The historical `SEC-07`
-gate still calls for fresh online and network-disabled scans of both
-platforms in the hardened container. Exact historical
+8.21.0 through the cumulative security manifest. Both platforms still need
+fresh online and network-disabled scans in the hardened container. Exact historical
 report, database, input, scanner, and triage evidence is recorded in
 [Dependency security](DEPENDENCY_SECURITY.md). Do not describe an
 engine-enabled 1.0 binary as fully SBOM-complete until the rebuilt artifacts,

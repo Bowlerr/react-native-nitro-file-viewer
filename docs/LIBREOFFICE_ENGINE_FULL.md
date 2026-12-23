@@ -14,11 +14,8 @@ render locally. It is not a small drop-in npm dependency: each platform needs a
 large native engine build and a package-specific adapter.
 
 The artifact identities and installation constraints below apply to the
-staged candidates. Earlier builds and device checks are recorded in the
-[release report](https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/v1.0.0/docs/RELEASE_REPORT.md#historical-engine-integration-record).
-Historical passes do not qualify a different native identity or package RC.
-The [historical release checklist](RELEASE_READINESS.md) records the
-outstanding checks for that distribution plan.
+staged candidates. The [1.0.0 phone checks](KNOWN_LIMITATIONS.md) cover
+the engines and package used for that release. Test new builds separately.
 
 ## 1.0 binary distribution staging
 

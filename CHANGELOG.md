@@ -62,8 +62,7 @@ CocoaPods.
   iPhone. The same slide rendered correctly on the OnePlus. Japanese and
   Korean were not checked.
 - Physical-device, accessibility, performance, and hostile-content checks are
-  not complete. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and
-  [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+  incomplete. See [known limitations](docs/KNOWN_LIMITATIONS.md).
 
 [Unreleased]: https://github.com/Bowlerr/react-native-nitro-file-viewer/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0

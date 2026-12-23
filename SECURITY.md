@@ -63,5 +63,4 @@ themselves.
 
 The implementation threat model and current controls are documented in
 [docs/SECURITY.md](docs/SECURITY.md). See the
-[open checks for 1.0.0](docs/SECURITY.md#open-at-100) and the
-[historical release checklist](docs/RELEASE_READINESS.md).
+[open checks for 1.0.0](docs/SECURITY.md#open-at-100).

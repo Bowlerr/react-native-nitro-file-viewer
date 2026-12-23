@@ -201,4 +201,4 @@ The decision is implemented only when all of the following pass against exact
    simulator builds.
 5. Real DOCX, XLSX, PPTX, ODT, ODS, and ODP opens from the default install.
 6. All release security, accessibility, performance, lifecycle, compatibility,
-   and legal gates in `docs/RELEASE_READINESS.md`.
+   and licensing checks for the exact artifacts.

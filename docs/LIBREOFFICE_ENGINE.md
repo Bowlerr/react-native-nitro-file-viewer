@@ -6,7 +6,7 @@ The selected Office/OpenDocument engine is a modified build of the Collabora Onl
 
 The 1.0.0 archive carries the engine binaries and resources under `native/` and resolves nothing from Maven or CocoaPods for the engine. The paragraphs below about public Maven and CocoaPods artifacts describe a route with separate runtime artifacts that was planned and is not published.
 
-Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Security, legal, accessibility, lifecycle, performance, corresponding-source and publication gates remain open wherever the release register says so.
+Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Verify security, accessibility, lifecycle, performance, licensing and source availability for each new distribution.
 
 ## Source builds and separate runtime staging
 

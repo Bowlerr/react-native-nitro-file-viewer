@@ -14,7 +14,9 @@ node scripts/verify-fuzz-evidence.mjs verify \
   --required-duration-seconds 3600
 ```
 
-The retained 2026-08-28 source-bound ASan Swift, Jazzer Android and UBSan bridge campaigns replay at 3,600 seconds and satisfy only the project-owned SEC-06 duration/provenance requirement for their bound inputs. Earlier August 14 logs lack that source provenance. Neither those passes nor this guide qualify a different package, engine, harness or native binary.
+The Swift ASan, Android Jazzer and bridge UBSan campaigns on 28 August 2026
+ran for at least 3,600 seconds. Their results apply only to the exact inputs
+tested. The 14 August logs lack equivalent source provenance.
 
 Run the deterministic detector smoke and short coverage-guided targets from the source checkout:
 

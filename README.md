@@ -512,7 +512,6 @@ fixture rules, and pull-request expectations.
 - [Rendering fidelity](docs/RENDERING_FIDELITY.md)
 - [Encryption support](docs/ENCRYPTION_SUPPORT.md)
 - [Security model](docs/SECURITY.md)
-- [Historical release checklist](docs/RELEASE_READINESS.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Accessibility](docs/ACCESSIBILITY.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
@@ -531,8 +530,7 @@ for the engines and their dependencies. All three downloads are public.
 The [1.0.0 phone checks](docs/KNOWN_LIMITATIONS.md) covered opening every
 fixture format on two phones. Broader device, accessibility, performance,
 memory leak, hostile-content and network-capture checks remain incomplete.
-Signed artifacts remain outstanding. The [historical release checklist](docs/RELEASE_READINESS.md)
-covers the earlier release candidate.
+The 1.0.0 release assets are unsigned.
 
 ## Community and support
 

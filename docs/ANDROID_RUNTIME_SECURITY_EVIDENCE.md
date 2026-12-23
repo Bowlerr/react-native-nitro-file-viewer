@@ -73,12 +73,12 @@ devices, plus a separate iOS crash-report audit.
 
 ## Current evidence scope
 
-The release repository retains reviewed runs for an API 35 emulator and a
+Earlier checks used an API 35 emulator and a
 physical Pixel 7a/API 36. The latest physical run covers representative TXT,
 encrypted PDF, and encrypted DOCX flows across the built-in, isolated-PDF, and
 LibreOffice renderers. Installed/local APK identity, airplane mode, observed
 UID network history, password sentinels, and crash/ANR markers all passed.
 
 No physical-device PCAP was available. These results are renderer-family
-UID/log/crash evidence, not device-wide zero-packet or every-format proof. The
-release report records exact artifact hashes and remaining matrices.
+observations of UID activity, logs and crashes. They cannot establish zero
+device-wide traffic or coverage of every format.

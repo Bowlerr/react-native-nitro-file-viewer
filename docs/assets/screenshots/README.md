@@ -34,4 +34,4 @@ The screenshot fixture corpus is CC0 and intentionally contains no embedded
 images. Screenshot assets document the current example and are not a promise
 that every file with the same extension has identical fidelity. Refer to
 [format support](../../FORMAT_SUPPORT.md) and
-[release readiness](../../RELEASE_READINESS.md) for the tested contract.
+[known limitations](../../KNOWN_LIMITATIONS.md) for the tested scope.
