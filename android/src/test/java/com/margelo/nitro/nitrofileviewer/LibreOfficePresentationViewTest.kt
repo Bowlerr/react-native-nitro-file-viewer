@@ -1,6 +1,7 @@
 package com.margelo.nitro.nitrofileviewer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,33 @@ class LibreOfficePresentationViewTest {
     assertEquals(0, adjacentVisibleLibreOfficePart(2, -1, parts))
     assertEquals(null, adjacentVisibleLibreOfficePart(2, 1, parts))
     assertEquals(null, adjacentVisibleLibreOfficePart(0, -1, parts))
+  }
+
+  @Test
+  fun `initial slide confirmation leaves the viewport label to the tile renderer`() {
+    // Navigation can complete before or after the first tile. Neither order
+    // should replace the renderer's pending, rendered or failed description.
+    assertNull(libreOfficeNotesViewportLabel(wasVisible = false, enabled = false, slide = 1))
+    assertEquals(
+      "Document viewport",
+      libreOfficeNotesViewportLabel(wasVisible = false, enabled = false, slide = 2, slideChanged = true)
+    )
+  }
+
+  @Test
+  fun `speaker notes follow the selected slide and reset the label on exit`() {
+    assertEquals(
+      "Speaker notes for slide 1",
+      libreOfficeNotesViewportLabel(wasVisible = false, enabled = true, slide = 1)
+    )
+    assertEquals(
+      "Speaker notes for slide 2",
+      libreOfficeNotesViewportLabel(wasVisible = true, enabled = true, slide = 2, slideChanged = true)
+    )
+    assertEquals(
+      "Document viewport",
+      libreOfficeNotesViewportLabel(wasVisible = true, enabled = false, slide = 2)
+    )
   }
 
   @Test

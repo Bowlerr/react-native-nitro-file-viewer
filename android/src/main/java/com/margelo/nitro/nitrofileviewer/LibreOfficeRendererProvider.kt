@@ -1143,7 +1143,8 @@ private class LibreOfficeRendererSession(
         )
         return@post
       }
-      if (actualPart != tiledView.currentPart() ||
+      val partChanged = actualPart != tiledView.currentPart()
+      if (partChanged ||
         (documentKind == LibreOfficeDocumentKind.PRESENTATION && speakerNotesVisible != notes)) {
         tiledView.setPart(actualPart, nextInfo)
         presentationView?.setSelectedPart(actualPart)
@@ -1155,7 +1156,7 @@ private class LibreOfficeRendererSession(
         speakerNotesTransitionPending = false
         speakerNotesVisible = notes
         speakerNotesTarget = notes
-        presentationView?.setSpeakerNotesVisible(notes)
+        presentationView?.setSpeakerNotesVisible(notes, slideChanged = partChanged)
         speakerNotesPreview = notesResult?.preview ?: false
         speakerNotesContent = notesResult?.notes
         presentationPartIntent = actualPart
