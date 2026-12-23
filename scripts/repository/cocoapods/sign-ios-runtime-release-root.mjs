@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
@@ -27,6 +28,11 @@ const EXACT_MANIFEST_PATH = fileURLToPath(
 );
 const EXACT_MANIFEST_SHA256 =
   '39ab23a7d4fb566fcd2929413104e9ccee1bf595c33939846c0b15e909df1f61';
+const REGISTRY_MANIFEST_PATH = fileURLToPath(
+  new URL('./ios-runtime-1.0.1-exact-current.json', import.meta.url)
+);
+const REGISTRY_MANIFEST_SHA256 =
+  '321ef8561819acb5e7f636a7ab8a297558b4dcfc6e570f722f6c4cf185fe6adf';
 const AUTHORIZATION_SCOPE = 'ios-runtime-release-asset-signing';
 const NON_APPROVING_LEGAL_HANDOFF_SHA256 =
   'db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe';
@@ -39,6 +45,14 @@ const ROOT_ROLES = [
   ['sourceLinkSbom', 'source-link-sbom'],
   ['provenance', 'provenance'],
 ];
+// The registry ZIP includes both source-link inventories inside the archive.
+const REGISTRY_ROLES = ROOT_ROLES.filter(
+  ([, role]) => role !== 'source-link-sbom'
+);
+
+function primaryRoles(manifest) {
+  return manifest.layout === 'registry-1.0.1' ? REGISTRY_ROLES : ROOT_ROLES;
+}
 
 function invariant(condition, message) {
   if (!condition) throw new Error(message);
@@ -172,13 +186,23 @@ function validateManifest(manifest, manifestSha256, allowFixtureManifest) {
     'fixture manifest use was not explicitly enabled'
   );
   assertSha256(manifestSha256, 'manifest SHA-256');
+  const roles = primaryRoles(manifest);
+  const registry = manifest.layout === 'registry-1.0.1';
+  const fileCount = registry ? 4 : 11;
+  if (registry && !manifest.fixtureOnly) {
+    invariant(
+      manifestSha256 === REGISTRY_MANIFEST_SHA256 &&
+        sha256(canonicalJson(manifest)) === REGISTRY_MANIFEST_SHA256,
+      'registry release manifest differs from the reviewed inputs'
+    );
+  }
   invariant(
     manifest.status === 'UNSIGNED_NON_PUBLISHABLE',
     'manifest status must remain unsigned and non-publishable'
   );
   invariant(
-    Array.isArray(manifest.files) && manifest.files.length === 11,
-    'manifest must pin exactly 11 release-root files'
+    Array.isArray(manifest.files) && manifest.files.length === fileCount,
+    `manifest must pin exactly ${fileCount} release-root files`
   );
   const names = manifest.files.map(({ name }) => name);
   for (const record of manifest.files) {
@@ -195,19 +219,22 @@ function validateManifest(manifest, manifestSha256, allowFixtureManifest) {
   );
   invariant(
     Array.isArray(manifest.primaryFiles) &&
-      manifest.primaryFiles.length === 5 &&
-      new Set(manifest.primaryFiles).size === 5 &&
+      manifest.primaryFiles.length === roles.length &&
+      new Set(manifest.primaryFiles).size === roles.length &&
       manifest.primaryFiles.every((name) => names.includes(name)),
-    'manifest must identify exactly five unique primary files'
+    `manifest must identify exactly ${roles.length} unique primary files`
   );
-  for (const [, role] of ROOT_ROLES) {
+  for (const [, role] of roles) {
     invariant(
-      manifest.files.filter((record) => record.role === role).length === 1,
+      manifest.files.filter(
+        (record) =>
+          record.role === role && manifest.primaryFiles.includes(record.name)
+      ).length === 1,
       `manifest must identify exactly one ${role}`
     );
   }
   invariant(
-    manifest.output?.fileCount === 11 &&
+    manifest.output?.fileCount === fileCount &&
       manifest.output?.signatureFiles === 0 &&
       manifest.output?.totalBytes ===
         manifest.files.reduce((total, record) => total + record.bytes, 0),
@@ -229,6 +256,46 @@ function validateManifest(manifest, manifestSha256, allowFixtureManifest) {
   );
 }
 
+function verifyRegistryRoot({ manifest, manifestSha256, inputDirectory }) {
+  invariant(
+    basename(inputDirectory) === 'ios',
+    'expected the ios directory in the registry stage'
+  );
+  const stage = dirname(inputDirectory);
+  const ledger = inspectRegularFile(join(stage, 'SHA256SUMS'));
+  invariant(
+    ledger.sha256 === manifest.stageLedgerSha256,
+    'registry stage ledger mismatch'
+  );
+  execFileSync(
+    'python3',
+    [
+      '-B',
+      fileURLToPath(
+        new URL('../../verify-registry-runtimes.py', import.meta.url)
+      ),
+      stage,
+    ],
+    {
+      env: { ...process.env, NFV_EXPECTED_NPM_SHA256: manifest.npmSha256 },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  return {
+    status: manifest.status,
+    manifestSha256,
+    files: manifest.output.fileCount,
+    totalBytes: manifest.output.totalBytes,
+    signatureFiles: 0,
+    releaseReady: false,
+    productionSigned: false,
+    legalApproved: false,
+    networkUsed: false,
+    uploadPerformed: false,
+    publicationPerformed: false,
+  };
+}
+
 function resolveRootVerifier(manifest, rootVerifier, allowFixtureManifest) {
   if (rootVerifier) {
     invariant(
@@ -237,7 +304,9 @@ function resolveRootVerifier(manifest, rootVerifier, allowFixtureManifest) {
     );
     return rootVerifier;
   }
-  return verifyIosRuntimeReleaseRoot;
+  return manifest.layout === 'registry-1.0.1'
+    ? verifyRegistryRoot
+    : verifyIosRuntimeReleaseRoot;
 }
 
 function rootSummary(manifest, inspected) {
@@ -245,7 +314,7 @@ function rootSummary(manifest, inspected) {
     fileCount: manifest.output.fileCount,
     totalBytes: manifest.output.totalBytes,
   };
-  for (const [key, role] of ROOT_ROLES) {
+  for (const [key, role] of primaryRoles(manifest)) {
     const record = manifest.files.find((candidate) => candidate.role === role);
     const file = inspected.get(record.name);
     summary[key] = {
@@ -263,6 +332,7 @@ function verifyRootAndReadPrimaries({
   rootDirectory,
   rootVerifier,
   allowFixtureManifest,
+  capture = true,
 }) {
   validateManifest(manifest, manifestSha256, allowFixtureManifest);
   assertAbsolute(rootDirectory, 'iOS runtime release root');
@@ -314,7 +384,7 @@ function verifyRootAndReadPrimaries({
   const inspected = new Map();
   for (const name of manifest.primaryFiles) {
     const record = manifest.files.find((candidate) => candidate.name === name);
-    const file = inspectRegularFile(join(rootDirectory, name), true);
+    const file = inspectRegularFile(join(rootDirectory, name), capture);
     invariant(file.bytes === record.bytes, `${name} byte count mismatch`);
     invariant(file.sha256 === record.sha256, `${name} SHA-256 mismatch`);
     inspected.set(name, { ...file, record });
@@ -331,7 +401,12 @@ function assertRootSummary(actual, expected, label) {
       actual?.totalBytes === expected.totalBytes,
     `${label} inventory mismatch`
   );
-  for (const [key] of ROOT_ROLES) {
+  const roles = expected.sourceLinkSbom ? ROOT_ROLES : REGISTRY_ROLES;
+  invariant(
+    Boolean(actual?.sourceLinkSbom) === Boolean(expected.sourceLinkSbom),
+    `${label} source-link layout mismatch`
+  );
+  for (const [key] of roles) {
     invariant(
       actual?.[key]?.name === expected[key].name &&
         actual?.[key]?.bytes === expected[key].bytes &&
@@ -618,7 +693,10 @@ export function verifyIosRuntimeSignatureOverlay({
     join(outputDirectory, OUTPUT_LEDGER_NAME),
     true
   );
-  const ledger = parseLedger(ledgerFile.buffer, 6);
+  const ledger = parseLedger(
+    ledgerFile.buffer,
+    manifest.primaryFiles.length + 1
+  );
   equalStringArrays(
     ledger.map(({ name }) => name),
     expectedOutputNames(manifest).filter((name) => name !== OUTPUT_LEDGER_NAME),
@@ -672,7 +750,7 @@ export function verifyIosRuntimeSignatureOverlay({
       receipt.signing?.fingerprint === signerFingerprint &&
       receipt.signing?.detachedArmored === true &&
       Array.isArray(receipt.signing?.signatureFiles) &&
-      receipt.signing.signatureFiles.length === 5,
+      receipt.signing.signatureFiles.length === manifest.primaryFiles.length,
     'signing receipt signature identity mismatch'
   );
 
@@ -904,10 +982,14 @@ export function signIosRuntimeReleaseRoot({
   }
 }
 
-function loadExactManifest() {
-  const file = inspectRegularFile(EXACT_MANIFEST_PATH, true);
+function loadExactManifest(registry) {
+  const file = inspectRegularFile(
+    registry ? REGISTRY_MANIFEST_PATH : EXACT_MANIFEST_PATH,
+    true
+  );
   invariant(
-    file.sha256 === EXACT_MANIFEST_SHA256,
+    file.sha256 ===
+      (registry ? REGISTRY_MANIFEST_SHA256 : EXACT_MANIFEST_SHA256),
     'exact iOS runtime release manifest SHA-256 mismatch'
   );
   return {
@@ -918,6 +1000,10 @@ function loadExactManifest() {
 
 function usage() {
   return [
+    'Prepare an unsigned 1.0.1 authorization draft on stdout:',
+    '  node scripts/repository/cocoapods/sign-ios-runtime-release-root.mjs --prepare-registry /absolute/candidate/ios',
+    'For 1.0.1 use --registry-root /absolute/candidate/ios instead of the legacy --root option below.',
+    '',
     'Create an authorized, local, validation-only iOS signature overlay:',
     '  NFV_IOS_RELEASE_GPG_KEY_FINGERPRINT=<40-hex fingerprint> \\',
     '  NFV_IOS_RELEASE_SIGNING_AUTHORIZATION_SHA256=<64-hex sha256> \\',
@@ -937,8 +1023,12 @@ function usage() {
 
 function parseArguments(argv) {
   if (argv.length === 1 && argv[0] === '--help') return { help: true };
+  if (argv.length === 2 && argv[0] === '--prepare-registry')
+    return { prepare: true, registry: true, rootDirectory: argv[1] };
+  const registry = argv.includes('--registry-root');
+  const rootFlag = registry ? '--registry-root' : '--root';
   const required = new Set([
-    '--root',
+    rootFlag,
     '--authorization',
     '--legal-approval',
     '--release-approval',
@@ -963,7 +1053,8 @@ function parseArguments(argv) {
     'exactly one of --output or --verify-existing is required'
   );
   return {
-    rootDirectory: values['--root'],
+    registry,
+    rootDirectory: values[rootFlag],
     authorizationPath: values['--authorization'],
     legalApprovalPath: values['--legal-approval'],
     releaseApprovalPath: values['--release-approval'],
@@ -995,7 +1086,39 @@ function main() {
     process.env.NFV_IOS_RELEASE_GPG_KEY_FINGERPRINT ?? '';
   const expectedAuthorizationSha256 =
     process.env.NFV_IOS_RELEASE_SIGNING_AUTHORIZATION_SHA256 ?? '';
-  const loaded = loadExactManifest();
+  const loaded = loadExactManifest(options.registry);
+  if (options.prepare) {
+    const { root } = verifyRootAndReadPrimaries({
+      ...loaded,
+      rootDirectory: options.rootDirectory,
+      capture: false,
+    });
+    const review = {
+      decision: 'not-approved',
+      evidenceSha256: null,
+      approvedBy: null,
+      approvedAt: null,
+    };
+    process.stdout.write(
+      canonicalJson({
+        schemaVersion: 1,
+        authorizationId: null,
+        scope: AUTHORIZATION_SCOPE,
+        decision: 'not-approved',
+        productionSigningAuthorized: false,
+        exactManifestSha256: loaded.manifestSha256,
+        releaseRoot: root,
+        signingKeyFingerprint: null,
+        legalReview: review,
+        releaseApproval: review,
+        externalOperations: {
+          uploadAuthorized: false,
+          publicationAuthorized: false,
+        },
+      })
+    );
+    return;
+  }
   assertAbsolute(options.outputDirectory, 'signature overlay directory');
   const workspaceParent = dirname(options.outputDirectory);
   if (!options.verifyExisting) mkdirSync(workspaceParent, { recursive: true });

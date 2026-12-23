@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "fixtureOnly": false,
+  "status": "UNSIGNED_NON_PUBLISHABLE",
+  "layout": "registry-1.0.1",
+  "npmSha256": "418ee403496aa4339a56e7d44190bbe37210f80ad4d02f57ea2398299014dcc9",
+  "stageLedgerSha256": "991ad8945382f73b7a6ee15f85290c6c6dc100091576100bea0577e21bb949d5",
+  "files": [
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.1.zip",
+      "role": "runtime-archive",
+      "bytes": 400926476,
+      "sha256": "55b263fc5bfbaae0238e8a8055b5b6389d8a4899d1d60818272a64def4c5de95"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime.podspec",
+      "role": "podspec",
+      "bytes": 894,
+      "sha256": "b8469a777f8bab14773753c80384184890c164ca5b3745f40e4ba18ea55a19f0"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.1-sbom.cdx.json",
+      "role": "runtime-sbom",
+      "bytes": 697892,
+      "sha256": "2655c4d49cf7ae9d795b90a1c2253bf1df553123fc81aabcd810c0b4b51b11fa"
+    },
+    {
+      "name": "NitroFileViewerLibreOfficeRuntime-1.0.1-provenance.json",
+      "role": "provenance",
+      "bytes": 1192,
+      "sha256": "329c55cf17cbab1a31ea3355f0319debe124a839350d07c8f279f528184c0f6a"
+    }
+  ],
+  "primaryFiles": [
+    "NitroFileViewerLibreOfficeRuntime-1.0.1.zip",
+    "NitroFileViewerLibreOfficeRuntime.podspec",
+    "NitroFileViewerLibreOfficeRuntime-1.0.1-sbom.cdx.json",
+    "NitroFileViewerLibreOfficeRuntime-1.0.1-provenance.json"
+  ],
+  "output": {
+    "fileCount": 4,
+    "signatureFiles": 0,
+    "totalBytes": 401626454
+  },
+  "gates": {
+    "releaseReady": false,
+    "productionSigned": false,
+    "legalApproved": false,
+    "uploadAuthorized": false,
+    "publicationAuthorized": false
+  },
+  "operations": {
+    "network": false,
+    "upload": false,
+    "publication": false
+  }
+}

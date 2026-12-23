@@ -44,12 +44,14 @@ function releaseRootSummary(manifest) {
     archive: byRole('runtime-archive'),
     podspec: byRole('podspec'),
     runtimeSbom: byRole('runtime-sbom'),
-    sourceLinkSbom: byRole('source-link-sbom'),
+    ...(manifest.layout === 'registry-1.0.1'
+      ? {}
+      : { sourceLinkSbom: byRole('source-link-sbom') }),
     provenance: byRole('provenance'),
   };
 }
 
-function createFixture(t) {
+function createFixture(t, registry = false) {
   const workspace = mkdtempSync(join(tmpdir(), 'nfv-ios-signing.'));
   const root = join(workspace, 'root');
   const output = join(workspace, 'overlay');
@@ -76,18 +78,22 @@ function createFixture(t) {
     ['Runtime-1.0.0-fixture-source-link-sbom.cdx.json', 'source-link-sbom'],
     ['Runtime-1.0.0-fixture-provenance.json', 'provenance'],
   ]);
+  if (registry)
+    primaries.delete('Runtime-1.0.0-fixture-source-link-sbom.cdx.json');
   const allFiles = new Map(primaries);
-  for (const [name, buffer] of primaries) {
-    allFiles.set(`${name}.sha256`, Buffer.from(`${sha256(buffer)}\n`));
+  if (!registry) {
+    for (const [name, buffer] of primaries) {
+      allFiles.set(`${name}.sha256`, Buffer.from(`${sha256(buffer)}\n`));
+    }
+    allFiles.set(
+      'checksums.sha256',
+      Buffer.from(
+        [...primaries]
+          .map(([name, buffer]) => `${sha256(buffer)}  ${name}\n`)
+          .join('')
+      )
+    );
   }
-  allFiles.set(
-    'checksums.sha256',
-    Buffer.from(
-      [...primaries]
-        .map(([name, buffer]) => `${sha256(buffer)}  ${name}\n`)
-        .join('')
-    )
-  );
   for (const [name, buffer] of allFiles) {
     writeFileSync(join(root, name), buffer);
   }
@@ -105,11 +111,12 @@ function createFixture(t) {
   const manifest = {
     schemaVersion: 1,
     fixtureOnly: true,
+    ...(registry ? { layout: 'registry-1.0.1' } : {}),
     status: 'UNSIGNED_NON_PUBLISHABLE',
     files,
     primaryFiles: [...primaries.keys()],
     output: {
-      fileCount: 11,
+      fileCount: files.length,
       totalBytes: files.reduce((total, record) => total + record.bytes, 0),
       signatureFiles: 0,
     },
@@ -296,6 +303,76 @@ test('creates a five-signature path-free overlay and independently reopens it', 
   assert.deepEqual(reopened, created);
 });
 
+test('registry overlay covers exactly four files and checks the full signature ledger', (t) => {
+  const fixture = createFixture(t, true);
+  const created = signIosRuntimeReleaseRoot({
+    ...common(fixture),
+    signPrimary: fakeSignature,
+  });
+  assert.equal(created.sourceFiles, 4);
+  assert.equal(created.signatureFiles, 4);
+  assert.equal(created.releaseReady, false);
+  assert.deepEqual(verifyIosRuntimeSignatureOverlay(common(fixture)), created);
+  unlinkSync(join(fixture.output, 'Runtime.podspec.asc'));
+  assert.throws(
+    () => verifyIosRuntimeSignatureOverlay(common(fixture)),
+    /inventory/
+  );
+});
+
+test('registry preparation rejects an unverified stage before any signing or output', (t) => {
+  const { workspace } = createFixture(t, true);
+  const root = join(workspace, 'ios');
+  mkdirSync(root);
+  const manifest = JSON.parse(
+    readFileSync(
+      join(
+        PROJECT,
+        'scripts/repository/cocoapods/ios-runtime-1.0.1-exact-current.json'
+      )
+    )
+  );
+  for (const name of manifest.primaryFiles)
+    writeFileSync(join(root, name), 'invalid');
+  writeFileSync(join(workspace, 'SHA256SUMS'), 'invalid');
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [
+          join(
+            PROJECT,
+            'scripts/repository/cocoapods/sign-ios-runtime-release-root.mjs'
+          ),
+          '--prepare-registry',
+          root,
+        ],
+        { stdio: 'pipe', env: { PATH: process.env.PATH } }
+      ),
+    (error) => {
+      assert.match(error.stderr.toString(), /registry stage ledger mismatch/);
+      assert.equal(error.stdout.length, 0);
+      return true;
+    }
+  );
+});
+
+test('registry signing rejects a substituted manifest or an unapproved draft', (t) => {
+  const fixture = createFixture(t, true);
+  const invoke = () =>
+    signIosRuntimeReleaseRoot({
+      ...common(fixture),
+      signPrimary: () => assert.fail('must not sign'),
+    });
+  fixture.authorization.decision = 'not-approved';
+  fixture.authorization.productionSigningAuthorized = false;
+  fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
+  assert.throws(invoke, /not approved/);
+  fixture.manifest.fixtureOnly = false;
+  assert.throws(invoke, /differs from the reviewed inputs/);
+  assert.equal(existsSync(fixture.output), false);
+});
+
 test('authorization digest, identity, and authority mismatches fail closed', async (t) => {
   await t.test('separately supplied authorization digest', (subtest) => {
     const fixture = createFixture(subtest);
@@ -451,73 +528,75 @@ test('independent reopen rejects approval evidence changed after signing', (t) =
   );
 });
 
-test('disposable GPG key signs and public-key-only reopen verifies', (t) => {
-  const fixture = createFixture(t);
-  const gpgHome = join(fixture.workspace, 'gnupg');
-  const gpgWorkspace = join(fixture.workspace, 'gpg-work');
-  mkdirSync(gpgHome, { mode: 0o700 });
-  mkdirSync(gpgWorkspace);
-  const previousGpgHome = process.env.GNUPGHOME;
-  process.env.GNUPGHOME = gpgHome;
-  try {
-    execFileSync(
-      'gpg',
-      [
-        '--batch',
-        '--pinentry-mode',
-        'loopback',
-        '--passphrase',
-        '',
-        '--quick-generate-key',
-        'Nitro File Viewer iOS fixture <fixture@example.invalid>',
-        'ed25519',
-        'sign',
-        '0',
-      ],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 30_000,
-        maxBuffer: 64 * 1024,
-      }
-    );
-    const listing = execFileSync(
-      'gpg',
-      ['--batch', '--with-colons', '--fingerprint', '--list-secret-keys'],
-      { encoding: 'utf8' }
-    );
-    const fingerprint = listing
-      .split('\n')
-      .find((line) => line.startsWith('fpr:'))
-      .split(':')[9];
-    assert.match(fingerprint, /^[A-F0-9]{40}$/u);
-    fixture.authorization.signingKeyFingerprint = fingerprint;
-    fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
+for (const registry of [false, true]) {
+  test(`disposable GPG key signs and public-key-only reopen verifies ${registry ? 'registry' : 'legacy'} inputs`, (t) => {
+    const fixture = createFixture(t, registry);
+    const gpgHome = join(fixture.workspace, 'gnupg');
+    const gpgWorkspace = join(fixture.workspace, 'gpg-work');
+    mkdirSync(gpgHome, { mode: 0o700 });
+    mkdirSync(gpgWorkspace);
+    const previousGpgHome = process.env.GNUPGHOME;
+    process.env.GNUPGHOME = gpgHome;
+    try {
+      execFileSync(
+        'gpg',
+        [
+          '--batch',
+          '--pinentry-mode',
+          'loopback',
+          '--passphrase',
+          '',
+          '--quick-generate-key',
+          'Nitro File Viewer iOS fixture <fixture@example.invalid>',
+          'ed25519',
+          'sign',
+          '0',
+        ],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 30_000,
+          maxBuffer: 64 * 1024,
+        }
+      );
+      const listing = execFileSync(
+        'gpg',
+        ['--batch', '--with-colons', '--fingerprint', '--list-secret-keys'],
+        { encoding: 'utf8' }
+      );
+      const fingerprint = listing
+        .split('\n')
+        .find((line) => line.startsWith('fpr:'))
+        .split(':')[9];
+      assert.match(fingerprint, /^[A-F0-9]{40}$/u);
+      fixture.authorization.signingKeyFingerprint = fingerprint;
+      fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
 
-    const signingAdapter = createGpgAdapter(fingerprint, gpgWorkspace);
-    const created = signIosRuntimeReleaseRoot({
-      ...common(fixture, {
-        expectedAuthorizationSha256: fixture.expectedAuthorizationSha256,
-        signerFingerprint: fingerprint,
-        signatureVerifier: signingAdapter.verify,
-      }),
-      signPrimary: signingAdapter.sign,
-    });
-    assert.equal(created.signatureFiles, 5);
+      const signingAdapter = createGpgAdapter(fingerprint, gpgWorkspace);
+      const created = signIosRuntimeReleaseRoot({
+        ...common(fixture, {
+          expectedAuthorizationSha256: fixture.expectedAuthorizationSha256,
+          signerFingerprint: fingerprint,
+          signatureVerifier: signingAdapter.verify,
+        }),
+        signPrimary: signingAdapter.sign,
+      });
+      assert.equal(created.signatureFiles, registry ? 4 : 5);
 
-    const publicAdapter = createGpgAdapter(fingerprint, gpgWorkspace, {
-      requireSecretKey: false,
-    });
-    const reopened = verifyIosRuntimeSignatureOverlay({
-      ...common(fixture, {
-        expectedAuthorizationSha256: fixture.expectedAuthorizationSha256,
-        signerFingerprint: fingerprint,
-        signatureVerifier: publicAdapter.verify,
-      }),
-    });
-    assert.deepEqual(reopened, created);
-  } finally {
-    if (previousGpgHome === undefined) delete process.env.GNUPGHOME;
-    else process.env.GNUPGHOME = previousGpgHome;
-  }
-});
+      const publicAdapter = createGpgAdapter(fingerprint, gpgWorkspace, {
+        requireSecretKey: false,
+      });
+      const reopened = verifyIosRuntimeSignatureOverlay({
+        ...common(fixture, {
+          expectedAuthorizationSha256: fixture.expectedAuthorizationSha256,
+          signerFingerprint: fingerprint,
+          signatureVerifier: publicAdapter.verify,
+        }),
+      });
+      assert.deepEqual(reopened, created);
+    } finally {
+      if (previousGpgHome === undefined) delete process.env.GNUPGHOME;
+      else process.env.GNUPGHOME = previousGpgHome;
+    }
+  });
+}
