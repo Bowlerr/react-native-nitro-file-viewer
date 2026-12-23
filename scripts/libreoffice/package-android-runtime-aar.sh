@@ -67,7 +67,6 @@ node "$script_dir/verify-runtime-sbom.mjs" \
   --runtime "$runtime_dir" \
   --platform android \
   --sbom "$runtime_sbom" >/dev/null
-runtime_sbom_sha256=$(shasum -a 256 "$runtime_sbom" | sed 's/[[:space:]].*$//')
 
 group_path=${ANDROID_RUNTIME_GROUP//./\/}
 artifact_directory="$maven_repository/$group_path/$ANDROID_RUNTIME_ARTIFACT/$runtime_version"
@@ -85,20 +84,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Keep the runtime layout until the inventory covers the final payload.
 staging="$temporary_root/aar"
-mkdir -p \
-  "$staging/assets/nitro-file-viewer/abis" \
-  "$staging/assets/nitro-file-viewer/notices" \
-  "$staging/assets/nitro-file-viewer/source-link" \
-  "$staging/jni" \
-  "$staging/prefab/modules/cokit/include"
+mkdir -p "$staging"/{assets,abis,include,jniLibs,notices,source-link}
 cp -R "$runtime_dir/assets/." "$staging/assets/"
-cp -R "$runtime_dir/jniLibs/." "$staging/jni/"
-cp -R "$runtime_dir/include/COKit" "$staging/prefab/modules/cokit/include/"
-cp "$runtime_dir/abis/"*.env "$staging/assets/nitro-file-viewer/abis/"
-cp "$runtime_dir/notices/LibreOffice-"* "$staging/assets/nitro-file-viewer/notices/"
-cp "$runtime_dir/source-link/"*.cdx.json "$staging/assets/nitro-file-viewer/source-link/"
-cp "$runtime_dir/engine-metadata.env" "$staging/assets/nitro-file-viewer/engine-metadata.env"
+cp -R "$runtime_dir/jniLibs/." "$staging/jniLibs/"
+cp -R "$runtime_dir/include/COKit" "$staging/include/"
+cp "$runtime_dir/abis/"*.env "$staging/abis/"
+cp "$runtime_dir/notices/LibreOffice-"* "$staging/notices/"
+cp "$runtime_dir/source-link/"*.cdx.json "$staging/source-link/"
+cp "$runtime_dir/engine-metadata.env" "$staging/"
 
 # LibreOffice ships a small number of Glade editor-only comments that can
 # contain the original contributor's absolute resource path. They are not read
@@ -109,6 +104,28 @@ while IFS= read -r ui_file; do
     "$ui_file" > "$ui_file.sanitized"
   mv "$ui_file.sanitized" "$ui_file"
 done < <(find "$staging/assets" -type f -name '*.ui' -print)
+
+sbom_name="$ANDROID_RUNTIME_ARTIFACT-$runtime_version-sbom.cdx.json"
+if [[ "$prefab_version" == 1.0.1 ]]; then
+  # Maven recipients can obtain this AAR without the npm wrapper.
+  supplements="$staging/notices/supplemental"
+  mkdir "$supplements"
+  cp "$repository_root/third_party/notices/SOURCE-AVAILABILITY.txt" "$staging/notices/"
+  cp "$repository_root/third_party/notices/Android-NDK-r27b-libcxx-LICENSE.txt" "$supplements/"
+  for component in CoinMP ICU PDFium-bundled-components additional-bundled-components libexttextcat libpng libtiff; do
+    cp "$repository_root/third_party/libreoffice/notices/LibreOffice-$component-LICENSE.txt" "$supplements/"
+  done
+  SOURCE_DATE_EPOCH="$ENGINE_SOURCE_DATE_EPOCH" node "$script_dir/generate-runtime-sbom.mjs" \
+    --runtime "$staging" --platform android --output "$temporary_root/$sbom_name" >/dev/null
+else
+  cp "$runtime_sbom" "$temporary_root/$sbom_name"
+fi
+runtime_sbom_sha256=$(shasum -a 256 "$temporary_root/$sbom_name" | sed 's/[[:space:]].*$//')
+
+mkdir -p "$staging/prefab/modules/cokit" "$staging/assets/nitro-file-viewer"
+mv "$staging/include" "$staging/prefab/modules/cokit/"
+mv "$staging/jniLibs" "$staging/jni"
+mv "$staging"/{abis,notices,source-link,engine-metadata.env} "$staging/assets/nitro-file-viewer/"
 
 printf '%s\n' \
   '<?xml version="1.0" encoding="utf-8"?>' \
@@ -187,9 +204,7 @@ printf '%s\n' \
   '  }]' \
   '}' > "$temporary_root/$module_name"
 
-sbom_name="$ANDROID_RUNTIME_ARTIFACT-$runtime_version-sbom.cdx.json"
 provenance_name="$ANDROID_RUNTIME_ARTIFACT-$runtime_version-provenance.json"
-cp "$runtime_sbom" "$temporary_root/$sbom_name"
 ndk_revision=$(sed -n 's/^ANDROID_NDK_REVISION=//p' \
   "$runtime_dir/abis/arm64-v8a.env" | sed -n '1p')
 ndk_archive_name=$(sed -n 's/^ANDROID_NDK_ARCHIVE_NAME=//p' \

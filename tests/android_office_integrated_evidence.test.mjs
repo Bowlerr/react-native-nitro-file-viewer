@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { toolingSourcePaths } from '../scripts/e2e/capture-office-tooling-source.mjs';
 import { parseAndroidUnicodeAccessibilityEvidence } from '../scripts/e2e/android-unicode-accessibility-evidence.mjs';
@@ -53,6 +53,10 @@ function fakeApkAnalyzer() {
   const args = process.argv.slice(2);
   if (args.slice(0, 2).join(' ') === 'manifest debuggable') {
     process.stdout.write('false\n');
+  } else if (args.slice(0, 2).join(' ') === 'manifest application-id') {
+    process.stdout.write('nitrofileviewer.example\n');
+  } else if (args.slice(0, 2).join(' ') === 'manifest print') {
+    process.stdout.write('<application android:allowBackup="false" />\n');
   } else if (args.slice(0, 2).join(' ') === 'manifest permissions') {
     process.stdout.write('android.permission.VIBRATE\n');
   } else if (args.slice(0, 2).join(' ') === 'dex packages') {
@@ -221,7 +225,7 @@ function fakeAdb() {
   } else if (text === 'logcat -d -b main -v epoch -t 128 NFVWorkerExit:I *:S') {
     process.stdout.write('--------- beginning of main\n');
   } else if (
-    text === 'shell dumpsys activity activities nitrofileviewer.example'
+    text === 'shell dumpsys activity -p nitrofileviewer.example activities'
   ) {
     if (process.env.NFV_INTEGRATED_FAULT === 'diagnostics-unavailable') {
       process.stderr.write('permission denied\n');
@@ -246,6 +250,8 @@ function fakeAdb() {
     text === 'shell am get-current-user'
   ) {
     process.stdout.write('0\n');
+  } else if (text === 'shell pm list packages -u --user 0 nitrofileviewer.example') {
+    return;
   } else if (text.startsWith('shell pm list packages --user 0 ')) {
     process.stdout.write(`package:${command.at(-1)}\n`);
   } else if (
@@ -423,9 +429,10 @@ function createHarness(fault) {
   }
   const app = join(temporary, 'app-release.apk');
   const helper = join(temporary, 'unicode-helper.apk');
+  const release = fault === 'none' ? '1.0.1' : '1.0.0-rc.1';
   const candidate = join(
     temporary,
-    'react-native-nitro-file-viewer-1.0.0-rc.1.tgz'
+    `react-native-nitro-file-viewer-${release}.tgz`
   );
   writeFileSync(app, 'synthetic app APK bytes\n');
   writeFileSync(helper, 'synthetic Unicode helper APK bytes\n');
@@ -455,6 +462,7 @@ function createHarness(fault) {
     ADB_BIN: join(bin, 'adb'),
     MAESTRO_BIN: join(bin, 'maestro'),
     NFV_E2E_TEST_MODE: '1',
+    NFV_E2E_REQUIRE_FRESH_INSTALL: fault === 'none' ? '1' : '0',
     NFV_E2E_TOOLING_EDIT_FREEZE: '1',
     NFV_E2E_LOCK_ROOT: lockRoot,
     NFV_E2E_LSOF_BIN: join(bin, 'lsof'),
@@ -754,6 +762,17 @@ for (const fault of [
         assertCleanup(harness, outer);
         assertLedger(harness.outer);
         assertLedger(harness.inner);
+        const archive = basename(harness.candidate);
+        const expectedDigest = digest(harness.candidate);
+        assert.equal(
+          digest(join(harness.outer, 'inputs', archive)),
+          expectedDigest
+        );
+        assert.equal(
+          digest(join(harness.inner, 'npm', archive)),
+          expectedDigest
+        );
+        assert.equal(inner.CANDIDATE_TARBALL_SHA256, expectedDigest);
         assertSourceProof(
           harness.outer,
           fault === 'source-drift' ? 'FAILED' : 'PASS'
@@ -778,6 +797,16 @@ for (const fault of [
           ({ args }) => args[4] === 'install'
         );
         assert.equal(installs.length, 2);
+        const fresh = fault === 'none';
+        assert.equal(installs[0].args.includes('-R'), fresh);
+        assert.equal(
+          invocations.some(({ args }) => args.join(' ').includes('pm clear ')),
+          !fresh
+        );
+        assert.equal(
+          inner.EXAMPLE_INITIAL_STATE,
+          fresh ? 'verified-fresh-install' : 'cleared'
+        );
         assert.ok(
           installs.every(({ innerSourceCaptured }) => innerSourceCaptured),
           'inner source must be captured before installation'

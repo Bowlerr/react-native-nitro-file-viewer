@@ -30,7 +30,7 @@ const wrapperPath = path.join(repo, 'src/NitroFileViewer.tsx');
 const defaultsPath = path.join(repo, 'src/defaults.ts');
 const callbackPath = path.join(
   repo,
-  'node_modules/react-native-nitro-modules/lib/commonjs/views/getHostComponent.js'
+  'node_modules/react-native-nitro-modules/lib/commonjs/views/callback.js'
 );
 export const runtime = {
   react: React.version,
@@ -120,7 +120,7 @@ let nextContainerTag = 3001;
 
 export async function createExample(
   sourcePath = path.join(repo, 'example/src/App.tsx'),
-  { wrapperSourcePath = wrapperPath, nativeMethods = {} } = {}
+  { wrapperSourcePath = wrapperPath, nativeMethods = {}, e2eFixtureUriRoot } = {}
 ) {
   const hosts = new Map();
   const calls = [];
@@ -196,7 +196,7 @@ export async function createExample(
     });
     return null;
   }
-  const wrapper = loadViewer(native, NullNitroNativeView, wrapperSourcePath);
+  const wrapper = loadViewer(NullNitroNativeView, wrapperSourcePath);
   const Viewer = React.forwardRef(function CapturedViewer(props, ref) {
     React.useLayoutEffect(() => {
       appViewerProps = props;
@@ -218,6 +218,7 @@ export async function createExample(
   const tag = nextContainerTag++;
   const element = React.createElement(app.default, {
     benchmarkUri: 'file:///initial.pdf',
+    e2eFixtureUriRoot,
   });
   async function commit(action) {
     action?.();
@@ -357,15 +358,7 @@ export async function createExample(
   };
 }
 
-function loadViewer(native, NativeView, sourcePath = wrapperPath) {
-  const callbackModule = evaluate(
-    readFileSync(callbackPath, 'utf8'),
-    callbackPath,
-    {
-      'react-native': native,
-      'react-native/Libraries/NativeComponent/NativeComponentRegistry': {},
-    }
-  );
+function loadViewer(NativeView, sourcePath = wrapperPath) {
   const defaults = evaluate(
     readFileSync(defaultsPath, 'utf8'),
     defaultsPath,
@@ -378,7 +371,7 @@ function loadViewer(native, NativeView, sourcePath = wrapperPath) {
     {
       'react': React,
       'react/jsx-runtime': jsxRuntime,
-      'react-native-nitro-modules': callbackModule,
+      'react-native-nitro-modules': require(callbackPath),
       './defaults': defaults,
       './NitroFileViewerView': { NitroFileViewerView: NativeView },
     },
@@ -409,11 +402,7 @@ export async function createViewer(
     });
     return null;
   }
-  const wrapper = loadViewer(
-    { Platform: { OS: 'android' } },
-    NativeView,
-    wrapperSourcePath
-  );
+  const wrapper = loadViewer(NativeView, wrapperSourcePath);
   const tag = nextContainerTag++;
   async function commit(next = props) {
     props = next;

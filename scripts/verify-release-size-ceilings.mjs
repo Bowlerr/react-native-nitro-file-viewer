@@ -12,9 +12,10 @@ const MAXIMUM_TREE_ENTRIES = 100_000;
 const MAXIMUM_GROWTH_BASIS_POINTS = 500;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,95}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.1)?$/u;
 const SAFE_TEXT_PATTERN = /^[^\u0000-\u001f\u007f]{1,128}$/u;
 
+export const SIZE_BASELINE_RELEASES = Object.freeze(['1.0.0-rc.1', '1.0.1']);
+export const MAXIMUM_NPM_PACKAGE_BYTES = 576 * 1024;
 export const REQUIRED_SIZE_CATEGORIES = Object.freeze([
   'npm-package',
   'android-runtime-aar',
@@ -173,8 +174,8 @@ function validateBaseline(baseline, errors) {
   if (baseline.schemaVersion !== 1) {
     errors.push('baseline.schemaVersion must equal 1');
   }
-  if (baseline.release !== '1.0.0-rc.1') {
-    errors.push('baseline.release must equal 1.0.0-rc.1');
+  if (!SIZE_BASELINE_RELEASES.includes(baseline.release)) {
+    errors.push('baseline.release must equal 1.0.0-rc.1 or 1.0.1');
   }
   if (
     !Number.isInteger(baseline.maximumGrowthBasisPoints) ||
@@ -246,6 +247,13 @@ function validateBaseline(baseline, errors) {
       errors
     );
     if (
+      validMaximum &&
+      artifact.category === 'npm-package' &&
+      artifact.maximumBytes > MAXIMUM_NPM_PACKAGE_BYTES
+    ) {
+      errors.push('npm ceiling exceeds the fixed 576 KiB contract');
+    }
+    if (
       Number.isSafeInteger(artifact.bytes) &&
       artifact.bytes > 0 &&
       validMaximum &&
@@ -287,10 +295,10 @@ function validateCandidate(candidate, errors) {
     errors.push('candidate.schemaVersion must equal 1');
   }
   if (
-    typeof candidate.release !== 'string' ||
-    !RELEASE_PATTERN.test(candidate.release)
+    candidate.release !== '1.0.0' &&
+    !SIZE_BASELINE_RELEASES.includes(candidate.release)
   ) {
-    errors.push('candidate.release must equal 1.0.0-rc.1 or 1.0.0');
+    errors.push('candidate.release must equal 1.0.0-rc.1, 1.0.0 or 1.0.1');
   }
   if (!isCanonicalTimestamp(candidate.generatedAt)) {
     errors.push('candidate.generatedAt must be a canonical UTC timestamp');
@@ -340,13 +348,10 @@ export function validateSizeCeilingManifests(baseline, candidate) {
 
   if (isPlainObject(baseline) && isPlainObject(candidate)) {
     if (
-      baseline.release === '1.0.0-rc.1' &&
-      candidate.release !== '1.0.0-rc.1' &&
-      candidate.release !== '1.0.0'
+      candidate.release !== baseline.release &&
+      !(baseline.release === '1.0.0-rc.1' && candidate.release === '1.0.0')
     ) {
-      errors.push(
-        'candidate release is not derived from the accepted RC baseline'
-      );
+      errors.push('candidate release does not match the accepted baseline');
     }
     for (const [id, baselineArtifact] of baselineById) {
       const candidateArtifact = candidateById.get(id);
@@ -455,7 +460,7 @@ async function measureTree(rootPath) {
   return { bytes, sha256: aggregate.digest('hex') };
 }
 
-async function measureArtifact(artifact, artifactRoot) {
+export async function measureArtifact(artifact, artifactRoot) {
   const resolvedRoot = resolve(artifactRoot);
   const artifactPath = resolve(resolvedRoot, artifact.path);
   const relativePath = relative(resolvedRoot, artifactPath);

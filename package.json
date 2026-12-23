@@ -1,7 +1,6 @@
 {
   "name": "react-native-nitro-file-viewer",
-  "version": "1.0.0",
-  "private": true,
+  "version": "1.0.1",
   "description": "Offline document, spreadsheet, and presentation viewer for React Native",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -41,6 +40,9 @@
     "third_party/libreoffice/revision.env",
     "third_party/libreoffice/distribution.env",
     "third_party/libreoffice/runtime-artifacts.env",
+    "third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec",
+    "third_party/notices/Nitro-0.37.1-LICENSE.txt",
+    "third_party/notices/SOURCE-AVAILABILITY.txt",
     "third_party/pdfium-android",
     "nitrogen",
     "nitro.json",
@@ -64,7 +66,7 @@
     "example": "yarn workspace react-native-nitro-file-viewer-example",
     "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
     "prepare": "bob build && node scripts/stage-nitro-module-config.mjs",
-    "nitrogen": "nitrogen && node scripts/patch-nitrogen-ios-fabric-props.mjs",
+    "nitrogen": "nitrogen",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "yarn test:unit",
@@ -128,6 +130,7 @@
   },
   "homepage": "https://github.com/Bowlerr/react-native-nitro-file-viewer#readme",
   "publishConfig": {
+    "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
@@ -143,21 +146,22 @@
     "eslint-plugin-ft-flow": "^3.0.11",
     "eslint-plugin-prettier": "^5.5.6",
     "eslint-plugin-react-perf": "^3.3.3",
-    "nitrogen": "^0.36.5",
+    "nitrogen": "0.37.1",
     "prettier": "^3.8.3",
     "react": "19.2.8",
     "react-native": "0.87.0",
     "react-native-builder-bob": "^0.43.0",
-    "react-native-nitro-modules": "^0.36.5",
+    "react-native-nitro-modules": "0.37.1",
     "turbo": "^2.9.16",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "react": "*",
     "react-native": ">=0.82.1 <0.88.0",
-    "react-native-nitro-modules": "^0.36.5"
+    "react-native-nitro-modules": "0.37.1"
   },
   "resolutions": {
+    "nitrogen@npm:0.37.1/react-native-nitro-modules": "0.37.1",
     "react-native-builder-bob@npm:0.43.0/glob": "14.0.9"
   },
   "workspaces": [

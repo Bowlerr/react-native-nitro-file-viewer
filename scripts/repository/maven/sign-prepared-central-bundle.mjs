@@ -22,6 +22,10 @@ import {
   readZipEntries,
   verifyPreparedPdfiumCentralBundle,
 } from './prepare-unsigned-pdfium-central-bundle.mjs';
+import {
+  registryManifest,
+  verifyPreparedRegistryBundle,
+} from './prepare-unsigned-registry-central-bundles.mjs';
 
 const EXACT_MANIFESTS = {
   libreoffice: {
@@ -344,6 +348,7 @@ function verifyApprovalEvidenceFiles({
   ]) {
     assertAbsolute(path, `${label} path`);
     const file = inspectRegularFile(path);
+    invariant(file.bytes > 0, `${label} is empty`);
     invariant(
       file.sha256 === approval.evidenceSha256,
       `${label} SHA-256 does not match the authorization`
@@ -373,6 +378,17 @@ function verifyUnsignedEntries(entries, manifest) {
   for (const path of expectedPrimaryPaths(manifest)) {
     const primary = entries.get(path);
     invariant(primary, `unsigned bundle primary is missing: ${path}`);
+    if (manifest.registryRelease) {
+      const records = [
+        ...manifest.maven.primaryArtifacts,
+        ...manifest.maven.classifiers,
+      ];
+      const pin = records.find(({ name }) => name === basename(path));
+      invariant(
+        pin && primary.length === pin.bytes && sha(primary) === pin.sha256,
+        `unapproved registry primary: ${path}`
+      );
+    }
     expected.push(path);
     primaries.set(path, primary);
     for (const [suffix, algorithm] of CHECKSUMS) {
@@ -452,6 +468,7 @@ function resolvePreparedVerifier(manifest, override, allowFixtureManifest) {
     );
     return override;
   }
+  if (manifest.registryRelease) return verifyPreparedRegistryBundle;
   if (
     manifest.coordinate.artifact === 'nitro-file-viewer-libreoffice-runtime'
   ) {
@@ -920,8 +937,14 @@ export function signPreparedCentralBundle({
 }
 
 function exactManifest(kind) {
+  if (kind.startsWith('registry-')) {
+    return registryManifest(kind.slice('registry-'.length));
+  }
   const record = EXACT_MANIFESTS[kind];
-  invariant(record, `unsupported coordinate kind: ${kind}`);
+  invariant(
+    Object.hasOwn(EXACT_MANIFESTS, kind),
+    `unsupported coordinate kind: ${kind}`
+  );
   const file = inspectRegularFile(record.path, true);
   invariant(
     file.sha256 === record.sha256,
@@ -1043,7 +1066,7 @@ function usage() {
     'Create an authorized, signed, validation-only Maven Central bundle:',
     '  NFV_MAVEN_GPG_KEY_FINGERPRINT=<40-hex fingerprint> \\',
     '  NFV_MAVEN_SIGNING_AUTHORIZATION_SHA256=<64-hex sha256> \\',
-    '  sign-prepared-central-bundle.mjs --coordinate libreoffice|pdfium \\',
+    '  sign-prepared-central-bundle.mjs --coordinate registry-libreoffice|registry-pdfium|libreoffice|pdfium \\',
     '    --prepared /absolute/unsigned-evidence \\',
     '    --authorization /absolute/approved-authorization.json \\',
     '    --legal-approval /absolute/legal-approval-evidence \\',
@@ -1053,7 +1076,7 @@ function usage() {
     'Independently reopen a signed bundle using the public key:',
     '  NFV_MAVEN_GPG_KEY_FINGERPRINT=<40-hex fingerprint> \\',
     '  NFV_MAVEN_SIGNING_AUTHORIZATION_SHA256=<64-hex sha256> \\',
-    '  sign-prepared-central-bundle.mjs --coordinate libreoffice|pdfium \\',
+    '  sign-prepared-central-bundle.mjs --coordinate registry-libreoffice|registry-pdfium|libreoffice|pdfium \\',
     '    --prepared /absolute/unsigned-evidence \\',
     '    --authorization /absolute/approved-authorization.json \\',
     '    --legal-approval /absolute/legal-approval-evidence \\',

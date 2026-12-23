@@ -1,4 +1,38 @@
-# Exact-current iOS runtime release-root verification
+# iOS runtime release verification
+
+## Preparing the 1.0.1 registry package
+
+Start with the complete unsigned registry stage, including `SHA256SUMS`.
+Set `STAGE` to its absolute path and `REVIEW` to a private directory
+outside the checkout. Use a new file for each draft.
+
+```sh
+umask 077
+set -C
+node scripts/repository/cocoapods/sign-ios-runtime-release-root.mjs \
+  --prepare-registry "$STAGE/ios" > "$REVIEW/ios-pending.json"
+```
+
+The command verifies the pinned manifest and stage ledger, runs the
+cross-platform archive verifier, then reopens the ZIP, podspec, runtime
+SBOM and provenance. The ZIP contains both arm64 source-link inventories.
+The draft carries no approval or signing identity. Preparation uses no
+signing key. A failed verification can leave an empty redirected file.
+
+For an independently approved 1.0.1 authorization, use
+`--registry-root "$STAGE/ios"` in place of `--root` in the signing and
+reopening instructions below. This selects four detached signatures.
+The authorization digest, signing fingerprint and separate evidence
+requirements still apply. Changing a staged file requires verification
+and review of the new manifest and ledger before signing.
+
+The 1.0.1 archive targets arm64 on iOS devices and Apple Silicon
+Simulators. Check the actual app link flags. Forcing every archive member
+into the link with `-all_load` or `-force_load` can select both ICU data
+definitions of `_icudt78_dat`. Retain normal archive selection and test
+the final consumer app.
+
+## Legacy 1.0.0-rc.1 layout
 
 `verify-ios-runtime-release-root.mjs` independently reopens a completed
 LibreOffice iOS runtime staging root. It does not build an engine, modify the

@@ -77,9 +77,8 @@ node scripts/verify-fuzz-evidence.mjs verify \
 The three 2026-08-14 logs cited below predate this provenance format. Their
 recorded durations and results remain useful historical evidence only because
 they do not prove which exact sources, harness, corpus, or binary ran. The
-source-bound 2026-08-28 campaigns below supersede that provenance gap; current
-and retained verifier replays pass at the required 3,600 seconds, so SEC-06 is
-`PASS`.
+source-bound 2026-08-28 campaigns below document which inputs ran for
+at least 3,600 seconds.
 
 The repository runs deterministic mutation smoke tests against both native
 format detectors. The checked-in DOCX, DOC, PDF, and UTF-8 text fixtures seed
@@ -201,9 +200,7 @@ The source-bound 2026-08-28 ASan campaign at
 mutations in 3,600.001 seconds, retained 30 novel inputs in a 52-input corpus,
 reached 110/158 edges, and stayed below its 512 MiB RSS cap at 530,186,240
 bytes. It reported 79.32% line, 75.83% region, and 68.75% function coverage
-with zero findings or current reproducers. Its manifest and 100-row sealed
-evidence-ledger hashes are inventoried in the repository-only
-release-readiness audit.
+with zero findings or current reproducers.
 
 Android uses the pinned Apache-2.0 Jazzer 0.30.0 runtime in a repository-only
 standalone Kotlin/JVM build. Neither the runner nor Jazzer enters the library
@@ -250,8 +247,7 @@ The source-bound 2026-08-28 Jazzer 0.30.0 campaign at
 executions in 3,606.197 measured seconds (3,601 engine seconds), reached 324
 edges and 690 features, and retained 145 corpus inputs / 8,193,024 bytes. Peak
 RSS was 1,084,227,584 bytes under the 2 GiB cap; findings and current
-reproducers were zero. Its manifest and 523-row sealed evidence-ledger hashes
-are inventoried in the repository-only release-readiness audit.
+reproducers were zero.
 
 The project-owned C++ LibreOfficeKit bridge boundary has a third deterministic,
 coverage-guided campaign. Production container preflight, ZIP/XML streaming,
@@ -339,16 +335,11 @@ The source-bound 2026-08-28 UBSan campaign at
 `.artifacts/fuzz/libreoffice-bridge/campaign-20260828T213302Z` completed
 5,443,653 mutations in 3,600.000 seconds, grew coverage from 1,867 to 3,047 of
 13,671 counters, retained 450 novel inputs, and left zero findings or current
-reproducers. Its manifest and 508-row sealed evidence-ledger hashes are
-inventoried in the repository-only release-readiness audit.
-All three 2026-08-28 roots bind and reverify their exact inputs and staged
-artifacts, the same hardware-backed external-SSD attestation, and independently
-replay with the current and retained verifier at 3,600 seconds.
+reproducers.
 
-This closes the project-owned detector/bridge duration-and-provenance
-requirement in SEC-06; it does not establish LibreOffice/PDF renderer-engine
-safety, hostile physical-device behavior, containment, network silence, or any
-other security gate.
+These measurements apply only to the recorded detector and bridge inputs.
+They cannot establish renderer safety, hostile physical-device behavior,
+containment or network silence.
 
 Reproduce the three source-bound release campaigns with:
 

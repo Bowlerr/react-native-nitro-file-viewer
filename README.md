@@ -105,19 +105,44 @@ scope.
 - React Native `>=0.82.1 <0.88.0` with the New Architecture enabled
 - iOS 15.1 or newer (arm64 device or arm64 Simulator for the bundled engine)
 - Android API 24 or newer
-- `react-native-nitro-modules` exactly `0.37.1` for the 1.0.0 release archive
+- `react-native-nitro-modules` exactly `0.37.1`
 - A native rebuild after installation; Nitro modules do not run in Expo Go
 - About 880 MB of download for the release archive, which carries the
   document engines for both platforms
 
 These are declared requirements. The full React Native and device matrix
-has not been tested with 1.0.0. The source declares Nitro Modules `^0.36.5`, the
-version it was developed and tested against (with React Native 0.87.0 and
-React 19.2.8). The 1.0.0 release archive was built against `0.37.1` and
-requires exactly that version; follow the archive's requirement when
-installing it.
+has not been tested with 1.0.0. The 1.0.1 candidate uses the same Nitro
+Modules version as the 1.0.0 release archive.
 
 ## Installation
+
+The 1.0.1 npm and Yarn package is in preparation. Android requires two
+Maven Central artifacts and iOS requires a hosted runtime ZIP. Until these
+are available, use the complete 1.0.0 archive below.
+
+In the 1.0.1 candidate on Android, navigating to a hidden XLSX sheet can
+stop the Office renderer. For PPTX, PPSX and ODP files protected with
+Unicode passwords, tests could not confirm that slides finished drawing
+after search. See [Android limitations](docs/KNOWN_LIMITATIONS.md#android-limitations-in-101).
+
+<details>
+<summary>1.0.1 candidate only — planned iOS setup</summary>
+
+[CocoaPods Trunk is read-only](https://blog.cocoapods.org/Future-of-Xcodeproj/).
+The npm package includes the runtime podspec. For a standard React Native
+app, add this declaration inside the app target in `ios/Podfile` before
+`use_native_modules!` and run `pod install`. Adjust the path if your
+workspace hoists `node_modules`.
+
+```ruby
+pod 'NitroFileViewerLibreOfficeRuntime',
+    :podspec => '../node_modules/react-native-nitro-file-viewer/third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec'
+```
+
+CocoaPods downloads the ZIP at build setup and checks its SHA-256. Skip
+this declaration for the embedded 1.0.0 archive and for Lite builds.
+
+</details>
 
 Version 1.0.0 is installed from the archive attached to the
 [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).
@@ -492,7 +517,6 @@ fixture rules, and pull-request expectations.
 - [Rendering fidelity](docs/RENDERING_FIDELITY.md)
 - [Encryption support](docs/ENCRYPTION_SUPPORT.md)
 - [Security model](docs/SECURITY.md)
-- [Historical release checklist](docs/RELEASE_READINESS.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Accessibility](docs/ACCESSIBILITY.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
@@ -511,8 +535,7 @@ for the engines and their dependencies. All three downloads are public.
 The [1.0.0 phone checks](docs/KNOWN_LIMITATIONS.md) covered opening every
 fixture format on two phones. Broader device, accessibility, performance,
 memory leak, hostile-content and network-capture checks remain incomplete.
-Signed artifacts remain outstanding. The [historical release checklist](docs/RELEASE_READINESS.md)
-covers the earlier release candidate.
+The 1.0.0 release assets are unsigned.
 
 ## Community and support
 
@@ -531,16 +554,15 @@ pinned CommonMark parser is BSD-2-Clause. The Android PDF runtime is assembled
 from the MIT-licensed `bblanchon/pdfium-binaries` distribution and retains
 PDFium's BSD-3-Clause, Apache-2.0, and other permissive third-party notices
 inside the resolved AAR and Android assets. The LibreOffice/Collabora engine
-and the libraries, fonts and data built into it keep their own licences:
-mainly the Mozilla Public License 2.0, with Mozilla Public License 1.1,
+and the libraries, fonts and data built into it retain their own licences.
+These include Mozilla Public License 2.0, Mozilla Public License 1.1,
 Apache-2.0, BSD, MIT, SIL Open Font License and other permissive terms.
-Nothing that is only under the GNU GPL or LGPL ships. An app that contains the
-engines is therefore not "MIT-only": it must carry the notices and tell its
-users where the engine source can be obtained.
-[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every
-component and what an app must do. That document is an engineering record.
-No qualified legal review of this package was done; the owner decided on
-6 December 2026 to release it without one.
+Apps that include the engines need to carry the notices and tell users how
+to get the matching source. For 1.0.1 this includes the base archive and,
+on iOS, the extra worksheet patch. See the
+[app instructions and source links](docs/THIRD_PARTY_NOTICES.md#source-code-availability).
+No qualified legal review was done. The owner's decision on 6 December 2026
+to distribute 1.0.0 without one applied to that release alone.
 
 The engine is a modified build of the Collabora Online / LibreOffice core.
 LibreOffice, The Document Foundation and Collabora are names and marks of

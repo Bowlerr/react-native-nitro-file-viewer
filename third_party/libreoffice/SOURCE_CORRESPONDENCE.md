@@ -8,6 +8,29 @@ patches and checksum manifests, use the repository or the
 [corresponding-source archive](../../docs/THIRD_PARTY_NOTICES.md).
 This document is not legal advice.
 
+## Source for the 1.0.1 packages
+
+Get the [base archive and patch](../notices/SOURCE-AVAILABILITY.txt)
+and verify their SHA-256 digests. Start with the archive's `BUILDING.md`
+and apply the 1.0.0 patches for the target platform as listed below.
+Android uses those engine libraries unchanged.
+
+For an iOS source build, apply `ios-explicit-hidden-worksheet.patch`
+once after the base patches. The runtime includes it in `notices/`.
+It changes only `sc/source/ui/unoobj/docuno.cxx` and
+`sc/source/ui/view/tabview3.cxx` in Calc. The repository's
+`scripts/rebuild-ios-worksheet-runtime.py` provides an incremental route.
+Use the device and Simulator source and build directories from a configured
+1.0.0 build, including the generated headers and unpacked dependencies.
+Pass the original XCFramework from the
+[1.0.0 viewer archive](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
+as `--framework`. Leave the base patches in place and omit the worksheet patch
+when preparing those inputs. The script applies the extra patch in a scratch directory and checks
+that restoring the original objects reproduces each base library exactly.
+The external 1.0.1 inventory and provenance identify the new libraries.
+
+## Base engine sources
+
 All three engines use LibreOffice core 26.4.4.0 from Collabora Online
 commit [`4fc9205507bc015076ef729ea33bde5fefff8c22`](https://github.com/CollaboraOnline/online.mirror/commit/4fc9205507bc015076ef729ea33bde5fefff8c22).
 The [revision file](revision.env) records the Git remote, mirror and build
@@ -247,7 +270,7 @@ as one archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`. It holds
 the same pristine engine archive and the dependency archives of the
 components that ship, without Liberation Sans Narrow, CppUnit and (since
 6 December 2026) Linux Libertine G; every
-patch and manifest in this directory, including `0018`, `0019` and
+patch and manifest for 1.0.0, including `0018`, `0019` and
 `nfv-presentation-query-source-projection.patch`; the 14 complete Simulator
 files and `ios-simulator-modified-files.patch`; the build scripts; the
 notices; and a `SHA256SUMS` file covering every other file. Since
@@ -256,7 +279,8 @@ would otherwise download itself: the source archive of the ANTLR 4 C++
 runtime, which is compiled into the engine, the ICU data archive, the
 language subtag registry, the prebuilt OpenSymbol font file, glm and meson.
 `BUILDING.md` in the set lists them with their checksums. The set is not
-recorded in `native/manifest.json`.
+recorded in `native/manifest.json`. The iOS 1.0.1 worksheet patch described
+above is supplied separately in the runtime bundle.
 
 `sourceBindings.availability` in `native/manifest.json` describes the older
 sealed set and asserts no hosted or public location. The download location

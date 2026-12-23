@@ -84,6 +84,11 @@ final class ViewportProbe {
   var copyingEnabled = false
   /// UIKit snapshot boundary: whether the whole viewport was painted.
   var viewportWhollyPainted = true
+  var revealScheduled = false
+  static let revealDelay: TimeInterval = 0
+  func visibleContentPainted() -> Bool {
+    isCurrentLoad && !isTransitioning && viewportWhollyPainted
+  }
   init() {
     // The production initializer's wiring (asserted against the source).
     canvas.onSurfaceReplaced = { [unowned self] live in
@@ -170,6 +175,28 @@ let rendered = "Rendered document viewport"
 let plain = "Document viewport"
 let failed = "Document viewport rendering failed"
 let selectedRect = CGRect(x: 0, y: 0, width: 10, height: 10)
+
+// A viewport change can retire the first tile notification before it runs
+// on main, even though all visible tiles reached the current surface.
+do {
+  let view = ViewportProbe()
+  view.setPart(0, info: slide)
+  view.viewportWhollyPainted = false
+  view.revealIfVisibleContentPainted()
+  check(view.accessibilityLabel == plain, "partial coverage cannot recover a missed first tile")
+  view.viewportWhollyPainted = true
+  view.isTransitioning = true
+  view.revealIfVisibleContentPainted()
+  check(view.accessibilityLabel == plain, "a transition cannot reuse painted content")
+  view.isTransitioning = false
+  view.revealIfVisibleContentPainted()
+  check(view.accessibilityLabel == rendered && view.displayedContentRendered,
+    "current full coverage recovers the missing first tile notification")
+  view.markRenderingFailed()
+  view.revealIfVisibleContentPainted()
+  check(view.accessibilityLabel == failed && !view.displayedContentRendered,
+    "coverage cannot override a failed render")
+}
 
 /// A committed part whose first tile has painted on the live surface.
 func paintedViewport() -> ViewportProbe {

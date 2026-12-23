@@ -1,30 +1,38 @@
 # Third-party notices and what an app must carry
 
-This file lists the third-party software and data that ship in the package
-with the engines embedded (`"nitroFileViewerNativeDistribution": "embedded-v1"`), the
-licence each is used under, and where its licence text is in the package. It is
-an engineering record prepared from the package's bills of materials,
-`native/manifest.json` and, since 5 December 2026, checks of the shipped
-binaries themselves. The 1.0.0 archive includes the 8 December 2026 iOS
-rebuild and the notice updates of 9 December 2026.
-It is not legal advice and not a legal sign-off: no qualified legal review of
-the package was done, and the owner decided on 6 December 2026 to release it
-without one.
+The MIT licence covers the project's own code. The document engines,
+fonts, data and dependencies keep their own terms. This engineering
+inventory describes the embedded 1.0.0 archive and the split 1.0.1 packages.
+No qualified legal review was done. The owner's decision on 6 December
+2026 to distribute 1.0.0 without one applied to that release alone.
 
-Nothing that is available only under the GNU GPL, the GNU LGPL or the LaTeX
-Project Public License ships in the package. Where a component offers one
-of those licences as an option, the licence relied on is another one, as the
-tables below show.
+## Where to find the 1.0.1 notices
 
-The package core is MIT licensed. An application that contains the native
-engines is not "MIT-only": every component below keeps its own terms.
+The npm package includes `LICENSE`,
+`third_party/notices/Nitro-0.37.1-LICENSE.txt`, the
+[source statement](../third_party/notices/SOURCE-AVAILABILITY.txt) and the
+[source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md).
+Both versions use Nitro Modules 0.37.1. Add both MIT notices to the app's
+licences screen. The build does not copy them automatically.
 
-## Source checkout and release archive
+| Distribution | Paths inside the app |
+| --- | --- |
+| Android Office AAR | `assets/nitro-file-viewer/notices/` contains the four engine notices and `SOURCE-AVAILABILITY.txt`. Its `supplemental/` directory contains the seven engine supplements and the Android NDK licence. |
+| Android wrapper | `assets/nitro-file-viewer/licenses/` contains the source statement, supplements, NDK, CommonMark notice and PDFium summary. |
+| Android PDFium AAR | `assets/nitro-file-viewer/pdfium/notices/` contains 18 notices. |
+| iOS runtime | `NitroFileViewerLibreOfficeResources.bundle/notices/` contains the four engine notices, source statement and `ios-explicit-hidden-worksheet.patch`. Six supplements are in `supplemental/`. |
 
-The paths in the tables below refer to the 1.0.0 release archive. The Git
-checkout omits `native/` and declares Nitro Modules `^0.36.5`. The archive
-requires `0.37.1`. The [source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
-describes the engine patches and resource edits.
+Use `assets/nitro-file-viewer/notices/LibreOffice-LICENSE.html` and
+`assets/nitro-file-viewer/notices/LibreOffice-NOTICE.txt` on Android
+1.0.1. The generic names `assets/license.html` and `assets/notice.txt`
+can be replaced by other app assets. Keep the namespaced copies.
+
+## Source checkout and embedded 1.0.0 archive
+
+The paths in the historical table below refer to the 1.0.0 archive.
+The Git checkout omits `native/`. The tables describe the licence options
+used for the identified components. A generated licence file may include
+additional terms for software omitted from a given build.
 
 Repository-only tooling has separate terms. The checkout includes the
 pinned Yarn CLI in `.yarn/releases/`, the Gradle wrapper JAR with its
@@ -42,7 +50,7 @@ under GPL-3.0-or-later. These tools are outside the mobile package.
 | Supplements for the Android engine (CoinMP with its EPL solver parts, ICU, libpng, libtiff, libexttextcat, the components bundled with PDFium, the additional bundled components listed below, NDK C++ runtime) | `third_party/libreoffice/notices/`, `third_party/notices/Android-NDK-r27b-libcxx-LICENSE.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` | `assets/nitro-file-viewer/licenses/` |
 | LibreOffice/Collabora engine and everything linked into it, iOS | `native/ios/libreoffice/NitroFileViewerLibreOfficeResources.bundle/notices/` (four files) | `NitroFileViewerLibreOfficeResources.bundle/notices/` |
 | Supplements for the iOS engine (ICU, libpng, libtiff, libexttextcat, the components bundled with PDFium, the additional bundled components listed below) | `third_party/libreoffice/notices/`; copies in the bundle's `notices/supplemental/` as `Supplement-<component>-LICENSE.txt` | `NitroFileViewerLibreOfficeResources.bundle/notices/supplemental/` |
-| Source availability statement (the text under "Source code availability" below) | `third_party/notices/SOURCE-AVAILABILITY.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` and in the iOS bundle's `notices/` | `assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt`; `NitroFileViewerLibreOfficeResources.bundle/notices/SOURCE-AVAILABILITY.txt` |
+| 1.0.0 source availability statement (retained in that release) | `third_party/notices/SOURCE-AVAILABILITY.txt`; copies in `android/src/main/assets/nitro-file-viewer/licenses/` and in the iOS bundle's `notices/` | `assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt`; `NitroFileViewerLibreOfficeResources.bundle/notices/SOURCE-AVAILABILITY.txt` |
 | PDFium Android runtime | 18 files inside `native/android/pdfium-runtime.aar` under `assets/nitro-file-viewer/pdfium/notices/`: PDFium, the `bblanchon/pdfium-binaries` MIT notice, and the parts built into the runtime (Abseil, Anti-Grain Geometry, Catapult, cpu_features, fast_float, FreeType, ICU, Little CMS, libjpeg-turbo (two files), OpenJPEG, libpng, libunwind, llvm-libc, simdutf, zlib); summary in `android/src/main/assets/nitro-file-viewer/licenses/`; `third_party/pdfium-android/LICENSE` | `assets/nitro-file-viewer/pdfium/notices/`, `assets/nitro-file-viewer/licenses/` |
 | commonmark-java 0.29.0 and its GFM tables extension (BSD-2-Clause; resolved by Gradle, not in this package) | `android/src/main/assets/nitro-file-viewer/licenses/commonmark-0.29.0-BSD-2-Clause.txt` | `assets/nitro-file-viewer/licenses/` |
 
@@ -51,8 +59,8 @@ and `.html` are the licence file the LibreOffice build generated for that
 platform (the Android and iOS versions differ because different components
 are linked), `LibreOffice-NOTICE.txt` holds the Apache-2.0 attributions, and
 `LibreOffice-COPYING.txt` is the GNU GPL version 3 text that LibreOffice ships
-as its top-level `COPYING` file. It is carried as shipped; no component in the
-package is used under it.
+as its engine-level `COPYING` file. The component table records the
+licence choices for the identified code.
 
 The generated licence file lists more than ships. It also holds the texts
 for spelling dictionaries, for items under the LaTeX Project Public License
@@ -77,13 +85,11 @@ see the supplement itself for everything it covers.
 5 December 2026, was removed on 6 December 2026 together with the Spanish
 dictionaries.
 
-On Android the engine's licence file and notice file are in the app's assets
-twice: as `assets/nitro-file-viewer/licenses/LibreOffice-LICENSE.html` and
-`LibreOffice-NOTICE.txt` (added on 6 December 2026; point the licences screen
-at these), and at the asset root as `license.html` and `notice.txt`. An app
-asset with either root name replaces the engine's root file without an error.
+For the embedded 1.0.0 archive only, the namespaced Android copies are
+under `assets/nitro-file-viewer/licenses/`. For 1.0.1 follow the table
+at the top of this document.
 
-The bills of materials were not regenerated after the changes below, so they
+The embedded 1.0.0 bills of materials predate the changes below and
 describe more than ships. `native/manifest.json` is the inventory of what
 ships.
 
@@ -134,16 +140,9 @@ ships.
    and 3.6: hunspell and hyphen on both platforms, cairo on Android). The
    statement also names the Common Public License 1.0 and
    the Eclipse Public License 1.0 as a precaution, for CoinMP (see note 1
-   under the component table). The exact patches
-   are in `third_party/libreoffice/` and are described in
-   `third_party/libreoffice/SOURCE_CORRESPONDENCE.md`. The complete
-   corresponding source (pristine engine archive, dependency archives,
-   build support and patches) ships separately. It also retains 14 files
-   from an earlier Simulator build. The 8 December device and Simulator
-   libraries use the patch sets in the source correspondence record.
-   The normal build packages the statement as `SOURCE-AVAILABILITY.txt` (locations in the
-   table above), but a file inside an app is not shown to anyone: **show the
-   statement's text on the app's licences screen.**
+   under the component table). Use the base archive and, on iOS 1.0.1,
+   the additional Calc patch. Display the source statement below in the app
+   and keep the links accessible to recipients.
 3. **If the app is distributed under its own licence agreement** (for
    example an end-user licence or app store terms), that agreement must
    leave the open-source terms intact, on both platforms:
@@ -202,59 +201,54 @@ ships.
 
 ## Source code availability
 
+For 1.0.1, show the following text on the app's open-source licences
+screen. Render the links as selectable or clickable text. The iOS bundle
+also includes the patch next to the statement.
+
+> Source code availability for react-native-nitro-file-viewer 1.0.1
+>
 > This software includes the document engines of the
 > react-native-nitro-file-viewer package, which contain open-source software.
 > The source code of the components that are licensed under the Mozilla Public
 > License 2.0, the Mozilla Public License 1.1, the Common Public License 1.0 or
 > the Eclipse Public License 1.0, including the modifications made to
 > LibreOffice/Collabora Online for this package, is available under the terms
-> of those licences for at least three years after version 1.0.0 of
+> of those licences for at least three years after version 1.0.1 of
 > react-native-nitro-file-viewer was last distributed by its publisher, at no
 > charge beyond the cost of supplying it.
 >
 > Offeror: Chris Bowler
 >
-> Download: https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar
+> Both platforms use the 1.0.0 base source and its platform-specific patches.
+> Start with BUILDING.md in this archive.
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar
+> SHA-256 76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48
+>
+> iOS 1.0.1 also requires this MPL-2.0 patch after the base patches.
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/f784d8e3cac51921732bf726a152e88901180820/third_party/libreoffice/patches/ios-explicit-hidden-worksheet.patch
+> SHA-256 84a2ed80b98272a35231d86ce84bb9362c253e2d592b4c68e5826d714c1e429e
+>
+> The source record lists the patch order. The iOS rebuild script uses the
+> configured base build trees and original libraries and applies the patch itself.
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/f784d8e3cac51921732bf726a152e88901180820/third_party/libreoffice/SOURCE_CORRESPONDENCE.md
+> https://github.com/Bowlerr/react-native-nitro-file-viewer/blob/f784d8e3cac51921732bf726a152e88901180820/scripts/rebuild-ios-worksheet-runtime.py
 >
 > Contact: https://github.com/Bowlerr/react-native-nitro-file-viewer/issues
 >
-> The licence texts and the third-party notices are in the files next to this
-> one.
+> See the accompanying third-party notices for the licence texts.
 
-That is the text of `SOURCE-AVAILABILITY.txt`, without its heading.
+The [base release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
+supplies the 1,193,619,456-byte archive. Before distributing an app, verify
+the download and the applicable patch without signing in. Check both hashes.
+Retain the matching source and preserve users' rights if you redistribute or
+modify covered files. The three-year period above is the publisher's offer.
 
-The [v1.0.0 release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0)
-provides `nitro-file-viewer-1.0.0-corresponding-source.tar` at the download
-address above. No sign-in is required. The archive is 1,193,619,456 bytes
-and its SHA-256 digest is `76027a104879901fa26d82b4db12057783ba3c07c3a540f5797193722bcd7a48`.
-For source requests, use the issue tracker listed above.
-
-The same download address and contact are in the text for the licences
-screen below and in the three copies of `SOURCE-AVAILABILITY.txt`
-(`third_party/notices/`, the Android licence assets and the iOS bundle's
-`notices/`). The embedded archive's package verifier checks for an
-unfilled download location. The checkout's core package verifier covers
-a different distribution. The Mozilla Public License 1.1 (section
-3.2) asks for the source to be available by electronic distribution, so a
-contact address alone does not meet it. Before shipping an app, check from a
-signed-out session that the download works and that the file matches the
-SHA-256 above.
-
-Keep the published source set, together with the patches in
-`third_party/libreoffice/`, available for as long as the statement says. If
-the package itself is passed to another organisation, this file carries the
-statement to them.
-
-Text for the app's open-source licences screen:
-
-> This app includes open-source software. The source code of the components
-> under the Mozilla Public License, the Common Public License and the Eclipse
-> Public License is available under the terms of those licences from
-> Chris Bowler at
-> https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar,
-> or on request through
-> https://github.com/Bowlerr/react-native-nitro-file-viewer/issues,
-> for at least three years after this version was last distributed.
+[MPL 2.0 section 3.2](https://www.mozilla.org/en-US/MPL/2.0/) addresses access
+to covered source. [MPL 1.1 sections 3.2 and 3.6](https://www.mozilla.org/en-US/MPL/1.1/)
+address notices and delivery of modifications, including same-media and
+electronic distribution options. A contact address by itself does not
+supply those modifications. If distributing the original 1.0.0 package,
+retain the statement from that archive.
 
 ## Acknowledgements that specific licences ask for
 
@@ -269,8 +263,8 @@ Repeat these wherever the app lists its open-source licences.
   in the Android PDF runtime.)
 - The Apache-2.0 attribution notices that travel with the engine are in
   `LibreOffice-NOTICE.txt` (in an Android app:
-  `assets/nitro-file-viewer/licenses/LibreOffice-NOTICE.txt`, and the same
-  file as `assets/notice.txt`).
+  `assets/nitro-file-viewer/notices/LibreOffice-NOTICE.txt` for 1.0.1 or
+  `assets/nitro-file-viewer/licenses/LibreOffice-NOTICE.txt` for 1.0.0).
 
 ## Engine components
 
@@ -448,9 +442,21 @@ the NDK C++ runtime under the licence in the table above.
 | Scheherazade | – | yes | OFL-1.1 |
 | Source Sans Pro | – | yes | OFL-1.1 |
 | Noto (14 families: Sans, Serif, Kufi Arabic, Naskh Arabic, Sans Arabic, Armenian, Georgian, Hebrew, Lao, Lisu) | – | yes | OFL-1.1 |
-| OpenSymbol (part of LibreOffice) | yes | yes | MPL-2.0 as part of LibreOffice (the font file states no licence; its copyright string credits Sun Microsystems, Google Corporation (2010 glyphs) and individual contributors; Debian records it as MPL-2.0) |
+| OpenSymbol 102.12 | yes | yes | MPL-2.0 based on the project-level evidence below |
 
-No font that is only under the GNU GPL ships.
+The [pinned build rule](https://github.com/CollaboraOnline/online.mirror/blob/4fc9205507bc015076ef729ea33bde5fefff8c22/engine/extras/CustomTarget_opensymbol.mk#L12-L23)
+uses either `OpenSymbol.sfd` or the
+[pinned prebuilt font](https://github.com/CollaboraOnline/online.mirror/blob/4fc9205507bc015076ef729ea33bde5fefff8c22/engine/download.lst#L720-L721).
+Both copies on each platform have SHA-256
+`f543e6e2d7275557a839a164941c0a86e5f2c3f2a0042bfc434c88c6dde9e140`.
+The base archive contains the font, its matching source under
+`engine/extras/source/truetype/symbol/` and the
+[upstream MPL notice](https://github.com/CollaboraOnline/online.mirror/blob/4fc9205507bc015076ef729ea33bde5fefff8c22/COPYING).
+[Mozilla's FAQ, Q22](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) explains
+where licence notices may appear. The font and its source lack a separate
+licence statement. Confirm the project notice covers this font when
+assessing redistribution. The OFL text in `OpenSymbol2.sfd` applies to
+the separate OpenSymbolMath font.
 
 The ten Linux Libertine G and Linux Biolinum G font files were removed from
 the iOS bundle's `share/fonts/truetype/` on 6 December 2026 by the owner's

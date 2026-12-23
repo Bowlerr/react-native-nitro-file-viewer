@@ -66,7 +66,7 @@ function fixture({
         `1788816000.123 ${pid} ${pid} E AndroidRuntime: FATAL EXCEPTION: ${SECRET} ${URI}\n`
       );
     }
-    if (args[3] === 'activities')
+    if (args.at(-1) === 'activities')
       return ok(
         `ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n mResumedActivity: ActivityRecord{aa u0 ${APP}/.MainActivity t2}\n Intent { dat=${URI} extras=${SECRET} }\n unrelated.package/.PrivateActivity\n`
       );
@@ -391,9 +391,7 @@ test('uses only synchronous selected-target read commands with fixed bounds', ()
         args
           .join(' ')
           .match(/^logcat -d -b crash -v epoch --pid \d+ -t 128$/u)) ||
-      (args.slice(0, 4).join(' ') === 'shell dumpsys activity activities' &&
-        args[4] === APP &&
-        args.length === 5) ||
+      args.join(' ') === `shell dumpsys activity -p ${APP} activities` ||
       (args.slice(0, 4).join(' ') === 'shell dumpsys activity exit-info' &&
         [APP, DRIVER, `${DRIVER}.test`].includes(args[4]) &&
         args.length === 5);
@@ -728,6 +726,22 @@ function captureExitDump(dump) {
     })
   );
 }
+
+test('accepts one OxygenOS time header only before a complete exit dump', () => {
+  const header = '---- TIME 12/23/2026 11:12:46 ----\n';
+  const dump = exitDump(APP);
+  const result = captureExitDump(header + dump);
+  assert.equal(result.captureComplete, true);
+  assert.deepEqual(result.packageExitHistory, captureExitDump(dump).packageExitHistory);
+  for (const invalid of [
+    header + header + dump,
+    '---- TIME unknown ----\n' + dump,
+    dump + header,
+    header + dump.replace(APP, DRIVER),
+  ]) {
+    assert.equal(captureExitDump(invalid).captureComplete, false);
+  }
+});
 
 for (const [reason, expectedReason] of [
   [0, 'unknown'],

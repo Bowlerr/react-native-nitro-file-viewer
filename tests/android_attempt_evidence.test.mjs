@@ -168,7 +168,7 @@ function upgradeAttemptToV4(item) {
           return { status: 1, stdout: '', stderr: '' };
         if (args[0] === 'logcat')
           return { status: 0, stdout: '', stderr: '' };
-        if (args[3] === 'activities')
+        if (args.at(-1) === 'activities')
           return {
             status: 0,
             stderr: '',
@@ -500,7 +500,7 @@ test('actual version 2 collector output binds and replays through the evidence v
     now: () => 1_788_816_000_000,
     runSelectedAdb(args) {
       if (args[1] === 'pidof') return { status: 1, stdout: '', stderr: '' };
-      if (args[3] === 'activities')
+      if (args.at(-1) === 'activities')
         return {
           status: 0,
           stderr: '',

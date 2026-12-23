@@ -105,7 +105,7 @@ function inspectRegularFile(path, algorithms = ['sha256'], capture = false) {
   };
 }
 
-function readPinnedFile(path, record, label) {
+export function readPinnedFile(path, record, label) {
   const result = inspectRegularFile(path, ['sha256'], true);
   invariant(result.bytes === record.bytes, `${label} byte count mismatch`);
   invariant(
@@ -199,7 +199,7 @@ function parseSha256Ledger(
   return entries;
 }
 
-function sha256Ledger(entries) {
+export function sha256Ledger(entries) {
   return Buffer.from(
     [...entries]
       .sort((left, right) => left.path.localeCompare(right.path, 'en'))
@@ -286,7 +286,7 @@ function loadExactManifest() {
   return { manifest, manifestSha256: EXACT_MANIFEST_SHA256 };
 }
 
-function extractSourceHeaders(aarPath, manifest) {
+export function extractSourceHeaders(aarPath, manifest) {
   const names = execFileSync('unzip', ['-Z1', aarPath], {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
@@ -619,7 +619,7 @@ function buildPrimaries(manifest, maven) {
   ]);
 }
 
-function buildBundle(manifest, primaries) {
+export function buildBundle(manifest, primaries) {
   const entries = new Map();
   for (const [name, buffer] of primaries) {
     const path = `${manifest.coordinate.path}/${name}`;

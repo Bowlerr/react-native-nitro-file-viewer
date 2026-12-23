@@ -889,6 +889,32 @@ for (const scope of [
         ),
       ].sort();
       assert.deepEqual(matrixFlowRoots(scope).sort(), actual);
+      if (scope === 'android-release-all') {
+        const inventory = JSON.parse(
+          readFileSync(
+            join(projectRoot, 'scripts/e2e/android-release-all-scenarios.json'),
+            'utf8'
+          )
+        );
+        assert.equal(inventory.scope, scope);
+        assert.equal(inventory.expectedFlowCount, 55);
+        const planned = Array.from(
+          result.stdout.matchAll(/^Dry run ([^:]+): /gmu),
+          (match) => match[1]
+        );
+        assert.equal(new Set(planned).size, inventory.expectedFlowCount);
+        assert.deepEqual(
+          inventory.scenarios.map(({ id }) => id).sort(),
+          planned.sort()
+        );
+        for (const { path, sha256 } of [
+          ...inventory.supportDefinitions,
+          ...inventory.flowDefinitions,
+        ]) {
+          const bytes = readFileSync(join(projectRoot, path));
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, path);
+        }
+      }
       const sourcePaths = toolingSourcePaths(projectRoot, scope);
       // The shared runner loads these modules even when the iOS-only review
       // branch is not selected. Their executable bytes belong in the snapshot.

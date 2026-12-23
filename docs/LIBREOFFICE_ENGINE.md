@@ -6,7 +6,7 @@ The selected Office/OpenDocument engine is a modified build of the Collabora Onl
 
 The 1.0.0 archive carries the engine binaries and resources under `native/` and resolves nothing from Maven or CocoaPods for the engine. The paragraphs below about public Maven and CocoaPods artifacts describe a route with separate runtime artifacts that was planned and is not published.
 
-Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Security, legal, accessibility, lifecycle, performance, corresponding-source and publication gates remain open wherever the release register says so.
+Native candidates in this repository are staged locally; this guide does not approve publication or a combined successor. Historical builds, four-ABI packaging, Simulator stubs and device passes qualify only their recorded bytes. At the full guide's corrected-successor checkpoint, Android native proof covered arm64-v8a only; predecessor four-ABI packaging does not qualify other successor ABIs. Verify security, accessibility, lifecycle, performance, licensing and source availability for each new distribution.
 
 ## Source builds and separate runtime staging
 
@@ -76,11 +76,13 @@ The runtime must retain complete filters, registries, bootstrap files, fonts, di
 
 - Keep the viewer API, lifecycle/security policy and adapters under MIT; do not put engine source or generated engine binaries in the core npm tarball. The 1.0.0 archive with the engines embedded is the exception: it carries the engine binaries under `native/`, and with them the obligations in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Match engine revision, exact COKit headers, security/compatibility/packaging patch manifests and binary attestations from `third_party/libreoffice/revision.env`. Reject ABI, revision or patch mismatch.
-- Distribute the applicable MPL-2.0, MPL-1.1 and third-party licence/notice material, the exact corresponding-source access/offer, complete patches/build support, SBOMs and vulnerability report with the engine. Nothing that is only under the LGPL or GPL ships; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) is the list.
-- No qualified legal review was done; the owner decided on 6 December 2026 to release without one. Engineering reviews of the licences were done between 27 November and 6 December 2026; they are not a legal sign-off. Relinking and object-file requirements came from LGPL-only code, which no longer ships (CppUnit was removed from the iOS libraries on 4 December 2026). This engineering guide grants no legal or release clearance.
+- Distribute the applicable MPL-2.0, MPL-1.1 and third-party notices, corresponding source and build instructions with the engine. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the component inventory and source offer.
+- No qualified legal review was done. The owner's decision on 6 December 2026 applied to 1.0.0 alone. Assess any relinking and object-file requirements against the licences of the actual components in the app. The iOS libraries have excluded CppUnit since 4 December 2026.
 - The [1.0.0 corresponding source](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar) is available without signing in. Verify the archive against `SHA256SUMS.txt` from the [same release](https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0).
 
-The npm installation is not a native engine source checkout. The corresponding source for this version is one separate archive, `nitro-file-viewer-1.0.0-corresponding-source.tar`: the pristine engine archive at the pinned revision, the source archives of the linked dependencies and packaged fonts, this project's patches and manifests, the build scripts under `build/`, `BUILDING.md` and the licence material. Where to get it and whom to contact are stated in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Check it against its own `SHA256SUMS`. Missing source, notices or a working way to obtain them is a distribution gap, not something the MIT licence of this wrapper cures. See [SBOM coverage](SBOM.md) and [dependency security](DEPENDENCY_SECURITY.md).
+The 1.0.0 source archive contains the pinned engine sources, linked dependencies, packaged fonts, patches, build scripts and licence material for that release. Check its internal `SHA256SUMS`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the download and contact details.
+
+For iOS 1.0.1, the source also includes the Calc patch in the runtime bundle at `notices/ios-explicit-hidden-worksheet.patch`. The [source correspondence record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md) describes the extra step and the repository's rebuild script. Check the source and notices for the exact engines before distributing an app. See [SBOM coverage](SBOM.md) and [dependency security](DEPENDENCY_SECURITY.md).
 
 ## Native architecture
 
@@ -132,18 +134,18 @@ Keep clean, separate revision/patch/NDK/ABI work trees. On macOS use `build-andr
 
 Merge only verified clean partials for all four release ABIs with `merge-android-runtimes.sh`; reject duplicate/mixed ABIs, headers/assets/notices, source/patch/NDK identities, links and special files. Package with `package-android-runtime-aar.sh`, then verify staged checksums, exact-file/source-link SBOMs, provenance, notices, Prefab/resources and reproducibility. The final native package must select exactly one app-owned `libc++_shared.so`, not collide transitive AAR copies.
 
-Build/assemble iOS on macOS with `build-ios-engine.sh` and `assemble-ios-runtime.sh`; package verified device and any separately verified real arm64 Simulator inputs with `package-ios-runtime-xcframework.sh`. Its x86_64 unavailable stub is not an Office engine. Matching slices must share source/patch identities. Assembly retains the generated static registry and relocatable archive list, exact resources/headers/notices, and direct-static NSS/SEED linkage while excluding the incompatible dynamic `libfreebl` facade. Changed layout fails verification. Default DWARF stripping retains code/global symbols; `NITRO_FILE_VIEWER_KEEP_ENGINE_DEBUG_SYMBOLS=1` is the separate symbolication-build option.
+For 1.0.1 use the repository's `scripts/rebuild-ios-worksheet-runtime.py` and `scripts/stage-registry-runtimes.py`. Both the device and Simulator slices are real arm64 engines. The older `package-ios-runtime-xcframework.sh` recipe includes an unavailable x86_64 stub and targets a different layout.
 
 ### Verify the final application
 
-Runtime validation is necessary but does not prove a final app's ABI/resource behavior. From the matching repository/support tools, verify iOS loaded slices, static COKit/bridge and system symbols, complete resource/notice bytes and absence of loose/dynamic engine inputs. Debug verification must inspect the actually referenced `<CFBundleExecutable>.debug.dylib` and reject unsafe or mismatched images.
+Verify the 1.0.1 stage with `scripts/verify-registry-runtimes.py` in the repository. Then check the linked app's architecture, static COKit, bridge and system symbols, resource and notice bytes and absence of loose or dynamic engine inputs. For Debug, inspect the referenced `<CFBundleExecutable>.debug.dylib` and reject mismatched images.
 
 ```sh
 scripts/libreoffice/verify-ios-release-app.sh \
   /absolute/verified-runtime-or-binary-pod /absolute/built.app device
 ```
 
-Use the release's matching Simulator verifier expectation for a Simulator build; inspect whether the actual slice is real or an unavailable stub. Never turn a stub check into rendering evidence.
+The legacy app check above expects a different Simulator layout and checks fewer device symbols with the arm64-only metadata. For 1.0.1 also verify the document-loading and protected-input entry points in the linked app, using the symbol list in that script. A Simulator stub cannot establish rendering coverage.
 
 On Android, run `verify-android-runtime.sh` and `verify-assembled-android-runtime.sh` for the built/assembled runtime, then check every final shared library's alignment and the final APK/AAB's selected C++ runtime. The bridge inherits the consumer root `ndkVersion` (supported fallback `27.1.12297006`), avoiding ambient producer changes. One STL alone is not ABI compatibility. The final APK/AAB command below requires the matching **full source checkout**: `scripts/android/verify-final-cxx-runtime-compatibility.mjs` is excluded from npm and is not in the build-support ZIP. Archiving these complete guides does not deliver every QA tool.
 

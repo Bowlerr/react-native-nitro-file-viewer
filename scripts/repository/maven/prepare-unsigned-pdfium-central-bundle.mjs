@@ -1060,6 +1060,11 @@ function loadExactManifest() {
   return { manifest, manifestSha256: EXACT_MANIFEST_SHA256 };
 }
 
+// The split release uses the same attested upstream archives and header set.
+export function pinnedPdfiumSources(upstreamRoot) {
+  return verifyUpstream(loadExactManifest().manifest, upstreamRoot).sources;
+}
+
 function buildPrimaryEntries(manifest, mavenResult, upstreamResult) {
   const { stem, gav } = manifest.coordinate;
   const sourceEntries = new Map(upstreamResult.sources);

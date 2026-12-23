@@ -1,5 +1,31 @@
 # Release-owner size acceptance
 
+## Preparing the 1.0.1 measurements
+
+Keep the verified staging tree under `candidate/` in a private work directory.
+Retain the npm and Yarn clients under `npm/` and `yarn/` with the lockfiles
+and unsigned Release APK and AAB at their standard Gradle output paths.
+Use `npm-derived/` and `yarn-derived/` for Xcode's corresponding Release
+device build directories. Preserve the entire `NitroFileViewerExample.app`
+for each client, including the executable and JavaScript bundle.
+
+Run these commands with a new output directory per client. Keep each proposal
+beside its own inputs and record the tested commit and toolchain separately.
+
+```sh
+node scripts/repository/release/measure-registry-client.mjs "$WORK" npm "$WORK/npm-sizes"
+node scripts/repository/release/measure-registry-client.mjs "$WORK" yarn "$WORK/yarn-sizes"
+```
+
+Each run reads the nine artifacts and creates `candidate.json` and
+`proposal.json`. The proposal permits zero growth and awaits owner review.
+The fixed 576 KiB npm cap still applies. A measurement records the bytes
+present on disk. Independently verify the package, provenance and native
+dependencies, and confirm that both apps were built from the approved
+inputs before authorizing anything. A new build requires a new measurement.
+
+## Acceptance requirements
+
 `accept-release-size-baseline.mjs` converts a reviewed pending size proposal
 into an authenticated local baseline only after it verifies all of these
 independent inputs:
@@ -66,3 +92,20 @@ The five-file output contains the accepted baseline, authorization, detached
 signature, non-publishing receipt, and checksum ledger. Acceptance establishes
 the size baseline only. It does not approve a release, tag, upload, signature
 of distribution artifacts, or publication.
+
+## npm approval
+
+Keep working records and review evidence outside the checkout. After every
+check passes, bind the record to the signed tag's commit and the approved
+package and native digests. Generate a receipt locally.
+
+```sh
+node scripts/verify-release-readiness.mjs --file "$LOCAL_REVIEW" \
+  --npm-sha256 "$NFV_EXPECTED_NPM_SHA256" --emit-approval
+```
+
+The receipt contains the commit, artifact digests, completed check names
+and references to the local record. Only this receipt belongs in the
+`NFV_RELEASE_APPROVAL` variable of the `npm-release` environment.
+Never upload the working record. The publishing workflow requires a matching
+receipt before it can install dependencies or publish.

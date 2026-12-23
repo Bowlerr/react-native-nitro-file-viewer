@@ -144,9 +144,10 @@ bash scripts/e2e/run-office-document-e2e.sh \
 The physical guard verifies that ADB reports the same serial and that the
 target is not QEMU before installation. It never falls back to another device.
 
-The USB coordinator below is specific to the frozen `1.0.0-rc.1` archive.
-It checks the app, Unicode helper and archive before any ADB action. For
-results from the published archive, see the [1.0.0 phone checks](../docs/KNOWN_LIMITATIONS.md).
+The USB coordinator accepts the `1.0.1` candidate or the historical
+`1.0.0-rc.1` archive. It checks the app, Unicode helper and archive before
+any ADB action. See the [1.0.0 phone checks](../docs/KNOWN_LIMITATIONS.md)
+for results from the published archive.
 
 ```sh
 NFV_E2E_EXPECTED_APP_APK_SHA256=<verified-test-harness-sha256> \
@@ -159,7 +160,7 @@ bash scripts/e2e/run-physical-android-office-documents-e2e.sh \
   <approved-physical-usb-serial> \
   /absolute/path/to/verified-test-harness.apk \
   /absolute/path/to/verified-unicode-helper.apk \
-  /absolute/path/to/react-native-nitro-file-viewer-1.0.0-rc.1.tgz \
+  /absolute/path/to/react-native-nitro-file-viewer-1.0.1.tgz \
   <unique-run-id> \
   android-release-all
 ```
@@ -168,6 +169,17 @@ All three expected hashes are mandatory lowercase SHA-256 values. Missing,
 malformed, mismatched, changed, or semantically inconsistent inputs fail
 closed. The coordinator requires the separately documented physical-device
 approval before even the read-only ADB 5041 discovery step.
+
+The default install clears the example's data. On a physical device that
+blocks `pm clear`, set `NFV_E2E_REQUIRE_FRESH_INSTALL=1` before starting
+the coordinator. The example must have backups disabled and no installed
+or retained package record for Android user 0. This mode refuses to replace
+an existing example, verifies both installed APK hashes and records
+`EXAMPLE_INITIAL_STATE=verified-fresh-install`. It never uninstalls an app.
+
+Keep the device unlocked and idle with Wi-Fi and hotspot off. The coordinator
+temporarily enables ADB on TCP port 5555. Check the cleanup result, USB-only
+state and absence of the temporary forward before reconnecting to a network.
 
 To build that attested APK and run it in one command:
 

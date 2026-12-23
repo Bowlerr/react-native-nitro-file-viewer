@@ -57,9 +57,6 @@ recommended starting point.
 
 ## Decisions and release evidence
 
-- [Release readiness](RELEASE_READINESS.md) — historical checklist for
-  the separate-runtime release candidate. See [known limitations](KNOWN_LIMITATIONS.md)
-  for the 1.0.0 phone checks.
 - [SDK comparison](SDK_COMPARISON.md) — renderer alternatives and trade-offs.
 - [ADR 0001: rendering engine](adr/0001-rendering-engine.md)
 - [ADR 0002: Android Office process boundary](adr/0002-android-office-process-boundary.md)

@@ -23,13 +23,13 @@ import {
 } from 'node:path';
 
 import {
+  ACCESSIBILITY_RELEASES,
   ACCESSIBILITY_SURFACES,
   ACCESSIBILITY_TECHNOLOGIES,
 } from './verify-accessibility-evidence.mjs';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
-const RELEASE_PATTERN = /^1\.0\.0(?:-rc\.[12])?$/u;
 const RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const MAXIMUM_MANIFEST_BYTES = 8 * 1024 * 1024;
 const MAXIMUM_FIXTURE_BYTES = 1024 * 1024 * 1024;
@@ -339,8 +339,10 @@ export function createAccessibilityCapturePlan({
       'runId must be a 1-64 character filesystem-safe identifier'
     );
   }
-  if (!RELEASE_PATTERN.test(release || '')) {
-    throw new Error('release must be 1.0.0-rc.1, 1.0.0-rc.2 or 1.0.0');
+  if (!ACCESSIBILITY_RELEASES.includes(release)) {
+    throw new Error(
+      `release must be one of ${ACCESSIBILITY_RELEASES.join(', ')}`
+    );
   }
   if (!COMMIT_PATTERN.test(sourceCommit || '')) {
     throw new Error('sourceCommit must be a lowercase 40-character commit');
@@ -446,7 +448,7 @@ export function validateAccessibilityCapturePlan(plan) {
     errors.push('publicationApproved must explicitly equal false');
   }
   if (!RUN_ID_PATTERN.test(plan.runId || '')) errors.push('runId is invalid');
-  if (!RELEASE_PATTERN.test(plan.release || ''))
+  if (!ACCESSIBILITY_RELEASES.includes(plan.release))
     errors.push('release is invalid');
   if (!COMMIT_PATTERN.test(plan.sourceCommit || '')) {
     errors.push('sourceCommit is invalid');

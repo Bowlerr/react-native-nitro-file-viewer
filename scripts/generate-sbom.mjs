@@ -27,6 +27,78 @@ const DEFAULT_OUTPUT = join(
   'react-native-nitro-file-viewer.cdx.json'
 );
 
+// Only these development versions were checked. Host apps resolve their own
+// peer versions, which may differ from the versions used to build this package.
+const MIT_PEERS = new Map([
+  ['react', '19.2.8'],
+  ['react-native', '0.87.0'],
+  ['react-native-nitro-modules', '0.37.1'],
+]);
+const ANDROID_LICENSES = 'android/src/main/assets/nitro-file-viewer/licenses/';
+const COMMONMARK_NOTICE = {
+  name: 'nitro-file-viewer:npm-notice',
+  value: ANDROID_LICENSES + 'commonmark-0.29.0-BSD-2-Clause.txt',
+};
+const PDFIUM_NOTICES = [
+  'abseil.txt',
+  'agg23.txt',
+  'bblanchon-pdfium-binaries-MIT.txt',
+  'catapult.txt',
+  'cpu_features.txt',
+  'fast_float.txt',
+  'freetype.txt',
+  'icu.txt',
+  'lcms.txt',
+  'libjpeg_turbo.ijg',
+  'libjpeg_turbo.md',
+  'libopenjpeg.txt',
+  'libpng.txt',
+  'libunwind.txt',
+  'llvm-libc.txt',
+  'pdfium.txt',
+  'simdutf.txt',
+  'zlib.txt',
+];
+
+function archiveNotices(directory, files) {
+  return files.map((file) => ({
+    name: 'nitro-file-viewer:archive-notice',
+    value: directory + file,
+  }));
+}
+
+function officeNotices(platform) {
+  const android = platform === 'android';
+  const directory = android
+    ? 'assets/nitro-file-viewer/notices/'
+    : 'NitroFileViewerLibreOfficeResources.bundle/notices/';
+  const supplements = [
+    'ICU',
+    'PDFium-bundled-components',
+    'additional-bundled-components',
+    'libexttextcat',
+    'libpng',
+    'libtiff',
+  ];
+  return archiveNotices(directory, [
+    'LibreOffice-COPYING.txt',
+    'LibreOffice-LICENSE.html',
+    'LibreOffice-LICENSE.txt',
+    'LibreOffice-NOTICE.txt',
+    'SOURCE-AVAILABILITY.txt',
+    ...supplements.map(
+      (name) =>
+        `supplemental/${android ? 'LibreOffice' : 'Supplement'}-${name}-LICENSE.txt`
+    ),
+    ...(android
+      ? [
+          'supplemental/Android-NDK-r27b-libcxx-LICENSE.txt',
+          'supplemental/LibreOffice-CoinMP-LICENSE.txt',
+        ]
+      : ['ios-explicit-hidden-worksheet.patch']),
+  ]);
+}
+
 function readEnvironmentFile(path) {
   const values = {};
   for (const rawLine of readFileSync(path, 'utf8').split(/\r?\n/u)) {
@@ -169,18 +241,36 @@ export function createCoreBom({
   const peerEntries = Object.entries(
     packageManifest.peerDependencies ?? {}
   ).sort(([left], [right]) => left.localeCompare(right));
-  const peers = peerEntries.map(([name, version]) => ({
-    'type': 'library',
-    'bom-ref': `peer:npm:${name}:${version}`,
-    name,
-    version,
-    'scope': 'optional',
-    'properties': [
-      { name: 'nitro-file-viewer:dependency-kind', value: 'npm-peer' },
-    ],
-  }));
+  const peers = peerEntries.map(([name, version]) => {
+    const peer = {
+      'type': 'library',
+      'bom-ref': `peer:npm:${name}:${version}`,
+      name,
+      version,
+      'scope': 'optional',
+      'properties': [
+        { name: 'nitro-file-viewer:dependency-kind', value: 'npm-peer' },
+      ],
+    };
+    const checked = MIT_PEERS.get(name);
+    if (checked && checked === packageManifest.devDependencies?.[name]) {
+      peer.licenses = [{ license: { id: 'MIT' } }];
+      peer.properties.push({
+        name: 'nitro-file-viewer:license-checked-version',
+        value: checked,
+      });
+      if (name === 'react-native-nitro-modules') {
+        peer.properties.push({
+          name: 'nitro-file-viewer:npm-notice',
+          value: `third_party/notices/Nitro-${checked}-LICENSE.txt`,
+        });
+      }
+    }
+    return peer;
+  });
   const commonMarkRef = 'pkg:maven/org.commonmark/commonmark@0.29.0';
-  const commonMarkTablesRef = 'pkg:maven/org.commonmark/commonmark-ext-gfm-tables@0.29.0';
+  const commonMarkTablesRef =
+    'pkg:maven/org.commonmark/commonmark-ext-gfm-tables@0.29.0';
   const pdfiumRef = `pkg:maven/${pdfiumPin.ARTIFACT_GROUP}/${pdfiumPin.ARTIFACT_NAME}@${pdfiumPin.ARTIFACT_VERSION}`;
   const collaboraRef = `vcs:collabora-online:${enginePin.ENGINE_REVISION}`;
   const androidRuntimeRef =
@@ -220,6 +310,12 @@ export function createCoreBom({
         'properties': [
           { name: 'nitro-file-viewer:artifact', value: 'npm-tarball' },
           { name: 'nitro-file-viewer:runtime-npm-dependencies', value: '0' },
+          { name: 'nitro-file-viewer:license-scope', value: 'package-core' },
+          { name: 'nitro-file-viewer:npm-notice', value: 'LICENSE' },
+          {
+            name: 'nitro-file-viewer:npm-notice',
+            value: 'docs/THIRD_PARTY_NOTICES.md',
+          },
         ],
       },
     },
@@ -235,6 +331,7 @@ export function createCoreBom({
         'scope': 'required',
         'licenses': [{ license: { id: 'BSD-2-Clause' } }],
         'properties': [
+          COMMONMARK_NOTICE,
           { name: 'nitro-file-viewer:platform', value: 'android' },
           {
             name: 'nitro-file-viewer:dependency-kind',
@@ -252,6 +349,7 @@ export function createCoreBom({
         'scope': 'required',
         'licenses': [{ license: { id: 'BSD-2-Clause' } }],
         'properties': [
+          COMMONMARK_NOTICE,
           { name: 'nitro-file-viewer:platform', value: 'android' },
           {
             name: 'nitro-file-viewer:dependency-kind',
@@ -286,6 +384,20 @@ export function createCoreBom({
             value: 'false',
           },
           { name: 'nitro-file-viewer:runtime-process', value: 'isolated' },
+          {
+            name: 'nitro-file-viewer:license-scope',
+            value: 'pdfium-and-binary-distribution-summary',
+          },
+          {
+            name: 'nitro-file-viewer:npm-notice',
+            value:
+              ANDROID_LICENSES +
+              `pdfium-runtime-${pdfiumPin.ARTIFACT_VERSION}-MIT-BSD-third-party-notices.txt`,
+          },
+          ...archiveNotices(
+            'assets/nitro-file-viewer/pdfium/notices/',
+            PDFIUM_NOTICES
+          ),
         ],
       },
       {
@@ -295,6 +407,7 @@ export function createCoreBom({
         'name': 'online',
         'version': enginePin.ENGINE_REVISION,
         'scope': 'optional',
+        'licenses': [{ license: { id: 'MPL-2.0' } }],
         'externalReferences': [
           {
             type: 'vcs',
@@ -302,6 +415,11 @@ export function createCoreBom({
           },
         ],
         'properties': [
+          { name: 'nitro-file-viewer:license-scope', value: 'engine-core' },
+          {
+            name: 'nitro-file-viewer:npm-notice',
+            value: 'docs/THIRD_PARTY_NOTICES.md',
+          },
           {
             name: 'nitro-file-viewer:dependency-kind',
             value: 'optional-native-engine-source',
@@ -341,10 +459,13 @@ export function createCoreBom({
         'version': runtimeArtifactPin.RUNTIME_VERSION,
         'purl': androidRuntimeRef,
         'scope': 'required',
+        'licenses': [{ license: { id: 'MPL-2.0' } }],
         'hashes': [
           { alg: 'SHA-256', content: runtimeArtifactPin.ANDROID_AAR_SHA256 },
         ],
         'properties': [
+          { name: 'nitro-file-viewer:license-scope', value: 'engine-core' },
+          ...officeNotices('android'),
           { name: 'nitro-file-viewer:platform', value: 'android' },
           {
             name: 'nitro-file-viewer:dependency-kind',
@@ -384,10 +505,13 @@ export function createCoreBom({
         'version': runtimeArtifactPin.RUNTIME_VERSION,
         'purl': iosRuntimeRef,
         'scope': 'required',
+        'licenses': [{ license: { id: 'MPL-2.0' } }],
         'hashes': [
           { alg: 'SHA-256', content: runtimeArtifactPin.IOS_ARCHIVE_SHA256 },
         ],
         'properties': [
+          { name: 'nitro-file-viewer:license-scope', value: 'engine-core' },
+          ...officeNotices('ios'),
           { name: 'nitro-file-viewer:platform', value: 'ios' },
           {
             name: 'nitro-file-viewer:dependency-kind',

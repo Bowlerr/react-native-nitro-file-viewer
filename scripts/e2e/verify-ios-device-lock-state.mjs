@@ -35,7 +35,7 @@ export function verifyIosDeviceLockState(payload, expectedDeviceId) {
   }
   if (
     payload.info.commandType !== 'devicectl.device.info.lockState' ||
-    payload.info.jsonVersion !== 2 ||
+    ![2, 5].includes(payload.info.jsonVersion) ||
     payload.info.outcome !== 'success'
   ) {
     throw new LockStateError(

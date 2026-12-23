@@ -44,9 +44,9 @@ tags:
     timeout: 30000
 - tapOn: 'Document outline, 2 items'
 - extendedWaitUntil:
-    visible: '.*Details — page 2'
+    visible: 'Details, page 2'
     timeout: 15000
-- tapOn: '.*Details — page 2'
+- tapOn: 'Details, page 2'
 - scrollUntilVisible:
     element: 'Page 2 of 2'
     direction: UP

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {
   mkdirSync,
@@ -48,10 +49,14 @@ test('core package requires native build inputs, pins and notices', () => {
     'nitrogen/generated/ios/NitroFileViewer+autolinking.rb',
     'third_party/libreoffice/distribution.env',
     'third_party/libreoffice/runtime-artifacts.env',
+    'third_party/libreoffice/NitroFileViewerLibreOfficeRuntime.podspec',
     'third_party/libreoffice/revision.env',
     'third_party/pdfium-android/revision.env',
     'third_party/libreoffice/SOURCE_CORRESPONDENCE.md',
     'third_party/libreoffice/notices/LibreOffice-ICU-LICENSE.txt',
+    'third_party/notices/Nitro-0.37.1-LICENSE.txt',
+    'third_party/notices/SOURCE-AVAILABILITY.txt',
+    'android/src/main/assets/nitro-file-viewer/licenses/SOURCE-AVAILABILITY.txt',
     'docs/THIRD_PARTY_NOTICES.md',
   ]) {
     const packageReport = report();
@@ -73,8 +78,29 @@ test('source package metadata pins the release candidate and supported React Nat
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   );
   assert.equal(SUPPORTED_REACT_NATIVE_PEER_RANGE, '>=0.82.1 <0.88.0');
-  const expectedVersion = '1.0.0';
+  const expectedVersion = '1.0.1';
+  assert.equal(manifest.devDependencies.nitrogen, '0.37.1');
+  assert.equal(
+    manifest.devDependencies['react-native-nitro-modules'],
+    '0.37.1'
+  );
   assert.deepEqual(validatePackageManifest(manifest, expectedVersion), []);
+  for (const change of [{ private: true }, { publishConfig: undefined }]) {
+    assert.match(
+      validatePackageManifest({ ...manifest, ...change }).join('\n'),
+      /public distribution/u
+    );
+  }
+  const peers = {
+    ...manifest.peerDependencies,
+    'react-native-nitro-modules': '^0.36.5',
+  };
+  assert.match(
+    validatePackageManifest({ ...manifest, peerDependencies: peers }).join(
+      '\n'
+    ),
+    /react-native-nitro-modules 0\.37\.1/u
+  );
   assert.deepEqual(
     validatePackageManifest(
       { ...manifest, version: '1.0.0-rc.1' },
@@ -104,7 +130,10 @@ test('core package keeps build and release tooling in the checkout', () => {
 test('core package enforces all four existing size and file limits', () => {
   const packed = report();
   while (packed.files.length < 358) {
-    packed.files.push({ path: `src/item-${packed.files.length}.ts`, size: 100 });
+    packed.files.push({
+      path: `src/item-${packed.files.length}.ts`,
+      size: 100,
+    });
   }
   packed.entryCount = packed.files.length;
   packed.size = 576 * 1024;
@@ -201,7 +230,9 @@ test('package boundary rejects private assets and native engine binaries', () =>
     errors.some((error) => error.includes('build-detector-fuzz-corpus.mjs'))
   );
   assert.ok(
-    errors.some((error) => error.includes('collect-runtime-security-evidence.mjs'))
+    errors.some((error) =>
+      error.includes('collect-runtime-security-evidence.mjs')
+    )
   );
   assert.ok(
     errors.some((error) => error.includes('detector-fuzz-build.gradle'))
@@ -336,3 +367,21 @@ test(
     }
   }
 );
+
+test('the packaged iOS runtime spec is bound to the archive and staging pins', () => {
+  const dir = 'third_party/libreoffice';
+  const spec = readFileSync(
+    join(dir, 'NitroFileViewerLibreOfficeRuntime.podspec'),
+    'utf8'
+  );
+  const pins = readFileSync(join(dir, 'runtime-artifacts.env'), 'utf8');
+  const digest = createHash('sha256').update(spec).digest('hex');
+  assert.ok(pins.split('\n').includes('IOS_PODSPEC_SHA256=' + digest));
+  const [, archive] = pins.match(/^IOS_ARCHIVE_SHA256=([a-f0-9]{64})$/mu);
+  assert.ok(spec.includes(":sha256 => '" + archive + "'"));
+  assert.ok(
+    spec.includes(
+      '/releases/download/v1.0.1/NitroFileViewerLibreOfficeRuntime-1.0.1.zip'
+    )
+  );
+});

@@ -338,6 +338,9 @@ export function normalizeAndroidExitTimestamp(value) {
 
 function exitInfo(text, packageName) {
   const lines = text.split(/\r?\n/u);
+  // OxygenOS prepends one timestamp to dumpsys output, including empty histories.
+  if (/^---- TIME \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2} ----$/u.test(lines[0]))
+    lines.shift();
   if (lines.at(-1) === '') lines.pop();
   if (
     lines[0] !==
@@ -819,8 +822,9 @@ export function captureAndroidAttemptDiagnostics({
     'shell',
     'dumpsys',
     'activity',
-    'activities',
+    '-p',
     'nitrofileviewer.example',
+    'activities',
   ]);
   const launch = parsed(launchQuery, launchState);
   const launchStatus =

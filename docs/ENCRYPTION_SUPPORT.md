@@ -41,13 +41,13 @@ correct-password UNO round trips with unchanged source bytes for DOC, DOCX, ODT,
 PPTX, PPSX, and ODP. The actual shared C++ bridge is also compiled against
 LibreOfficeKit and proves password-required, password-rejected, correct-password
 open, document-family metadata, tile rendering, and unchanged source bytes for
-all eighteen. Android's RN 0.87 API 35 Release matrix repeats the same password
-families through the pinned mobile runtime. The physical Pixel 55-flow Release
-matrix repeats all eighteen Office/ODF password fixtures and both encrypted PDF
-fixtures, including wrong-password recovery and ordinary/Unicode correct
-passwords. The physical iPhone 12 repeats required, wrong-password, and correct
-ordinary/Unicode password flows for all eighteen Office/ODF fixtures, including
-tile rendering, family-specific navigation, search, and unchanged source bytes.
+all eighteen. Earlier Android emulator, Pixel and iPhone 12 builds exercised
+these fixtures, including wrong-password recovery and Unicode passwords.
+
+In 1.0.1 on Android, PPTX, PPSX and ODP files protected with Unicode passwords
+unlocked and returned search results. The tests timed out while verifying
+the updated slide after search. See
+[Android limitations](KNOWN_LIMITATIONS.md#android-limitations-in-101).
 A broader maintained encryption-algorithm matrix remains open.
 
 Legacy encrypted PowerPoint compatibility uses no paid SDK and performs no

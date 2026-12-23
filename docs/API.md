@@ -161,14 +161,23 @@ the displayed worksheet name. Name matching prefers an exact match and then a
 case-insensitive match; unknown names and out-of-range indexes are rejected.
 The native XLS/XLSX/ODS viewer also exposes a horizontally virtualized tab
 strip populated with the same bounded worksheet-name metadata. Hidden sheets
-are omitted from that ordinary tab strip, but retain their original zero-based
-engine index and name: an explicit API call may navigate to one without
-renumbering the workbook.
+retain their original zero-based engine index and name and stay out of
+the tab strip. The 1.0.1 iOS runtime supports explicit navigation to
+them. Calc treats both `hidden` and `veryHidden` sheets as hidden.
+Sheet visibility does not restrict access to the data. Earlier runtimes
+may reject navigation to a hidden sheet. In 1.0.1 on Android, use visible
+tabs. A direct jump to a hidden XLSX sheet can stop the Office renderer
+and trigger `onError` with `RENDERING_FAILED`.
 
 `search(query, scope?)` defaults to the whole `document` scope when `scope` is
 omitted. `goToWorksheet(indexOrName)` accepts the public numeric or string form
 and converts it to the native representation after rejecting negative,
 fractional, or values outside the native 32-bit positive-index range.
+
+`onSearchResult` reports a match count and position. It does not confirm
+that the updated slide has finished drawing. See the
+[Android limitations in 1.0.1](KNOWN_LIMITATIONS.md#android-limitations-in-101)
+for protected PPTX, PPSX and ODP files.
 
 All imperative inputs are bounded before native work and then checked again by
 Swift/Kotlin: search queries are limited to 8,192 UTF-16 code units, worksheet

@@ -36,6 +36,19 @@ import kotlin.math.sqrt
 
 internal data class LibreOfficeThumbnailSize(val width: Int, val height: Int)
 
+// The initial slide confirmation can arrive after the first tile. Leave the
+// renderer's pending, rendered or failed label intact on an unchanged slide.
+internal fun libreOfficeNotesViewportLabel(
+  wasVisible: Boolean,
+  enabled: Boolean,
+  slide: Int,
+  slideChanged: Boolean = false
+): String? = when {
+  enabled -> "Speaker notes for slide $slide"
+  wasVisible || slideChanged -> "Document viewport"
+  else -> null
+}
+
 internal fun libreOfficeThumbnailCacheBytes(maxCacheBytes: Long): Long =
   min(max(1L, maxCacheBytes / 8), 8L * 1024 * 1024)
 
@@ -322,8 +335,11 @@ internal class LibreOfficePresentationView(
     invalidate()
   }
 
-  fun setSpeakerNotesVisible(enabled: Boolean) {
+  fun setSpeakerNotesVisible(enabled: Boolean, slideChanged: Boolean = false) {
     modeVerified = true
+    val label = libreOfficeNotesViewportLabel(
+      speakerNotesVisible, enabled, adapter.selectedPartNumber(), slideChanged
+    )
     speakerNotesVisible = enabled
     notesButton.isEnabled = true
     notesButton.contentDescription = if (enabled) {
@@ -332,11 +348,7 @@ internal class LibreOfficePresentationView(
       "Show speaker notes"
     }
     notesButton.isSelected = enabled
-    tiledView.contentDescription = if (enabled) {
-      "Speaker notes for slide ${adapter.selectedPartNumber()}"
-    } else {
-      "Document viewport"
-    }
+    if (label != null) tiledView.contentDescription = label
     ViewCompat.setStateDescription(
       tiledView,
       libreOfficePresentationAccessibilityState(presentationMode, enabled)

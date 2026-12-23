@@ -728,11 +728,9 @@ def nitroModulesMetadata = new groovy.json.JsonSlurper().parse(
   new File(nitroModulesProject.projectDir, "../package.json")
 )
 def nitroModulesVersion = nitroModulesMetadata.version?.toString()
-if (!nitroPrivateVersionSupported(nitroModulesVersion, privateNative)) {
+if (nitroModulesVersion != "0.37.1") {
   throw new GradleException(
-    privateNative
-      ? "Private Nitro File Viewer requires react-native-nitro-modules exactly 0.37.1; found ${nitroModulesVersion ?: 'unknown'}."
-      : "Nitro File Viewer requires react-native-nitro-modules >=0.36.5 <0.37.0 for deterministic Android native builds; found ${nitroModulesVersion ?: 'unknown'}."
+    "Nitro File Viewer requires react-native-nitro-modules exactly 0.37.1; found ${nitroModulesVersion ?: 'unknown'}."
   )
 }
 

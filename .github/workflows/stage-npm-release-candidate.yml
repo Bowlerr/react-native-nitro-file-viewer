@@ -31,7 +31,8 @@ jobs:
     permissions:
       contents: read
     name: Verify and retain exact npm candidate
-    runs-on: ubuntu-latest
+    # yarn verify compiles Swift and C++ fixtures with xcrun.
+    runs-on: macos-latest
     timeout-minutes: 30
 
     steps:
@@ -58,8 +59,22 @@ jobs:
           [[ "$NFV_CONFIRMATION" == "stage:${NFV_SOURCE_SHA}:${NFV_EXPECTED_SHA256}" ]]
           [[ "$(git rev-parse HEAD)" == "$NFV_SOURCE_SHA" ]]
           [[ "$(node --version)" == "$(tr -d '\r\n' < .nvmrc)" ]]
-          [[ "$(npm --version)" == "11.6.2" ]]
-          [[ "$(corepack --version)" == "0.34.5" ]]
+          [[ "$(npm --version)" == "11.19.1" ]]
+          [[ "$(corepack --version)" == "0.36.0" ]]
+
+      - name: Select Xcode for native verification
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: '26'
+
+      - name: Ensure repository and signing fixture tools are available
+        run: |
+          if ! command -v rg >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
+          fi
+          if ! command -v gpg >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install gnupg
+          fi
 
       - name: Install exact locked dependencies
         run: |
@@ -101,8 +116,8 @@ jobs:
           archive_a="$run_a/$archive_name"
           archive_b="$run_b/$archive_name"
           [[ -f "$archive_a" && -f "$archive_b" ]]
-          sha256_a=$(sha256sum "$archive_a" | awk '{print $1}')
-          sha256_b=$(sha256sum "$archive_b" | awk '{print $1}')
+          sha256_a=$(shasum -a 256 "$archive_a" | awk '{print $1}')
+          sha256_b=$(shasum -a 256 "$archive_b" | awk '{print $1}')
           printf 'run-a sha256=%s\nrun-b sha256=%s\n' "$sha256_a" "$sha256_b"
           [[ "$sha256_a" == "$NFV_EXPECTED_SHA256" ]]
           [[ "$sha256_b" == "$NFV_EXPECTED_SHA256" ]]
@@ -177,12 +192,12 @@ jobs:
           '
 
           pushd "$evidence_root" >/dev/null
-          sha256sum \
+          shasum -a 256 \
             "run-a/$archive_name" \
             "run-b/$archive_name" \
             "$archive_name.cdx.json" \
             provenance.json > SHA256SUMS
-          sha256sum --check SHA256SUMS
+          shasum -a 256 --check SHA256SUMS
           popd >/dev/null
           node scripts/verify-npm-staging-evidence.mjs \
             --root "$evidence_root" \

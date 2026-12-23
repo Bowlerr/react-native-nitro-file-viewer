@@ -397,6 +397,17 @@ test('authorization, identity, legal-evidence, and immutable-input mismatches fa
       message: /release approval evidence SHA-256 does not match/u,
     },
     {
+      name: 'empty legal evidence with a matching digest',
+      mutate: (fixture, options) => {
+        writeFileSync(fixture.legalApprovalPath, '');
+        fixture.authorization.legalReview.evidenceSha256 = sha('');
+        const buffer = json(fixture.authorization);
+        writeFileSync(fixture.authorizationPath, buffer);
+        options.expectedAuthorizationSha256 = sha(buffer);
+      },
+      message: /legal review evidence is empty/u,
+    },
+    {
       name: 'approval evidence symlink',
       mutate: (fixture) => {
         rmSync(fixture.legalApprovalPath);

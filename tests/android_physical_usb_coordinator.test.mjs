@@ -264,11 +264,13 @@ else if (command[0] === 'shell' && command[1] === 'getprop') {
   else if (command[2] === 'window' && command[3] === 'policy') {
     const locked = process.env.NFV_FAKE_LOCKED === '1';
     const value = process.env.NFV_FAKE_NUMERIC_LOCK === '1' ? (locked ? '1' : '0') : (locked ? 'true' : 'false');
-    process.stdout.write('mShowingLockscreen=' + value + '\n');
+    if (process.env.NFV_FAKE_TRUST_ONLY !== '1') {
+      process.stdout.write('mShowingLockscreen=' + value + '\n');
+    }
   } else if (command[2] === 'trust') {
     const locked = process.env.NFV_FAKE_LOCKED === '1';
     const value = process.env.NFV_FAKE_NUMERIC_LOCK === '1' ? (locked ? '1' : '0') : (locked ? 'true' : 'false');
-    process.stdout.write('deviceLocked=' + value + '\n');
+    process.stdout.write((process.env.NFV_FAKE_TRUST_LINE ?? 'deviceLocked=' + value) + '\n');
   } else process.exit(95);
 } else if (
   command[0] === 'shell' &&
@@ -500,6 +502,7 @@ if [[ "$status" == 0 ]]; then
     "UNICODE_HELPER_APK_SHA256=$reported_helper_sha" \
     "CANDIDATE_TARBALL_SHA256=$reported_candidate_sha" \
     'INSTALL_MODE=streamed-and-verified' \
+    'EXAMPLE_INITIAL_STATE=cleared' \
     "INSTALLED_APK_SHA256=$reported_app_sha" \
     "INSTALLED_UNICODE_HELPER_SHA256=$reported_helper_sha" \
     'MAESTRO_SCOPE=android-office-documents' \
@@ -620,7 +623,7 @@ function run(harness, overrides = {}) {
   );
 }
 
-async function waitForExactFileContents(path, expected, timeoutMs = 5_000) {
+async function waitForExactFileContents(path, expected, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (existsSync(path) && readFileSync(path, 'utf8').trim() === expected) {
@@ -898,6 +901,40 @@ test('rejects existing localhost forward ownership before touching a device', ()
   }
 });
 
+test('accepts a comma-delimited Android trust field as the only unlock proof', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, {
+      NFV_FAKE_TRUST_ONLY: '1',
+      NFV_FAKE_TRUST_LINE: 'trusted=0, deviceLocked=0, strongAuthRequired=0',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('rejects comma-delimited locked or malformed Android trust fields', () => {
+  for (const [line, message] of [
+    ['deviceLocked=1, trusted=0', /device is locked/u],
+    ['deviceLocked=01, trusted=0', /no affirmative unlocked-state proof/u],
+  ]) {
+    const harness = createHarness();
+    try {
+      const result = run(harness, {
+        NFV_FAKE_TRUST_ONLY: '1',
+        NFV_FAKE_TRUST_LINE: line,
+      });
+      assert.equal(result.status, 75, result.stderr);
+      assert.match(result.stderr, message);
+      assert.doesNotMatch(readFileSync(harness.adbLog, 'utf8'), /tcpip 5555/u);
+    } finally {
+      cleanupHarness(harness);
+    }
+  }
+});
+
 test('fails closed on locked or missing user-0 Maestro driver state before TCP mode', () => {
   for (const options of [
     { locked: true, expectedStatus: 75, message: /device is locked/u },
@@ -1037,7 +1074,9 @@ test('queues a launch-window signal and terminates the runner before cleanup', a
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
-    await waitForExactFileContents(harness.innerLifecycle, 'running');
+    // The mock coordinator starts multiple subprocesses before it can signal
+    // readiness. Keep that startup allowance separate from the shutdown limit.
+    await waitForExactFileContents(harness.innerLifecycle, 'running', 30_000);
     assert.equal(child.kill('SIGTERM'), true);
     const outcome = await new Promise((resolvePromise, rejectPromise) => {
       const timeout = setTimeout(() => {
@@ -1159,6 +1198,20 @@ test('rejects inner evidence that drifts from an explicitly pinned identity', ()
     assert.match(outerResult, /^RESULT=FAILED$/mu);
     assert.match(outerResult, /^INNER_BINDING_STATUS=SEMANTIC_MISMATCH$/mu);
     assert.match(outerResult, /^CLEANUP_RESULT=PASS$/mu);
+    assertOuterLedgerReplays(harness.outerEvidence);
+  } finally {
+    cleanupHarness(harness);
+  }
+});
+
+test('rejects reset evidence when a fresh installation was required', () => {
+  const harness = createHarness();
+  try {
+    const result = run(harness, { NFV_E2E_REQUIRE_FRESH_INSTALL: '1' });
+    assert.equal(result.status, 74, `${result.stdout}\n${result.stderr}`);
+    const receipt = readFileSync(join(harness.outerEvidence, 'result.env'), 'utf8');
+    assert.match(receipt, /^INNER_BINDING_STATUS=SEMANTIC_MISMATCH$/mu);
+    assert.match(receipt, /^CLEANUP_RESULT=PASS$/mu);
     assertOuterLedgerReplays(harness.outerEvidence);
   } finally {
     cleanupHarness(harness);

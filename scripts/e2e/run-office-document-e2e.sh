@@ -8,6 +8,7 @@ maestro_scope=${4:-android-office-documents}
 maestro_android_endpoint_override=${NFV_MAESTRO_ANDROID_ENDPOINT:-}
 static_only=${NFV_E2E_STATIC_ONLY:-0}
 preinstalled_exact=${NFV_E2E_PREINSTALLED_EXACT:-0}
+require_fresh_install=${NFV_E2E_REQUIRE_FRESH_INSTALL:-0}
 maestro_prestarted_driver=${NFV_MAESTRO_PRESTARTED_DRIVER:-0}
 normal_owner_bridge=${NFV_E2E_NORMAL_ADB_BRIDGE:-0}
 bridge_device_id=${NFV_E2E_BRIDGE_DEVICE_ID:-}
@@ -49,6 +50,11 @@ if [[ "$preinstalled_exact" != 0 && "$preinstalled_exact" != 1 ]]; then
 fi
 if [[ "$static_only" == 1 && "$preinstalled_exact" == 1 ]]; then
   echo "NFV_E2E_PREINSTALLED_EXACT cannot be combined with NFV_E2E_STATIC_ONLY" >&2
+  exit 64
+fi
+if [[ "$require_fresh_install" != 0 && ( "$require_fresh_install" != 1 ||
+      "$preinstalled_exact" != 0 || "$static_only" != 0 || "$expected_target" != physical ) ]]; then
+  echo "NFV_E2E_REQUIRE_FRESH_INSTALL=1 requires a live physical APK install" >&2
   exit 64
 fi
 if [[ "$static_only" == 0 && "$expected_target" == physical &&
@@ -136,10 +142,12 @@ if [[ "$unicode_input_apk" != /* || "$unicode_input_apk" != *.apk ||
   echo "Android Unicode-password E2E helper APK is unavailable: $unicode_input_apk" >&2
   exit 66
 fi
+candidate_name=${candidate_tarball##*/}
 if [[ -n "$candidate_tarball" &&
-      ( "$candidate_tarball" != /* ||
-        "$candidate_tarball" != */react-native-nitro-file-viewer-1.0.0-rc.1.tgz ||
-        ! -s "$candidate_tarball" ) ]]; then
+      ( "$candidate_tarball" != /* || ! -f "$candidate_tarball" ||
+        -L "$candidate_tarball" || ! -s "$candidate_tarball" ||
+        ( "$candidate_name" != react-native-nitro-file-viewer-1.0.0-rc.1.tgz &&
+          "$candidate_name" != react-native-nitro-file-viewer-1.0.1.tgz ) ) ]]; then
   echo "Android E2E candidate tarball is unavailable or unsafe: $candidate_tarball" >&2
   exit 66
 fi
@@ -354,10 +362,9 @@ printf '%s\n' \
   > "$result_file"
 if [[ -n "$candidate_tarball" ]]; then
   mkdir -p "$evidence_root/npm"
-  cp -- "$candidate_tarball" \
-    "$evidence_root/npm/react-native-nitro-file-viewer-1.0.0-rc.1.tgz"
+  cp -- "$candidate_tarball" "$evidence_root/npm/$candidate_name"
   printf '%s\n' \
-    "CANDIDATE_TARBALL_SHA256=$(shasum -a 256 "$candidate_tarball" | awk '{print $1}')" \
+    "CANDIDATE_TARBALL_SHA256=$(shasum -a 256 "$evidence_root/npm/$candidate_name" | awk '{print $1}')" \
     >> "$result_file"
 fi
 for fixture in "${required_fixtures[@]}"; do
@@ -459,8 +466,24 @@ verify_installed_apk() {
 }
 
 install_mode=streamed-and-verified
-if [[ "$preinstalled_exact" == 0 ]]; then
+if [[ "$require_fresh_install" == 1 ]]; then
+  # Some devices deny pm clear. Require an empty starting state and make
+  # Package Manager reject replacement, including a race after the query.
+  if [[ "$(apkanalyzer manifest application-id "$apk_path")" != nitrofileviewer.example ]] ||
+     ! apkanalyzer manifest print "$apk_path" | grep -F 'android:allowBackup="false"' >/dev/null; then
+    echo "Fresh installation requires the example APK with backups disabled" >&2
+    exit 65
+  fi
+  previous=$("${adb_command[@]}" -s "$adb_device_id" shell pm list packages -u --user 0 nitrofileviewer.example)
+  if [[ -n "$previous" ]]; then
+    echo "Fresh installation requires an absent example with no retained package data" >&2
+    exit 65
+  fi
+  "${adb_command[@]}" -s "$adb_device_id" install --user 0 -R "$apk_path"
+elif [[ "$preinstalled_exact" == 0 ]]; then
   "${adb_command[@]}" -s "$adb_device_id" install --user 0 -r "$apk_path"
+fi
+if [[ "$preinstalled_exact" == 0 ]]; then
   "${adb_command[@]}" -s "$adb_device_id" install --user 0 -r "$unicode_input_apk"
 else
   install_mode=preinstalled-exact-hash-verified
@@ -473,7 +496,12 @@ printf '%s\n' \
   "INSTALLED_APK_SHA256=$installed_app_hash" \
   "INSTALLED_UNICODE_HELPER_SHA256=$installed_helper_hash" \
   >> "$result_file"
-"${adb_command[@]}" -s "$adb_device_id" shell pm clear --user 0 nitrofileviewer.example >/dev/null
+if [[ "$require_fresh_install" == 1 ]]; then
+  echo 'EXAMPLE_INITIAL_STATE=verified-fresh-install' >> "$result_file"
+else
+  "${adb_command[@]}" -s "$adb_device_id" shell pm clear --user 0 nitrofileviewer.example >/dev/null
+  echo 'EXAMPLE_INITIAL_STATE=cleared' >> "$result_file"
+fi
 "${adb_command[@]}" -s "$adb_device_id" shell am force-stop --user 0 nitrofileviewer.example
 initial_launch_status=0
 initial_launch_output=$("${adb_command[@]}" -s "$adb_device_id" shell am start --user 0 -W \

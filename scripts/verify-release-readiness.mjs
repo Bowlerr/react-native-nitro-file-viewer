@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { lstatSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename, resolve } from 'node:path';
 
 const MAXIMUM_READINESS_BYTES = 8 * 1024 * 1024;
@@ -51,13 +52,52 @@ export const EXPECTED_RELEASE_GATES = Object.freeze([
   ['RC-03', 'Publication commands and release report'],
 ]);
 
-function trackedSection(source) {
+function trackedSection(source, candidate) {
   const lines = source.split(/\r?\n/u);
-  const start = lines.findIndex(
-    (line) => line.trim() === '## Tracked 1.0.0 release gates'
-  );
-  if (start < 0) {
-    throw new Error('readiness document has no tracked 1.0.0 gate section');
+  const version = candidate ? '1.0.1' : '1.0.0';
+  const heading = '## Tracked ' + version + ' release gates';
+  const start = lines.findIndex((line) => line.trim() === heading);
+  if (
+    start < 0 ||
+    lines.filter((line) => line.trim() === heading).length !== 1
+  ) {
+    throw new Error(
+      'readiness document requires exactly one ' + version + ' gate section'
+    );
+  }
+  if (candidate) {
+    const header = lines.slice(0, start);
+    const { version: packageVersion } = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    );
+    if (packageVersion !== version)
+      throw new Error('candidate package version mismatch');
+    const pins = [
+      ['npm', candidate.npmSha256],
+      ['Office pins', 'libreoffice/runtime-artifacts.env'],
+      ['Pdfium pins', 'pdfium-android/revision.env'],
+    ];
+    for (const [label, value] of pins) {
+      const digest =
+        label === 'npm'
+          ? value
+          : createHash('sha256')
+              .update(
+                readFileSync(
+                  new URL('../third_party/' + value, import.meta.url)
+                )
+              )
+              .digest('hex');
+      const prefix = label + ' SHA-256 ';
+      const matches = header.filter((line) => line.startsWith(prefix));
+      if (
+        !/^[a-f0-9]{64}$/u.test(digest) ||
+        matches.length !== 1 ||
+        matches[0] !== prefix + '`' + digest + '`'
+      ) {
+        throw new Error(label + ' digest is missing, ambiguous or incorrect');
+      }
+    }
   }
   let end = lines.length;
   for (let index = start + 1; index < lines.length; index += 1) {
@@ -69,14 +109,15 @@ function trackedSection(source) {
   return lines.slice(start + 1, end);
 }
 
-export function parseReleaseReadiness(source) {
+export function parseReleaseReadiness(source, candidate) {
   if (typeof source !== 'string' || source.trim() === '') {
     throw new Error('readiness source must be non-empty Markdown');
   }
   const expectedNames = new Map(EXPECTED_RELEASE_GATES);
+  if (candidate) expectedNames.set('RC-01', 'Exact `1.0.1` artifacts');
   const gates = [];
   const seen = new Set();
-  for (const line of trackedSection(source)) {
+  for (const line of trackedSection(source, candidate)) {
     if (!/^\|[\t ]*[A-Z]+-[0-9]{2}[\t ]*\|/u.test(line)) continue;
     const cells = line.split('|');
     const id = (cells[1] || '').trim();
@@ -117,8 +158,8 @@ export function parseReleaseReadiness(source) {
   return gates;
 }
 
-export function verifyReleaseReadiness(source) {
-  const gates = parseReleaseReadiness(source);
+function approvedGates(source, candidate) {
+  const gates = parseReleaseReadiness(source, candidate);
   const blockers = gates.filter((gate) => gate.state !== 'PASS');
   if (blockers.length > 0) {
     throw new Error(
@@ -127,14 +168,68 @@ export function verifyReleaseReadiness(source) {
         .join(', ')}`
     );
   }
+  return gates;
+}
+
+export function verifyReleaseReadiness(source, candidate) {
+  const gates = approvedGates(source, candidate);
   return {
     gateCount: gates.length,
     passCount: gates.length,
   };
 }
 
+// Only validated identities and a reference to the complete local record
+// leave the workstation. Never copy arbitrary headers, notes or evidence.
+function formatApproval(source, candidate, record) {
+  if (!candidate) throw new Error('a candidate digest is required');
+  const gates = approvedGates(source, candidate);
+  const lines = source.split(/\r?\n/u);
+  const header = lines.slice(
+    0,
+    lines.findIndex((line) => line.trim() === '## Tracked 1.0.1 release gates')
+  );
+  const commits = header.filter((line) => line.startsWith('Signed source '));
+  if (
+    commits.length !== 1 ||
+    !/^Signed source [a-f0-9]{40}$/u.test(commits[0])
+  ) {
+    throw new Error('one signed source commit is required');
+  }
+  const pins = header.filter((line) =>
+    /^(npm|Office pins|Pdfium pins) SHA-256 `[a-f0-9]{64}`$/u.test(line)
+  );
+  return [
+    commits[0],
+    ...pins,
+    '## Tracked 1.0.1 release gates',
+    ...gates.map(
+      ({ id, name }) => `| ${id} | ${name} | PASS | sha256:${record}#${id} |`
+    ),
+    '',
+  ].join('\n');
+}
+
+export function releaseApproval(source, candidate) {
+  return formatApproval(
+    source,
+    candidate,
+    createHash('sha256').update(source).digest('hex')
+  );
+}
+
+export function verifyReleaseApproval(receipt, candidate) {
+  const record = /\| sha256:([a-f0-9]{64})#/u.exec(receipt)?.[1];
+  if (
+    !record ||
+    receipt.trimEnd() !== formatApproval(receipt, candidate, record).trimEnd()
+  ) {
+    throw new Error('a complete redacted approval is required');
+  }
+}
+
 function usage() {
-  return 'Usage: node scripts/verify-release-readiness.mjs --file <docs/RELEASE_READINESS.md>';
+  return 'Usage: node scripts/verify-release-readiness.mjs --file <register> [--npm-sha256 <1.0.1 digest> [--emit-approval|--check-approval]]';
 }
 
 function run() {
@@ -143,7 +238,16 @@ function run() {
     process.stdout.write(`${usage()}\n`);
     return;
   }
-  if (arguments_.length !== 2 || arguments_[0] !== '--file') {
+  if (
+    arguments_[0] !== '--file' ||
+    !(
+      arguments_.length === 2 ||
+      (arguments_[2] === '--npm-sha256' &&
+        (arguments_.length === 4 ||
+          (arguments_.length === 5 &&
+            ['--emit-approval', '--check-approval'].includes(arguments_[4]))))
+    )
+  ) {
     throw new Error(usage());
   }
   const path = resolve(arguments_[1]);
@@ -156,7 +260,18 @@ function run() {
       `${arguments_[1]} exceeds ${MAXIMUM_READINESS_BYTES} bytes`
     );
   }
-  const result = verifyReleaseReadiness(readFileSync(path, 'utf8'));
+  const source = readFileSync(path, 'utf8');
+  const candidate =
+    arguments_.length >= 4 ? { npmSha256: arguments_[3] } : undefined;
+  if (arguments_[4] === '--emit-approval') {
+    process.stdout.write(releaseApproval(source, candidate));
+    return;
+  }
+  if (arguments_[4] === '--check-approval') {
+    verifyReleaseApproval(source, candidate);
+    return;
+  }
+  const result = verifyReleaseReadiness(source, candidate);
   process.stdout.write(
     `Release readiness verified: ${result.passCount}/${result.gateCount} PASS.\n`
   );

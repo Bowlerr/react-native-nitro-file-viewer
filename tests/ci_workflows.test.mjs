@@ -100,10 +100,11 @@ test('workflow jobs start with no grants and restrict manual builds to upstream 
       if (manual) {
         assert.ok(
           job.includes(
-            "    if: >-\n" +
+            '    if: >-\n' +
               "      github.repository == 'Bowlerr/react-native-nitro-file-viewer' &&\n" +
               '      github.event.repository.fork == false &&\n' +
-              "      github.ref == 'refs/heads/main'\n"
+              "      github.ref == 'refs/heads/main'" +
+              (publish ? " &&\n      inputs.release_ref == 'v1.0.1'\n" : '\n')
           ),
           `${path}:${name} must exclude forks and non-main dispatches`
         );
@@ -360,7 +361,7 @@ test('shared setup explicitly activates and installs the pinned package manager'
   );
 });
 
-test('publication requires a manual request, tag signature marker, digest and release environment', () => {
+test('publication requires a manual request, trusted tag signature, digest and release environment', () => {
   const source = read('.github/workflows/publish-npm.yml');
   assert.match(source, /\non:\n {2}workflow_dispatch:\n/u);
   assert.doesNotMatch(
@@ -377,13 +378,40 @@ test('publication requires a manual request, tag signature marker, digest and re
   );
   assert.match(source, /git describe --tags --exact-match HEAD/u);
   assert.match(source, /git cat-file -t "\$NFV_RELEASE_REF"/u);
-  assert.match(source, /BEGIN PGP SIGNATURE/u);
+  assert.ok(source.includes("inputs.release_ref == 'v1.0.1'"));
+  assert.ok(source.includes('vars.NFV_TAG_PUBLIC_KEY'));
+  assert.ok(source.includes('vars.NFV_TAG_FINGERPRINT'));
+  assert.ok(
+    source.includes('git verify-tag --raw "refs/tags/$NFV_RELEASE_REF"')
+  );
+  assert.ok(source.includes('VALIDSIG'));
+  assert.ok(source.includes('valid == 1 && !bad'));
+  assert.ok(
+    source.indexOf('git verify-tag') < source.indexOf('corepack yarn install')
+  );
+  assert.ok(
+    source.indexOf('verify-release-readiness.mjs') <
+      source.indexOf('corepack yarn install')
+  );
   assert.match(source, /node --version.+\.nvmrc/u);
-  assert.match(source, /npm --version.+11\.6\.2/u);
-  assert.match(source, /corepack --version.+0\.34\.5/u);
-  assert.match(
-    source,
-    /node scripts\/verify-release-readiness\.mjs --file docs\/RELEASE_READINESS\.md/u
+  assert.match(source, /npm --version.+11\.19\.1/u);
+  assert.match(source, /corepack --version.+0\.36\.0/u);
+  assert.match(source, /runs-on: macos-latest/u);
+  assert.match(source, /xcode-version: '26'/u);
+  assert.ok(
+    source.includes('NFV_RELEASE_APPROVAL: ${{ vars.NFV_RELEASE_APPROVAL }}')
+  );
+  assert.ok(source.includes('[[ -n "$NFV_RELEASE_APPROVAL" ]]'));
+  assert.ok(source.includes('"$NFV_RELEASE_APPROVAL" > "$register"'));
+  assert.doesNotMatch(source, /RELEASE_READINESS|git show .*GITHUB_SHA/u);
+  assert.ok(source.includes('== "Signed source $(git rev-parse HEAD)"'));
+  assert.ok(
+    source.includes(
+      'node scripts/verify-release-readiness.mjs --file "$register"'
+    )
+  );
+  assert.ok(
+    source.includes('--npm-sha256 "$NFV_EXPECTED_SHA256" --check-approval')
   );
   assert.match(source, /mktemp -d.+RUNNER_TEMP/u);
   assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
@@ -411,8 +439,16 @@ test('npm candidate staging is manual, immutable, reproducible, retained, and no
   assert.match(source, /stage:\$\{NFV_SOURCE_SHA\}:\$\{NFV_EXPECTED_SHA256\}/u);
   assert.match(source, /git rev-parse HEAD.+NFV_SOURCE_SHA/u);
   assert.match(source, /node --version.+\.nvmrc/u);
-  assert.match(source, /npm --version.+11\.6\.2/u);
-  assert.match(source, /corepack --version.+0\.34\.5/u);
+  assert.match(source, /npm --version.+11\.19\.1/u);
+  assert.match(source, /corepack --version.+0\.36\.0/u);
+  const setup = source.split('run: corepack yarn verify')[0];
+  assert.match(setup, /runs-on: macos-latest/u);
+  assert.match(
+    setup,
+    /uses: maxim-lobanov\/setup-xcode@[a-f0-9]{40}[^\n]*\n +with:\n +xcode-version: '26'/u
+  );
+  assert.match(setup, /command -v rg[\s\S]*?brew install ripgrep/u);
+  assert.match(setup, /command -v gpg[\s\S]*?brew install gnupg/u);
   assert.match(source, /corepack yarn install --immutable/u);
   assert.match(source, /corepack yarn verify/u);
   assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
@@ -425,7 +461,7 @@ test('npm candidate staging is manual, immutable, reproducible, retained, and no
   assert.match(source, /node scripts\/generate-sbom\.mjs/u);
   assert.match(source, /SBOM does not bind the approved tarball/u);
   assert.match(source, /publicationApproved: false/u);
-  assert.match(source, /sha256sum --check SHA256SUMS/u);
+  assert.match(source, /shasum -a 256 --check SHA256SUMS/u);
   assert.match(source, /node scripts\/verify-npm-staging-evidence\.mjs/u);
   assert.match(source, /--expected-source-sha "\$NFV_SOURCE_SHA"/u);
   assert.match(source, /uses: actions\/upload-artifact@[a-f0-9]{40}/u);

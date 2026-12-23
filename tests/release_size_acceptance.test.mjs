@@ -41,7 +41,7 @@ function verifyFakeSignature({ primary, signature, fingerprint }) {
   assert.deepEqual(signature, fakeSignature(primary, fingerprint));
 }
 
-function createFixture(t) {
+function createFixture(t, release = '1.0.0-rc.1') {
   const workspace = mkdtempSync(join(tmpdir(), 'nfv-size-acceptance.'));
   const outputDirectory = join(workspace, 'accepted');
   const proposalPath = join(workspace, 'proposal.json');
@@ -53,7 +53,7 @@ function createFixture(t) {
 
   const proposal = {
     schemaVersion: 1,
-    release: '1.0.0-rc.1',
+    release,
     acceptance: {
       state: 'pending',
       acceptedBy: 'REPLACE_WITH_RELEASE_OWNER',
@@ -209,6 +209,53 @@ test('creates and independently reopens an authenticated non-publishing baseline
     evidenceSha256: sha256(json(fixture.evidence)),
   });
   assert.deepEqual(verifyReleaseSizeAcceptance(common(fixture)), result);
+});
+
+test('1.0.1 fixture preserves owner verification and publication restrictions', (t) => {
+  const fixture = createFixture(t, '1.0.1');
+  const result = acceptReleaseSizeBaseline(common(fixture));
+  assert.equal(result.release, '1.0.1');
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.publicationAuthorized, false);
+  assert.deepEqual(verifyReleaseSizeAcceptance(common(fixture)), result);
+
+  writeFileSync(fixture.authorizationSignaturePath, 'invalid signature\n');
+  assert.throws(
+    () => verifyReleaseSizeAcceptance(common(fixture)),
+    assert.AssertionError
+  );
+});
+
+test('1.0.1 rejects legacy candidate, evidence and owner authorization', (t) => {
+  for (const field of ['candidate', 'evidence', 'authorization']) {
+    const fixture = createFixture(t, '1.0.1');
+    fixture[field].release = '1.0.0-rc.1';
+    if (field === 'authorization') {
+      fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
+    } else {
+      writeFileSync(fixture[`${field}Path`], json(fixture[field]));
+    }
+    assert.throws(
+      () => acceptReleaseSizeBaseline(common(fixture)),
+      /release mismatch/u
+    );
+    assert.equal(existsSync(fixture.outputDirectory), false);
+  }
+});
+
+test('1.0.1 size proposals cannot grant extra npm headroom', (t) => {
+  const fixture = createFixture(t, '1.0.1');
+  const npm = fixture.proposal.artifacts.find(
+    ({ category }) => category === 'npm-package'
+  );
+  npm.bytes = 576 * 1024;
+  npm.maximumBytes = npm.bytes + 1;
+  writeFileSync(fixture.proposalPath, json(fixture.proposal));
+  assert.throws(
+    () => acceptReleaseSizeBaseline(common(fixture)),
+    /fixed 576 KiB contract/u
+  );
+  assert.equal(existsSync(fixture.outputDirectory), false);
 });
 
 test('rejects unapproved, changed, or incorrectly signed authorization', async (t) => {

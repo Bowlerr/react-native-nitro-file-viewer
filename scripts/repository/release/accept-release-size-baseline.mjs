@@ -20,7 +20,9 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  MAXIMUM_NPM_PACKAGE_BYTES,
   REQUIRED_SIZE_CATEGORIES,
+  SIZE_BASELINE_RELEASES,
   validateSizeCeilingManifests,
 } from '../../verify-release-size-ceilings.mjs';
 import { createGpgAdapter } from '../maven/sign-prepared-central-bundle.mjs';
@@ -170,8 +172,8 @@ function validateProposal(proposal) {
   );
   invariant(proposal.schemaVersion === 1, 'proposal schema must equal 1');
   invariant(
-    proposal.release === '1.0.0-rc.1',
-    'proposal release must equal 1.0.0-rc.1'
+    SIZE_BASELINE_RELEASES.includes(proposal.release),
+    'proposal release must equal 1.0.0-rc.1 or 1.0.1'
   );
   invariant(
     proposal.maximumGrowthBasisPoints >= 0 &&
@@ -242,7 +244,7 @@ function validateProposal(proposal) {
     ({ category }) => category === 'npm-package'
   );
   invariant(
-    npm.maximumBytes <= 589_824,
+    npm.maximumBytes <= MAXIMUM_NPM_PACKAGE_BYTES,
     'npm ceiling exceeds the fixed 576 KiB contract'
   );
 }

@@ -8,7 +8,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Nothing yet.
+### 1.0.1 candidate
+
+- Prepare a small npm package for npm and Yarn consumers. The native builds
+  resolve the Office runtimes through CocoaPods and Maven, with a separate
+  Maven dependency for Android Pdfium. These packages are not published yet.
+- Use the same Nitro Modules and Nitrogen version (`0.37.1`) as the 1.0.0
+  archive. The viewer API and Android engine binaries are unchanged.
+- Allow explicit read-only navigation to hidden worksheets on iOS, including
+  returning to the original visible sheet. The iOS device and Simulator
+  libraries include the additional Calc patch in the source notice.
+- Restore the iOS viewport's rendered accessibility label when scrolling
+  interrupts the first tile notification and the visible content has painted.
+
+### Known Android limitations in 1.0.1
+
+- Explicit navigation to a hidden XLSX worksheet can stop the Office renderer.
+- Android checks for PPTX, PPSX and ODP files protected with Unicode passwords
+  timed out while verifying slide rendering after search. All three files
+  opened and returned a search result.
+
+Fixes are targeted for 1.0.2. See the
+[Android guidance](docs/KNOWN_LIMITATIONS.md#android-limitations-in-101).
 
 ## [1.0.0] - 2026-12-09
 
@@ -51,8 +72,7 @@ CocoaPods.
   iPhone. The same slide rendered correctly on the OnePlus. Japanese and
   Korean were not checked.
 - Physical-device, accessibility, performance, and hostile-content checks are
-  not complete. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and
-  [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+  incomplete. See [known limitations](docs/KNOWN_LIMITATIONS.md).
 
 [Unreleased]: https://github.com/Bowlerr/react-native-nitro-file-viewer/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Bowlerr/react-native-nitro-file-viewer/releases/tag/v1.0.0
