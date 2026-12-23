@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 import plistlib
 from pathlib import Path
 from xml.etree import ElementTree
@@ -261,8 +262,8 @@ def verify(root):
     package = "react-native-nitro-file-viewer"
     stem = f"{package}-{VERSION}"
     digest = files[root / f"{stem}.tgz"]
-    register = (ROOT / ".github/RELEASE_READINESS_1.0.1.md").read_text().splitlines()
-    require(f"npm SHA-256 `{digest}`" in register, "Staged tarball differs from the release register")
+    require(os.environ.get("NFV_EXPECTED_NPM_SHA256") == digest,
+            "Set NFV_EXPECTED_NPM_SHA256 to the independently verified npm tarball digest")
     verify_package_bom(json.loads((root / f"{stem}.cdx.json").read_bytes()), package, digest, {
         dist["IOS_RUNTIME_POD"]: (VERSION, pins["IOS_ARCHIVE_SHA256"]),
         dist["ANDROID_RUNTIME_ARTIFACT"]: (VERSION, office["AAR"]),

@@ -92,3 +92,20 @@ The five-file output contains the accepted baseline, authorization, detached
 signature, non-publishing receipt, and checksum ledger. Acceptance establishes
 the size baseline only. It does not approve a release, tag, upload, signature
 of distribution artifacts, or publication.
+
+## npm approval
+
+Keep working records and review evidence outside the checkout. After every
+check passes, bind the record to the signed tag's commit and the approved
+package and native digests. Generate a receipt locally.
+
+```sh
+node scripts/verify-release-readiness.mjs --file "$LOCAL_REVIEW" \
+  --npm-sha256 "$NFV_EXPECTED_NPM_SHA256" --emit-approval
+```
+
+The receipt contains the commit, artifact digests, completed check names
+and references to the local record. Only this receipt belongs in the
+`NFV_RELEASE_APPROVAL` variable of the `npm-release` environment.
+Never upload the working record. The publishing workflow requires a matching
+receipt before it can install dependencies or publish.

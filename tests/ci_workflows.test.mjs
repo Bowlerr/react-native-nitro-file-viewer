@@ -399,18 +399,20 @@ test('publication requires a manual request, trusted tag signature, digest and r
   assert.match(source, /runs-on: macos-latest/u);
   assert.match(source, /xcode-version: '26'/u);
   assert.ok(
-    source.includes('git fetch --no-tags --depth=1 origin "$GITHUB_SHA"')
+    source.includes('NFV_RELEASE_APPROVAL: ${{ vars.NFV_RELEASE_APPROVAL }}')
   );
-  assert.ok(
-    source.includes('git show "$GITHUB_SHA:.github/RELEASE_READINESS_1.0.1.md"')
-  );
+  assert.ok(source.includes('[[ -n "$NFV_RELEASE_APPROVAL" ]]'));
+  assert.ok(source.includes('"$NFV_RELEASE_APPROVAL" > "$register"'));
+  assert.doesNotMatch(source, /RELEASE_READINESS|git show .*GITHUB_SHA/u);
   assert.ok(source.includes('== "Signed source $(git rev-parse HEAD)"'));
   assert.ok(
     source.includes(
       'node scripts/verify-release-readiness.mjs --file "$register"'
     )
   );
-  assert.ok(source.includes('--npm-sha256 "$NFV_EXPECTED_SHA256"'));
+  assert.ok(
+    source.includes('--npm-sha256 "$NFV_EXPECTED_SHA256" --check-approval')
+  );
   assert.match(source, /mktemp -d.+RUNNER_TEMP/u);
   assert.equal([...source.matchAll(/npm pack --json --silent/gu)].length, 2);
   assert.match(source, /npm_config_cache="\$cache_a" npm pack/u);

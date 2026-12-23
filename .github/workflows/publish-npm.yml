@@ -117,16 +117,17 @@ jobs:
       - name: Require all gates for the approved package and native pins
         env:
           NFV_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          NFV_RELEASE_APPROVAL: ${{ vars.NFV_RELEASE_APPROVAL }}
         run: |
           set -euo pipefail
-          # Public native resolution is checked after tagging. Only read the
-          # register from the dispatch commit. Keep the verifier and pins on the tag.
-          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
-          register=$(mktemp "$RUNNER_TEMP/release-review.XXXXXX")
-          git show "$GITHUB_SHA:.github/RELEASE_READINESS_1.0.1.md" > "$register"
+          # Only the final redacted approval belongs in the release environment.
+          [[ -n "$NFV_RELEASE_APPROVAL" ]]
+          register=$(mktemp "$RUNNER_TEMP/release-approval.XXXXXX")
+          trap 'rm -f -- "$register"' EXIT
+          printf '%s\n' "$NFV_RELEASE_APPROVAL" > "$register"
           [[ "$(grep '^Signed source ' "$register")" == "Signed source $(git rev-parse HEAD)" ]]
           node scripts/verify-release-readiness.mjs --file "$register" \
-            --npm-sha256 "$NFV_EXPECTED_SHA256"
+            --npm-sha256 "$NFV_EXPECTED_SHA256" --check-approval
 
       - name: Install exact locked dependencies
         run: |

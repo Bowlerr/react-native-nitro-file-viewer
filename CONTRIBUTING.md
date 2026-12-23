@@ -219,8 +219,10 @@ Test the same viewer tarball in standalone npm and Yarn apps with Nitro
 Modules 0.37.1. Use the `node-modules` linker for Yarn. Check that each
 platform autolinks the installed package, then build without Lite mode.
 For the offline inventory check, move `$work/stage/native` outside the
-stage directory after verifying the extracted inputs. Follow the
-[registry checklist](.github/RELEASE_READINESS_1.0.1.md#rechecking-the-candidate).
+stage directory after verifying the extracted inputs. Supply the expected
+npm tarball SHA-256 from the independent package build when checking the
+stage with `scripts/verify-registry-runtimes.py` or `scripts/verify-split-notices.py`.
+Set `NFV_EXPECTED_NPM_SHA256` to that value before running either check.
 Repeat without staging overrides after the native dependencies are public
 and before publishing the JavaScript package.
 
@@ -252,7 +254,7 @@ and before publishing the JavaScript package.
   sources on every success, error, cancel, replacement, and destruction path.
 - Build UI controls from native capability flags, not from filename guesses.
 - Add regression coverage for behavior changes on every affected platform.
-- Update the API, format, security, limitation, and release-readiness documents
+- Update the API, format, security and limitations documents
   when a contract or evidence statement changes.
 
 ## Commit and pull-request guidance
