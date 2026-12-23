@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "fixtureOnly": false,
+  "sourceDateEpoch": 1577836800,
+  "registryRelease": "1.0.1",
+  "candidate": {
+    "npmSha256": "418ee403496aa4339a56e7d44190bbe37210f80ad4d02f57ea2398299014dcc9",
+    "ledgerSha256": "991ad8945382f73b7a6ee15f85290c6c6dc100091576100bea0577e21bb949d5"
+  },
+  "frozenState": {
+    "unsigned": true,
+    "nonPublishable": true,
+    "releaseReady": false,
+    "publicationApproved": false,
+    "publicationAuthorized": false,
+    "productionSigned": false,
+    "uploadPerformed": false,
+    "legalDecision": "not-approved"
+  },
+  "legalReview": {
+    "handoff": {
+      "name": "legal-review-handoff.json",
+      "bytes": 110789,
+      "sha256": "db38f49cf8c44156a3542ad6730085f73e739215a903d0516eaebfcded7decfe"
+    }
+  },
+  "runtimes": {
+    "pdfium": {
+      "runtime": "pdfium",
+      "manifestId": "registry-1.0.1-pdfium",
+      "coordinate": {
+        "group": "io.github.bowlerr",
+        "artifact": "nitro-file-viewer-pdfium-runtime",
+        "version": "1.0.0-rc.1",
+        "gav": "io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1",
+        "path": "io/github/bowlerr/nitro-file-viewer-pdfium-runtime/1.0.0-rc.1",
+        "stem": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1"
+      },
+      "maven": {
+        "primaryArtifacts": [
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.aar",
+            "bytes": 12448019,
+            "sha256": "24539184a898162e50f0f2b5f433b1a5ba43ad4f2a0c76924d01a0571356f625"
+          },
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.pom",
+            "bytes": 1152,
+            "sha256": "0f84fd6937d6427b8d0bb892a747be5533e62966c2be7cf0ec950e32997a4abe"
+          },
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1.module",
+            "bytes": 846,
+            "sha256": "d394a3f7ae1f10b7b2fefac1fafe047c86e9fdfc98aef72d54044a25a6393a41"
+          },
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-sbom.cdx.json",
+            "bytes": 1298,
+            "sha256": "87f5efa5e5bddf9918a1836984017949e1b4a59d1abcf0b164e19e52bd84e456"
+          },
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-provenance.json",
+            "bytes": 1359,
+            "sha256": "0f5cf701ab547e7a2e2edabfd249c73bb81114f974809b73c08d9fdee370c5b8"
+          }
+        ],
+        "classifiers": [
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-sources.jar",
+            "bytes": 429972,
+            "sha256": "bc64a330faa0c35131b1f434c8b2536b7ed04ee05cc485d76ddd3664ced61d23"
+          },
+          {
+            "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-javadoc.jar",
+            "bytes": 636,
+            "sha256": "6bdab8790b3acd4048c16265d00de676ca17ace6712dd120f2c88bffc6d3ccd4"
+          }
+        ]
+      },
+      "output": {
+        "bundleName": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-unsigned-central-bundle.zip",
+        "publishedPrimaryCount": 7,
+        "bundleEntryCount": 35,
+        "checksumAlgorithms": ["md5", "sha1", "sha256", "sha512"],
+        "bundleSha256": "ee10e39ede5598839ec251f5f8a0e105ebae044b1858c45f3ab6b19d30781249"
+      },
+      "pdfium": {
+        "sourceRevision": "784a524ddaa26d86c0f499625b97902095c26dfe"
+      }
+    },
+    "libreoffice": {
+      "runtime": "libreoffice",
+      "manifestId": "registry-1.0.1-libreoffice",
+      "coordinate": {
+        "group": "io.github.bowlerr",
+        "artifact": "nitro-file-viewer-libreoffice-runtime",
+        "version": "1.0.1",
+        "gav": "io.github.bowlerr:nitro-file-viewer-libreoffice-runtime:1.0.1",
+        "path": "io/github/bowlerr/nitro-file-viewer-libreoffice-runtime/1.0.1",
+        "stem": "nitro-file-viewer-libreoffice-runtime-1.0.1"
+      },
+      "maven": {
+        "primaryArtifacts": [
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1.aar",
+            "bytes": 437773345,
+            "sha256": "6bd8854271eef563b1904e08f97ddee331e99b7da44dceec4e0172c6b1f1d4cf"
+          },
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1.pom",
+            "bytes": 1136,
+            "sha256": "55f1272ef98d796d42fd68a4239018cb52db3d6f3ea6752fcc4900be3f240522"
+          },
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1.module",
+            "bytes": 847,
+            "sha256": "e96f0efd2c324d94cc7d2eb4bf50af61eac8b413b9cb10bd05c57af3d88d9421"
+          },
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1-sbom.cdx.json",
+            "bytes": 2243911,
+            "sha256": "3ee430a2df2bcb38f3b5dc841bf47bca558052330dd762e1e52061a952ac2e59"
+          },
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1-provenance.json",
+            "bytes": 1269,
+            "sha256": "cf9e827027be9835d0ba5a5c08b7b5fa7011270b6792554fcc417a1edb48bf05"
+          }
+        ],
+        "classifiers": [
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1-sources.jar",
+            "bytes": 486860,
+            "sha256": "0511ca07ff19e46edf73383b5271622c90f766968fa014aff6554e9e876c7aa3"
+          },
+          {
+            "name": "nitro-file-viewer-libreoffice-runtime-1.0.1-javadoc.jar",
+            "bytes": 573,
+            "sha256": "0a0b5633f6f816896e06539c59b869f2248428933acfb4baa90fcb0c379ef906"
+          }
+        ]
+      },
+      "output": {
+        "bundleName": "nitro-file-viewer-libreoffice-runtime-1.0.1-unsigned-central-bundle.zip",
+        "publishedPrimaryCount": 7,
+        "bundleEntryCount": 35,
+        "checksumAlgorithms": ["md5", "sha1", "sha256", "sha512"],
+        "bundleSha256": "f379d5aae118b33c64a0d181cefd30bf943d8312b396b53a884fdd464a763849"
+      },
+      "libreOffice": {
+        "sourceHeaders": [
+          "prefab/modules/cokit/include/COKit/COKit.hxx",
+          "prefab/modules/cokit/include/COKit/COKitGtk.h",
+          "prefab/modules/cokit/include/COKit/COKitImportBudget.h",
+          "prefab/modules/cokit/include/COKit/COKitInit.h"
+        ]
+      }
+    }
+  }
+}

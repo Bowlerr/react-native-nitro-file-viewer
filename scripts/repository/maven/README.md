@@ -1,12 +1,53 @@
-# Unsigned exact-current Maven Central preparation
+# Maven Central preparation
 
-These tools prepare deterministic, non-publishable evidence for the two frozen
-Android runtime coordinates. They never sign, upload, or contact a publication
-API. Their output cannot be used as a Central deployment until a separately
-authorized production-signing process has created and verified every required
-signature.
+## Split package 1.0.1
 
-## LibreOffice
+The 1.0.1 package uses two Maven coordinates.
+
+- `io.github.bowlerr:nitro-file-viewer-libreoffice-runtime:1.0.1`
+- `io.github.bowlerr:nitro-file-viewer-pdfium-runtime:1.0.0-rc.1`
+
+Use the staged release directory containing the npm tarball, native
+artifacts, runtime pins and top-level `SHA256SUMS`. Supply the separately
+verified npm digest. The PDFium input directory must contain the four
+archives and the attestation from the
+[PDFium pin](../../../third_party/pdfium-android/README.md). Keep its
+original audited directory name. Choose a new output directory outside
+both input trees. All three paths must be absolute.
+
+```sh
+export NFV_EXPECTED_NPM_SHA256='<independently verified SHA-256>'
+node scripts/repository/maven/prepare-unsigned-registry-central-bundles.mjs \
+  --candidate "$CANDIDATE" --upstream-root "$PDFIUM_INPUTS" --output "$OUTPUT"
+
+node scripts/repository/maven/prepare-unsigned-registry-central-bundles.mjs \
+  --verify-existing "$OUTPUT"
+```
+
+The preparer verifies the staged candidate offline against
+[`registry-1.0.1.json`](registry-1.0.1.json) and the runtime pins. Each
+output directory contains a separate unsigned ZIP, receipt and checksums.
+Each ZIP contains the AAR, POM, Gradle metadata, SBOM, provenance, sources
+JAR and Javadoc JAR, plus four checksums per file. The sources include
+public native headers and the source references. The Javadoc index
+describes the native interface because neither AAR exposes a Java API.
+See the [Central requirements](https://central.sonatype.org/publish/requirements/)
+and [bundle layout](https://central.sonatype.org/publish/publish-portal-upload/).
+
+These packets contain no signatures. For the [approval-gated signer](#approval-gated-signing),
+use `--coordinate registry-libreoffice --prepared "$OUTPUT/libreoffice"`
+or `--coordinate registry-pdfium --prepared "$OUTPUT/pdfium"`. Use the same
+selector for independent verification. Each authorization must bind the
+new manifest, its own unsigned ZIP and its own preparation receipt. The
+older PDFium packet has the same Maven coordinate but different classifiers
+and a different manifest. Its approval cannot be reused.
+
+## Historical 1.0.0-rc.1 packets
+
+The following commands apply only to the frozen combined Maven repository
+and its original auxiliary files.
+
+### LibreOffice
 
 `prepare-unsigned-libreoffice-central-bundle.mjs` prepares the default engine
 coordinate:
@@ -45,7 +86,7 @@ temporary extraction constrained to the external-SSD project artifacts root.
 The retained A/B output is byte-identical, has 35 entries and zero signatures,
 and records `UNSIGNED_NON_PUBLISHABLE` in its receipt.
 
-## Pdfium
+### Pdfium
 
 `prepare-unsigned-pdfium-central-bundle.mjs` prepares maintainer evidence for
 exactly one frozen coordinate:
@@ -128,8 +169,8 @@ fail validation. Do not turn it into an approval record without qualified
 legal review, release-owner approval, and the required explicit production
 signing authorization.
 
-After those approvals exist, an authorized operator can create a new output
-directory with one selected coordinate:
+After approval, choose the selector and path for the intended packet.
+The following command illustrates the historical LibreOffice packet.
 
 ```sh
 export NFV_MAVEN_GPG_KEY_FINGERPRINT='<FULL_40_HEX_SIGNING_FINGERPRINT>'
