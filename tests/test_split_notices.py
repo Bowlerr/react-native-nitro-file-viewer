@@ -43,6 +43,34 @@ class SplitNoticesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "notice: fixture"):
                 verify(data, expected, "fixture")
 
+    def test_app_offer_matches_the_base_archive_and_ios_patch(self):
+        root = check["ROOT"]
+        statement = (root / "third_party/notices/SOURCE-AVAILABILITY.txt").read_text()
+        docs = (root / "docs/THIRD_PARTY_NOTICES.md").read_text()
+        digest = hashlib.sha256((root / check["REGISTRY"]["IOS_PATCH"]).read_bytes()).hexdigest()
+        verify = check["check_source_offer"]
+        verify(statement, docs, digest)
+        with self.assertRaisesRegex(ValueError, "source instructions"):
+            verify(statement, docs.replace(digest, ""), digest)
+        with self.assertRaisesRegex(ValueError, "source offer"):
+            verify(statement, docs, "0" * 64)
+
+    def test_expected_opensymbol_bytes_must_match_the_archived_font(self):
+        name = "resources/share/fonts/truetype/opens___.ttf"
+        digest = check["OPENSYMBOL_SHA256"]
+        self.source["name"] = "collabora-online"
+        self.font["properties"][0]["value"] = self.source["name"]
+        self.font["name"] = name
+        self.font["hashes"][0]["content"] = digest
+        verify = check["check_links"]
+        with self.assertRaisesRegex(ValueError, "Missing OpenSymbol"):
+            verify(self.bom, {name: digest}, set(), self.sources)
+        self.sources[f"dependencies/{digest}-opens___.ttf"] = digest
+        verify(self.bom, {name: digest}, set(), self.sources)
+        self.font["hashes"][0]["content"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Unexpected OpenSymbol"):
+            verify(self.bom, {name: "0" * 64}, set(), self.sources)
+
     def test_unpinned_sources_rejected_before_opening_tar(self):
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "example.tar"
@@ -50,7 +78,18 @@ class SplitNoticesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "published 1.0.0"):
                 check["source_inventory"](archive)
 
-    def test_ios_supplement_preserves_the_original_offer_and_supplies_the_exact_patch(self):
+    def test_notice_inventory_must_match_the_archive_exactly(self):
+        prop = {"name": "nitro-file-viewer:archive-notice", "value": "notices/notice.txt"}
+        verify = check["check_archive_notices"]
+        with ZipFile(io.BytesIO(), "w") as archive:
+            archive.writestr("notices/notice.txt", b"notice")
+            archive.writestr("assets/extra", b"resource")
+            verify({"name": "example", "properties": [prop]}, archive, "notices/")
+            for properties in ([], [prop, prop], [dict(prop, value="notices/wrong")]):
+                with self.assertRaisesRegex(ValueError, "notice inventory mismatch"):
+                    verify({"name": "example", "properties": properties}, archive, "notices/")
+
+    def test_ios_supplement_carries_the_current_offer_and_the_exact_patch(self):
         verify = check["check_ios_source"]
         registry = check["REGISTRY"]
         with tempfile.TemporaryDirectory() as temp, patch.dict(verify.__globals__, ROOT=Path(temp)):

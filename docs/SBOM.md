@@ -22,20 +22,32 @@ writes `.artifacts/sbom/react-native-nitro-file-viewer.cdx.json`. Set
 `SOURCE_DATE_EPOCH` to whole Unix seconds when a reproducible metadata timestamp
 is required.
 
-The core SBOM records:
+The core SBOM records the npm package identity, repository, version and archive
+hash. It includes the three host-supplied peers, Android CommonMark and GFM
+tables 0.29.0, the Android PDFium AAR and source revision, the Collabora source
+revision and patch checksums, and digests for the external Android and iOS
+Office packages, SBOMs and provenance.
 
-- the npm package identity, MIT licence, repository, version, and archive hash;
-- React, React Native, and Nitro Modules as host-supplied peer requirements;
-- Android CommonMark 0.29.0 and its GFM tables extension 0.29.0 as the
-  required BSD-2-Clause Gradle runtime; and
-- Android `nitro-file-viewer-pdfium-runtime` 1.0.0-rc.1 as the required
-  MIT/BSD-3-Clause/Apache-2.0 native runtime, including its exact AAR SHA-256,
-  PDFium source revision, binary build revision, release tag, and attestation;
-  and
-- the optional Collabora source revision plus the mandatory security-patch,
-  Android compatibility/packaging-patch, and iOS compatibility-patch checksums,
-  plus the exact external Android and iOS runtime package, SBOM, and provenance
-  digests, explicitly marked as not included in the npm artifact.
+### Reading licence data for the split package
+
+Read the `licenses` fields alongside the component properties and
+[third-party notices](THIRD_PARTY_NOTICES.md).
+
+- `nitro-file-viewer:license-scope` limits MIT to the package core and MPL-2.0
+  to the Office engine core. The PDFium expression summarises the primary
+  licences. Bundled libraries, fonts and data retain additional terms.
+- `nitro-file-viewer:license-checked-version` identifies the development
+  version checked for each npm peer. Verify the versions your app resolves.
+- Each `nitro-file-viewer:npm-notice` gives a path relative to the installed
+  npm package. Each `nitro-file-viewer:archive-notice` gives a path inside
+  that component's AAR or ZIP. Preserve repeated properties, including the
+  source instructions and the iOS worksheet patch.
+
+For 1.0.1 these paths identify 18 files in PDFium, 13 in Android Office and
+12 in iOS Office. File hashes in separate runtime inventories establish file
+identity. Use the notice files to check applicable terms and acknowledgements.
+
+### Native runtime references
 
 The generator refuses to emit an SBOM when the npm tarball violates the package
 boundary, contains forbidden native artifacts, or lacks required runtime
@@ -53,27 +65,16 @@ fails if the downloaded artifact digest, build flags, API symbol contract,
 notice set, or any required ABI differs. Release APK/AAB SBOM workflows must
 still reconcile the final packaged/split native files to this component.
 
-The core package built from a checkout excludes the LibreOffice runtime.
-The locally staged `1.0.0-rc.1` Android API-24 AAR contains all four supported
-ABIs, is 444,325,053 bytes, and has SHA-256
-`ece87a692c22646c3020598664107a32ddfe21272327ae59f23257059e73424c`.
-The exact-file runtime SBOM has SHA-256
-`9d3f779ffc161056e8d0e8f73fff7956616da7c8fdaaefa287e6d98824f9137c`
-and binds the 2,008-file merged tree at
-`954128e6c1d8c381a334285ddeeeed8697f9079085c282209a1876d3098e6c57`;
-the Maven provenance has SHA-256
-`9a4ce667c58ccdf9f4b0a00ece4588f0641fc02e3bd62895e86585b3628ed37d`.
-Both local Maven stagings are byte-identical and bind NDK r27b, compatibility
-identity `2dfb255c…`, and packaging identity `5b7d223a…`. They are unsigned and
-unpublished and do not establish public dependency resolution. The Android
-libraries in the 1.0.0 archive record a later compatibility identity,
-`9e8954bf…`; see `third_party/libreoffice/README.md`.
+The 1.0.1 npm package references separate Office runtimes. Its
+[runtime pins](../third_party/libreoffice/runtime-artifacts.env) give the
+SHA-256 digests for the Android AAR, iOS ZIP and podspec, and each platform's
+SBOM and provenance. Use the [source record](../third_party/libreoffice/SOURCE_CORRESPONDENCE.md)
+to interpret the base builds and the iOS patch.
 
-## Native engine release gate
+## Native engine inventories
 
-The core SBOM is not a substitute for a binary-engine SBOM. Every assembled
-iOS and Android LibreOffice/Collabora runtime automatically receives a separate
-CycloneDX 1.6 sidecar named `<runtime>.cdx.json`. To regenerate one explicitly:
+The iOS and Android Office runtimes have their own CycloneDX 1.6 sidecars.
+The following command regenerates the inventory of an assembled engine tree.
 
 ```sh
 corepack yarn sbom:libreoffice-runtime \

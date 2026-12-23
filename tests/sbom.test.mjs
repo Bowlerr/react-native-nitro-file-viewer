@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createCoreBom } from '../scripts/generate-sbom.mjs';
@@ -56,6 +57,110 @@ const runtimeDistribution = {
   IOS_RUNTIME_POD: 'NitroFileViewerLibreOfficeRuntime',
   ANDROID_MIN_API: '24',
 };
+
+test('split SBOM maps each component to its licence evidence and notices', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  const bom = createCoreBom({
+    archiveSha256,
+    enginePin,
+    pdfiumPin,
+    packageManifest: manifest,
+    runtimeArtifactPin: {
+      ...runtimeArtifactPin,
+      RUNTIME_VERSION: manifest.version,
+    },
+    runtimeDistribution,
+    timestamp: '2026-12-23T00:00:00.000Z',
+  });
+  const components = new Map(bom.components.map((c) => [c.name, c]));
+  const values = (component, key) =>
+    component.properties
+      .filter((property) => property.name === 'nitro-file-viewer:' + key)
+      .map((property) => property.value);
+
+  for (const peer of Object.keys(manifest.peerDependencies)) {
+    const component = components.get(peer);
+    assert.equal(component.licenses[0].license.id, 'MIT');
+    assert.equal(component.version, manifest.peerDependencies[peer]);
+    assert.deepEqual(values(component, 'license-checked-version'), [
+      manifest.devDependencies[peer],
+    ]);
+  }
+  assert.deepEqual(values(bom.metadata.component, 'license-scope'), [
+    'package-core',
+  ]);
+  assert.deepEqual(
+    values(components.get('react-native-nitro-modules'), 'npm-notice'),
+    ['third_party/notices/Nitro-0.37.1-LICENSE.txt']
+  );
+  for (const component of [bom.metadata.component, ...bom.components]) {
+    for (const path of values(component, 'npm-notice')) {
+      assert.ok(
+        readFileSync(new URL('../' + path, import.meta.url)).length,
+        path
+      );
+    }
+  }
+  const pdfium = components.get(pdfiumPin.ARTIFACT_NAME);
+  assert.deepEqual(values(pdfium, 'license-scope'), [
+    'pdfium-and-binary-distribution-summary',
+  ]);
+  const pdfiumNotices = new Set(values(pdfium, 'archive-notice'));
+  assert.equal(pdfiumNotices.size, 18);
+  for (const file of [
+    'freetype.txt',
+    'libjpeg_turbo.ijg',
+    'libpng.txt',
+    'zlib.txt',
+  ]) {
+    assert.ok(
+      pdfiumNotices.has('assets/nitro-file-viewer/pdfium/notices/' + file)
+    );
+  }
+  const android = components.get(runtimeDistribution.ANDROID_RUNTIME_ARTIFACT);
+  const ios = components.get(runtimeDistribution.IOS_RUNTIME_POD);
+  for (const component of [components.get('online'), android, ios]) {
+    assert.equal(component.licenses[0].license.id, 'MPL-2.0');
+    assert.deepEqual(values(component, 'license-scope'), ['engine-core']);
+  }
+  const androidNotices = new Set(values(android, 'archive-notice'));
+  const iosNotices = new Set(values(ios, 'archive-notice'));
+  assert.equal(androidNotices.size, 13);
+  assert.equal(iosNotices.size, 12);
+  const androidRoot = 'assets/nitro-file-viewer/notices/';
+  const iosRoot = 'NitroFileViewerLibreOfficeResources.bundle/notices/';
+  assert.ok(androidNotices.has(androidRoot + 'SOURCE-AVAILABILITY.txt'));
+  assert.ok(iosNotices.has(iosRoot + 'SOURCE-AVAILABILITY.txt'));
+  assert.ok(
+    androidNotices.has(
+      androidRoot + 'supplemental/Android-NDK-r27b-libcxx-LICENSE.txt'
+    )
+  );
+  assert.ok(iosNotices.has(iosRoot + 'ios-explicit-hidden-worksheet.patch'));
+});
+
+test('core SBOM does not infer peer licences from unreviewed versions', () => {
+  const bom = createCoreBom({
+    archiveSha256,
+    enginePin,
+    pdfiumPin,
+    packageManifest: {
+      ...packageManifest,
+      devDependencies: { react: '18.0.0' },
+    },
+    runtimeArtifactPin,
+    runtimeDistribution,
+    timestamp: '2026-12-23T00:00:00.000Z',
+  });
+  for (const peer of Object.keys(packageManifest.peerDependencies)) {
+    assert.equal(
+      bom.components.find((c) => c.name === peer).licenses,
+      undefined
+    );
+  }
+});
 
 test('core SBOM binds the npm artifact and every runtime integration', () => {
   const bom = createCoreBom({

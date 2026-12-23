@@ -15,6 +15,7 @@ require = REGISTRY["require"]
 sha = REGISTRY["sha"]
 BUNDLE = REGISTRY["IOS_BUNDLE"]
 SOURCE_SHA256 = REGISTRY["SOURCE_SHA256"]
+OPENSYMBOL_SHA256 = "f543e6e2d7275557a839a164941c0a86e5f2c3f2a0042bfc434c88c6dde9e140"
 PDFIUM = set("""
     abseil.txt agg23.txt bblanchon-pdfium-binaries-MIT.txt catapult.txt cpu_features.txt
     fast_float.txt freetype.txt icu.txt lcms.txt libjpeg_turbo.ijg libjpeg_turbo.md libopenjpeg.txt
@@ -60,12 +61,31 @@ def check_text(data, expected, name):
     require(data.strip() and data == expected, "Missing or changed notice: " + name)
 
 
+def check_source_offer(text, docs, patch_digest):
+    required = [
+        "at least three years after version 1.0.1",
+        "/releases/download/v1.0.0/nitro-file-viewer-1.0.0-corresponding-source.tar",
+        SOURCE_SHA256, "/" + REGISTRY["IOS_PATCH"].as_posix(), patch_digest,
+        "/scripts/rebuild-ios-worksheet-runtime.py", "/third_party/libreoffice/SOURCE_CORRESPONDENCE.md",
+    ]
+    require(all(value in text for value in required), "Incomplete 1.0.1 source offer")
+    sample = "\n".join(("> " + line).rstrip() for line in text.splitlines())
+    require(sample in docs, "App source instructions differ from the packaged offer")
+
+
 def check_ios_source(ios):
     statement = (ROOT / "third_party/notices/SOURCE-AVAILABILITY.txt").read_bytes()
     notice = REGISTRY["IOS_NOTICE"]
     supplement = REGISTRY["IOS_SUPPLEMENT"]
     check_text(ios.read(notice), statement + REGISTRY["IOS_NOTE"], notice)
     check_text(ios.read(supplement), (ROOT / REGISTRY["IOS_PATCH"]).read_bytes(), supplement)
+
+
+def check_archive_notices(component, archive, prefix):
+    declared = [p["value"] for p in component["properties"] if p["name"] == "nitro-file-viewer:archive-notice"]
+    actual = [name for name in archive.namelist() if name.startswith(prefix) and not name.endswith("/")]
+    require(actual and len(set(actual)) == len(actual) and sorted(actual) == sorted(declared),
+            "SBOM notice inventory mismatch: " + component["name"])
 
 
 def check_notices(package, office, pdfium, ios, sources):
@@ -90,6 +110,7 @@ def check_notices(package, office, pdfium, ios, sources):
         expected = path.read_bytes()
         compare(name, package.extractfile("package/third_party/libreoffice/notices/" + name).read(),
                 expected, "libreoffice/" + name)
+        check_text(office.read("assets/nitro-file-viewer/notices/supplemental/" + name), expected, name)
         if name != "LibreOffice-CoinMP-LICENSE.txt":
             supplement = BUNDLE + "notices/supplemental/" + name.replace("LibreOffice-", "Supplement-")
             check_text(ios.read(supplement), expected, supplement)
@@ -103,10 +124,20 @@ def check_notices(package, office, pdfium, ios, sources):
         if (supplements / name).is_file():
             check_text(data, (supplements / name).read_bytes(), name)
 
-    for name, source in [("SOURCE-AVAILABILITY.txt", "SOURCE-AVAILABILITY.txt"),
-                         ("Android-NDK-r27b-libcxx-LICENSE.txt", "android-ndk/Android-NDK-r27b-libcxx-LICENSE.txt")]:
-        expected = (ROOT / "third_party/notices" / name).read_bytes()
-        compare(name, package.extractfile("package/" + wrapper + name).read(), expected, source)
+    ndk = "Android-NDK-r27b-libcxx-LICENSE.txt"
+    expected = (ROOT / "third_party/notices" / ndk).read_bytes()
+    compare(ndk, package.extractfile("package/" + wrapper + ndk).read(), expected, "android-ndk/" + ndk)
+    check_text(office.read("assets/nitro-file-viewer/notices/supplemental/" + ndk), expected, ndk)
+    statement = "SOURCE-AVAILABILITY.txt"
+    text = (ROOT / "third_party/notices" / statement).read_bytes()
+    check_source_offer(text.decode(), (ROOT / "docs/THIRD_PARTY_NOTICES.md").read_text(),
+                       hashlib.sha256((ROOT / REGISTRY["IOS_PATCH"]).read_bytes()).hexdigest())
+    for location in (wrapper, "third_party/notices/"):
+        check_text(package.extractfile("package/" + location + statement).read(), text, location + statement)
+    check_text(office.read("assets/nitro-file-viewer/notices/" + statement), text, statement)
+    if sources is not None:
+        require(sources.get("notices/" + statement) == REGISTRY["BASE_NOTICE_SHA256"],
+                "Historical 1.0.0 source notice mismatch")
     check_ios_source(ios)
 
     for name in REGISTRY["NOTICES"]:
@@ -154,6 +185,10 @@ def check_links(bom, fonts, removed, sources):
         require(labels == [source["name"]], "Incorrect font source: " + name)
         if name.endswith("/opens___.ttf"):
             require(labels == ["collabora-online"], "Wrong OpenSymbol source")
+            require(fonts[name] == OPENSYMBOL_SHA256, "Unexpected OpenSymbol 102.12 font")
+            if sources is not None:
+                font_path = f"dependencies/{OPENSYMBOL_SHA256}-opens___.ttf"
+                require(sources.get(font_path) == OPENSYMBOL_SHA256, "Missing OpenSymbol source input")
         else:
             props = {p["name"]: p["value"] for p in source["properties"]}
             require(target.startswith("source-archive:") and source["name"].startswith("font_")
@@ -185,6 +220,13 @@ def verify(stage, source_tar):
             ZipFile(next(stage.glob("maven/**/*pdfium*.aar"))) as pdfium, \
             ZipFile(next((stage / "ios").glob("*.zip"))) as ios:
         check_notices(package, office, pdfium, ios, sources)
+        bom = json.loads(next(stage.glob("*.cdx.json")).read_bytes())
+        components = {c["name"]: c for c in bom["components"]}
+        check_archive_notices(components["nitro-file-viewer-libreoffice-runtime"], office,
+                              "assets/nitro-file-viewer/notices/")
+        check_archive_notices(components["nitro-file-viewer-pdfium-runtime"], pdfium,
+                              "assets/nitro-file-viewer/pdfium/notices/")
+        check_archive_notices(components["NitroFileViewerLibreOfficeRuntime"], ios, BUNDLE + "notices/")
         android_links = [f"assets/nitro-file-viewer/source-link/{abi}.cdx.json" for abi in REGISTRY["ABIS"]]
         ios_links = [f"sbom/{arch}/source-link.cdx.json" for arch in ("ios-arm64", "ios-arm64-simulator")]
         for archive, links, removed in [(office, android_links, set()), (ios, ios_links, REMOVED)]:
@@ -195,7 +237,7 @@ def verify(stage, source_tar):
             print(f"Matched {len(fonts)} fonts across {len(links)} inventories. Historical removals: {len(removed)}.")
     if not sources:
         print("Source archive comparison skipped. Supply --source-tar for the 1.0.0 source check.")
-    print("Notice checks passed for the 1.0.0 source statement and iOS 1.0.1 patch supplement. "
+    print("Verified 1.0.1 source statements, iOS patch and all three archive notice inventories. "
           "No licence or relinking approval inferred.")
 
 
