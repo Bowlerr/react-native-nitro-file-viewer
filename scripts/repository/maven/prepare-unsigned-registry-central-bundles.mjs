@@ -36,12 +36,13 @@ import {
 import {
   createDeterministicZip,
   pinnedPdfiumSources,
+  readZipEntries,
   verifyPreparedPdfiumCentralBundle,
 } from './prepare-unsigned-pdfium-central-bundle.mjs';
 
 const registry = new URL('./registry-1.0.1.json', import.meta.url);
 const registrySha256 =
-  'dca22ac0df87967bc542a037a5091e703286874ec088e61bc3c337cad9a514f7';
+  'acbef4262363345cc92760bcdf20763dff3de203a3a28a4f71fe0b7fe69403d5';
 const kinds = ['libreoffice', 'pdfium'];
 
 function sha(bytes) {
@@ -59,7 +60,31 @@ export function registryManifest(kind) {
   return { manifest, manifestSha256: registrySha256 };
 }
 
-export function registryClassifiers(manifest, directory, upstreamRoot) {
+// The PDFium headers refer to a root LICENSE. The distribution's own MIT
+// notice refers to the separate licenses/ tree in the upstream archive.
+export function addPdfiumNotices(sources, aar) {
+  const prefix = 'assets/nitro-file-viewer/pdfium/notices/';
+  const notices = new Map(
+    [...readZipEntries(aar)]
+      .filter(([path]) => path.startsWith(prefix))
+      .map(([path, bytes]) => [path.slice(prefix.length), bytes])
+  );
+  const wrapper = 'bblanchon-pdfium-binaries-MIT.txt';
+  assert.equal(notices.size, 18, 'Incomplete PDFium notices');
+  assert(
+    notices.get(wrapper)?.equals(sources.get('META-INF/LICENSE')),
+    'PDFium wrapper licence mismatch'
+  );
+  notices.delete(wrapper);
+  const licence = notices.get('pdfium.txt');
+  assert(licence?.length, 'Missing PDFium licence');
+  sources.set('LICENSE', licence);
+  for (const [name, bytes] of notices) {
+    sources.set('licenses/' + name, bytes);
+  }
+}
+
+export function registryClassifiers(manifest, directory, upstreamRoot, aar) {
   const { stem, gav } = manifest.coordinate;
   const office = manifest.runtime === 'libreoffice';
   const archive = join(directory, stem + '.aar');
@@ -82,10 +107,12 @@ export function registryClassifiers(manifest, directory, upstreamRoot) {
         ])
       );
     }
+  } else {
+    addPdfiumNotices(sources, aar);
   }
   const summary = office
     ? 'This AAR exports the native COKit interface through Prefab. The sources JAR includes COKit headers and META-INF/SOURCE-AVAILABILITY.txt with instructions for obtaining the engine source.'
-    : 'This AAR provides the native PDFium C interface. The sources JAR includes the public headers in include/ and the upstream licence in META-INF/LICENSE. Source revision: https://pdfium.googlesource.com/pdfium/+/' +
+    : 'This AAR provides the native PDFium C interface. The sources JAR contains the headers in include/ and their PDFium terms in LICENSE. META-INF/LICENSE contains the distribution wrapper’s MIT licence. The licenses/ directory contains the upstream third-party notices. See the pinned source at https://pdfium.googlesource.com/pdfium/+/' +
       manifest.pdfium.sourceRevision;
   sources.set('README.md', Buffer.from('# ' + gav + '\n\n' + summary + '\n'));
   const documentation = Buffer.from(
@@ -177,7 +204,8 @@ function preparePacket(
   for (const [name, bytes] of registryClassifiers(
     manifest,
     root,
-    upstreamRoot
+    upstreamRoot,
+    primaries.get(manifest.coordinate.stem + '.aar')
   )) {
     primaries.set(name, bytes);
   }

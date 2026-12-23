@@ -18,6 +18,7 @@ import {
   readZipEntries,
 } from '../scripts/repository/maven/prepare-unsigned-pdfium-central-bundle.mjs';
 import {
+  addPdfiumNotices,
   prepareRegistryBundles,
   registryClassifiers,
   registryManifest,
@@ -216,4 +217,53 @@ test('registry signing reopens the pinned candidate even when the PDFium GAV is 
     );
   }
   assert(!existsSync(outputDirectory));
+});
+
+test('PDFium headers and wrapper resolve their distinct licence paths in the sources JAR', () => {
+  const prefix = 'assets/nitro-file-viewer/pdfium/notices/';
+  const wrapper = Buffer.from('MIT wrapper. See licenses/');
+  const pdfium = Buffer.from('BSD-style PDFium terms');
+  const inputs = new Map([
+    [prefix + 'bblanchon-pdfium-binaries-MIT.txt', wrapper],
+    [prefix + 'pdfium.txt', pdfium],
+  ]);
+  for (let i = 0; i < 16; i++)
+    inputs.set(
+      prefix + 'component-' + i + '.txt',
+      Buffer.from('component ' + i)
+    );
+  const sources = new Map([
+    ['include/fpdfview.h', Buffer.from('See LICENSE')],
+    ['META-INF/LICENSE', wrapper],
+  ]);
+  addPdfiumNotices(sources, createDeterministicZip(inputs));
+  const files = readZipEntries(createDeterministicZip(sources));
+  assert.deepEqual(files.get('LICENSE'), pdfium);
+  assert.deepEqual(files.get('META-INF/LICENSE'), wrapper);
+  assert.equal(
+    [...files.keys()].filter((name) => name.startsWith('licenses/')).length,
+    17
+  );
+  for (const [name, bytes] of inputs) {
+    if (bytes !== wrapper)
+      assert.deepEqual(
+        files.get('licenses/' + name.slice(prefix.length)),
+        bytes
+      );
+  }
+  inputs.delete(prefix + 'pdfium.txt');
+  assert.throws(
+    () => addPdfiumNotices(sources, createDeterministicZip(inputs)),
+    /Incomplete PDFium notices/u
+  );
+  inputs.set(prefix + 'unrelated.txt', wrapper);
+  assert.throws(
+    () => addPdfiumNotices(sources, createDeterministicZip(inputs)),
+    /Missing PDFium licence/u
+  );
+  inputs.set(prefix + 'bblanchon-pdfium-binaries-MIT.txt', pdfium);
+  assert.throws(
+    () => addPdfiumNotices(sources, createDeterministicZip(inputs)),
+    /wrapper licence mismatch/u
+  );
 });

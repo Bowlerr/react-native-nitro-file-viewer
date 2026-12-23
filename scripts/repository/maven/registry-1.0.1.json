@@ -67,13 +67,13 @@
         "classifiers": [
           {
             "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-sources.jar",
-            "bytes": 429972,
-            "sha256": "bc64a330faa0c35131b1f434c8b2536b7ed04ee05cc485d76ddd3664ced61d23"
+            "bytes": 580954,
+            "sha256": "af4cd2134beb29f38af1ffb9a410f1699b01cebb35d1c0830b3791276586ab63"
           },
           {
             "name": "nitro-file-viewer-pdfium-runtime-1.0.0-rc.1-javadoc.jar",
-            "bytes": 636,
-            "sha256": "6bdab8790b3acd4048c16265d00de676ca17ace6712dd120f2c88bffc6d3ccd4"
+            "bytes": 761,
+            "sha256": "539a59ccdb3db47ec6629fe99e57a3cba99bd0c0406ff6c4b2e70c425051ab21"
           }
         ]
       },
@@ -82,7 +82,7 @@
         "publishedPrimaryCount": 7,
         "bundleEntryCount": 35,
         "checksumAlgorithms": ["md5", "sha1", "sha256", "sha512"],
-        "bundleSha256": "ee10e39ede5598839ec251f5f8a0e105ebae044b1858c45f3ab6b19d30781249"
+        "bundleSha256": "87c35c44fe76e6a67ddd79aae0af085e69b37f8fc9915e26163f0044541c8fc8"
       },
       "pdfium": {
         "sourceRevision": "784a524ddaa26d86c0f499625b97902095c26dfe"
