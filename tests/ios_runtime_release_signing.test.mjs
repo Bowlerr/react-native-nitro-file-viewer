@@ -455,6 +455,22 @@ test('authorization digest, identity, and authority mismatches fail closed', asy
   });
 });
 
+test('empty release evidence fails even if its digest matches', (t) => {
+  const fixture = createFixture(t, true);
+  writeFileSync(fixture.releaseApprovalPath, '');
+  fixture.authorization.releaseApproval.evidenceSha256 = sha256('');
+  fixture.expectedAuthorizationSha256 = fixture.writeAuthorization();
+  assert.throws(
+    () =>
+      signIosRuntimeReleaseRoot({
+        ...common(fixture),
+        signPrimary: () => assert.fail('must not sign'),
+      }),
+    /release approval evidence is empty/u
+  );
+  assert.equal(existsSync(fixture.output), false);
+});
+
 test('mutated and symlinked approval evidence fail before output creation', async (t) => {
   await t.test('mutated evidence', (subtest) => {
     const fixture = createFixture(subtest);

@@ -508,6 +508,7 @@ function verifyApprovalEvidence({
   ]) {
     assertAbsolute(path, `${label} path`);
     const file = inspectRegularFile(path);
+    invariant(file.bytes > 0, `${label} is empty`);
     invariant(
       file.sha256 === approval.evidenceSha256,
       `${label} SHA-256 does not match the authorization`
