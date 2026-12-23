@@ -221,7 +221,7 @@ function fakeAdb() {
   } else if (text === 'logcat -d -b main -v epoch -t 128 NFVWorkerExit:I *:S') {
     process.stdout.write('--------- beginning of main\n');
   } else if (
-    text === 'shell dumpsys activity activities nitrofileviewer.example'
+    text === 'shell dumpsys activity -p nitrofileviewer.example activities'
   ) {
     if (process.env.NFV_INTEGRATED_FAULT === 'diagnostics-unavailable') {
       process.stderr.write('permission denied\n');
