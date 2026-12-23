@@ -40,6 +40,26 @@ test('accepts only the exact unlocked physical iOS device record', () => {
   });
 });
 
+test('checks the exact device and both lock flags in Xcode 27 schema 5', () => {
+  const record = payload({ info: { ...payload().info, jsonVersion: 5 } });
+  assert.deepEqual(verifyIosDeviceLockState(record, deviceId), record.result);
+  assert.throws(
+    () =>
+      verifyIosDeviceLockState(record, 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'),
+    /different device/u
+  );
+  for (const changes of [
+    { passcodeRequired: true },
+    { unlockedSinceBoot: false },
+  ]) {
+    const result = { ...record.result, ...changes };
+    assert.throws(
+      () => verifyIosDeviceLockState({ ...record, result }, deviceId),
+      /device is locked/u
+    );
+  }
+});
+
 test('uses a distinct exit status for a locked device', () => {
   const directory = mkdtempSync(join(tmpdir(), 'nfv-ios-lock-state-'));
   const jsonPath = join(directory, 'locked.json');
