@@ -28,7 +28,7 @@ for builder in build-ios-engine.sh build-ios-simulator-engine.sh; do
 done
 
 # Export a test-local df function so the real disk is never consumed to test
-# the stop threshold. The first two probes pass; the third crosses the reserve.
+# the stop threshold. In trip mode the third probe crosses the reserve.
 export NFV_SSD_TEST_COUNTER="$temporary_root/df-count"
 export NFV_SSD_TEST_BUILD_DIR="$build_dir"
 export NFV_SSD_TEST_MODE=high
@@ -53,7 +53,10 @@ df() {
     printf 'synthetic df: volume and guard state are unavailable\n' >&2
     return 1
   fi
-  if [[ "$NFV_SSD_TEST_MODE" == command-error && "$count" -ge 3 ]] ||
+  # A short command can finish before the first live probe. The monitor
+  # inherits the child PID, but the guard clears it before its final probe.
+  if [[ "$NFV_SSD_TEST_MODE" == final-error && "$count" -gt 1 && -z "${child_pid:-}" ]] ||
+     [[ "$NFV_SSD_TEST_MODE" == command-error && "$count" -ge 3 ]] ||
      [[ "$NFV_SSD_TEST_MODE" == preflight-error ]]; then
     printf 'synthetic df: volume is unavailable\n' >&2
     return 1
@@ -225,16 +228,19 @@ if (( status != 75 )) || [[ ! -s "$NFV_SSD_TEST_STARTED" ]] ||
 fi
 done
 
-export NFV_SSD_TEST_MODE=command-error
+export NFV_SSD_TEST_MODE=final-error
 printf '%s\n' 0 > "$NFV_SSD_TEST_COUNTER"
-if bash "$guard" "$build_dir" 20 8 -- /bin/sleep 0.2 \
+if bash "$guard" "$build_dir" 20 8 -- /usr/bin/true \
   > "$temporary_root/final-probe-error.log" 2>&1; then
   echo "SSD guard reported success without a final free-space result" >&2
   exit 1
 else
   status=$?
 fi
-if (( status != 75 )); then
+if (( status != 75 )) ||
+   ! rg -Fxq 'SSD guard ended with unknown free space or at the legacy final stop threshold' \
+     "$temporary_root/final-probe-error.log"; then
+  sed -n '1,30p' "$temporary_root/final-probe-error.log" >&2
   echo "SSD guard did not fail closed on final df command failure" >&2
   exit 1
 fi
